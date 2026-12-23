@@ -7,6 +7,7 @@
       "dependencies": {
         "@base-ui/react": "^1.10.0",
         "@daypicker/react": "^10.0.3",
+        "@keyline-icons/react": "^4.0.1",
         "@ui-sdk/core": "0.1.0-beta.26",
         "@ui-sdk/react": "0.1.0-beta.26",
         "class-variance-authority": "^0.7.1",
@@ -117,6 +118,8 @@
     "@jridgewell/sourcemap-codec": ["@jridgewell/sourcemap-codec@1.6.0", "", {}, "sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw=="],
 
     "@jridgewell/trace-mapping": ["@jridgewell/trace-mapping@0.3.31", "", { "dependencies": { "@jridgewell/resolve-uri": "^3.1.0", "@jridgewell/sourcemap-codec": "^1.4.14" } }, "sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw=="],
+
+    "@keyline-icons/react": ["@keyline-icons/react@4.0.1", "", { "peerDependencies": { "react": ">=18" } }, "sha512-ENQZotRjQODLXqTFdQGJ9HydcyjxvMxbb2meiX85ZUGXICPYNxdNV9BQdeQgaP5NaKFDilQBd2zDvuALHihuDw=="],
 
     "@next/env": ["@next/env@16.5.3", "", {}, "sha512-nbG6LWUHzmaOmclRdHMWDlSUXqnCcYGlnDjSWCWt5YeuKNsRec3GQaBuG6mdK1lDYPnGTm6eurl7qbI4rwadwA=="],
 

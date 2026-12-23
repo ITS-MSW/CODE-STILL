@@ -255,6 +255,10 @@
   --input: oklch(0.9 0.002 286);
   --ring: oklch(0.708 0.01 286);
 
+  /* Duotone icons: the plate behind the line */
+  --icon-tone: currentColor;
+  --icon-tone-opacity: 0.32;
+
   --destructive: oklch(0.577 0.215 27.3);
   --destructive-foreground: oklch(0.505 0.19 27.5);
   --info: oklch(0.576 0.162 255.7);
@@ -495,6 +499,13 @@
   samp,
   pre {
     font-family: var(--font-mono);
+  }
+
+  /* Keyline duotone icons draw their plate with fill-opacity. The plate
+     follows --icon-tone, so a theme can tint it. */
+  svg[data-icon] [fill-opacity] {
+    fill: var(--icon-tone);
+    fill-opacity: var(--icon-tone-opacity);
   }
 
   ::selection {

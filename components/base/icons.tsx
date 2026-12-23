@@ -1,0 +1,280 @@
+import type * as React from "react";
+import {
+  Archive as ArchiveDuotone,
+  ArrowLeft as ArrowLeftDuotone,
+  ArrowRight as ArrowRightDuotone,
+  ArrowUpRight as ArrowUpRightDuotone,
+  At as AtDuotone,
+  Bell as BellDuotone,
+  Bin2 as Bin2Duotone,
+  Bold as BoldDuotone,
+  Building as BuildingDuotone,
+  Calendar as CalendarDuotone,
+  ChartColumn as ChartColumnDuotone,
+  Check as CheckDuotone,
+  ChevronDown as ChevronDownDuotone,
+  ChevronLeft as ChevronLeftDuotone,
+  ChevronRight as ChevronRightDuotone,
+  ChevronUp as ChevronUpDuotone,
+  ChevronsUpDown as ChevronsUpDownDuotone,
+  CircleAlert as CircleAlertDuotone,
+  CircleCheck as CircleCheckDuotone,
+  Columns3 as Columns3Duotone,
+  Copy as CopyDuotone,
+  File as FileDuotone,
+  FileText as FileTextDuotone,
+  GridSquares as GridSquaresDuotone,
+  Hash as HashDuotone,
+  Inbox as InboxDuotone,
+  Info as InfoDuotone,
+  Italic as ItalicDuotone,
+  Layers as LayersDuotone,
+  LayoutDashboard as LayoutDashboardDuotone,
+  Link as LinkDuotone,
+  List as ListDuotone,
+  LoaderCircle as LoaderCircleDuotone,
+  Mail as MailDuotone,
+  MessageSquare as MessageSquareDuotone,
+  Minus as MinusDuotone,
+  Monitor as MonitorDuotone,
+  Moon as MoonDuotone,
+  MoreHorizontal as MoreHorizontalDuotone,
+  MoreVertical as MoreVerticalDuotone,
+  Palette as PaletteDuotone,
+  PanelRight as PanelRightDuotone,
+  Pen as PenDuotone,
+  Play as PlayDuotone,
+  Plus as PlusDuotone,
+  Receipt as ReceiptDuotone,
+  RotateCw as RotateCwDuotone,
+  Search as SearchDuotone,
+  Settings as SettingsDuotone,
+  Smartphone as SmartphoneDuotone,
+  Sparkles as SparklesDuotone,
+  SquareArrowOutUpRight as SquareArrowOutUpRightDuotone,
+  Star as StarDuotone,
+  Sun as SunDuotone,
+  Tablet as TabletDuotone,
+  TriangleAlert as TriangleAlertDuotone,
+  Underline as UnderlineDuotone,
+  User as UserDuotone,
+  Users as UsersDuotone,
+  Workflow as WorkflowDuotone,
+  X as XDuotone,
+} from "@keyline-icons/react/duotone";
+import {
+  Archive as ArchiveFill,
+  ArrowLeft as ArrowLeftFill,
+  ArrowRight as ArrowRightFill,
+  ArrowUpRight as ArrowUpRightFill,
+  At as AtFill,
+  Bell as BellFill,
+  Bin2 as Bin2Fill,
+  Bold as BoldFill,
+  Building as BuildingFill,
+  Calendar as CalendarFill,
+  ChartColumn as ChartColumnFill,
+  Check as CheckFill,
+  ChevronDown as ChevronDownFill,
+  ChevronLeft as ChevronLeftFill,
+  ChevronRight as ChevronRightFill,
+  ChevronUp as ChevronUpFill,
+  ChevronsUpDown as ChevronsUpDownFill,
+  CircleAlert as CircleAlertFill,
+  CircleCheck as CircleCheckFill,
+  Columns3 as Columns3Fill,
+  Copy as CopyFill,
+  File as FileFill,
+  FileText as FileTextFill,
+  GridSquares as GridSquaresFill,
+  Hash as HashFill,
+  Inbox as InboxFill,
+  Info as InfoFill,
+  Italic as ItalicFill,
+  Layers as LayersFill,
+  LayoutDashboard as LayoutDashboardFill,
+  Link as LinkFill,
+  List as ListFill,
+  LoaderCircle as LoaderCircleFill,
+  Mail as MailFill,
+  MessageSquare as MessageSquareFill,
+  Minus as MinusFill,
+  Monitor as MonitorFill,
+  Moon as MoonFill,
+  MoreHorizontal as MoreHorizontalFill,
+  MoreVertical as MoreVerticalFill,
+  Palette as PaletteFill,
+  PanelRight as PanelRightFill,
+  Pen as PenFill,
+  Play as PlayFill,
+  Plus as PlusFill,
+  Receipt as ReceiptFill,
+  RotateCw as RotateCwFill,
+  Search as SearchFill,
+  Settings as SettingsFill,
+  Smartphone as SmartphoneFill,
+  Sparkles as SparklesFill,
+  SquareArrowOutUpRight as SquareArrowOutUpRightFill,
+  Star as StarFill,
+  Sun as SunFill,
+  Tablet as TabletFill,
+  TriangleAlert as TriangleAlertFill,
+  Underline as UnderlineFill,
+  User as UserFill,
+  Users as UsersFill,
+  Workflow as WorkflowFill,
+  X as XFill,
+} from "@keyline-icons/react/fill";
+import {
+  Archive as ArchiveStroke,
+  ArrowLeft as ArrowLeftStroke,
+  ArrowRight as ArrowRightStroke,
+  ArrowUpRight as ArrowUpRightStroke,
+  At as AtStroke,
+  Bell as BellStroke,
+  Bin2 as Bin2Stroke,
+  Bold as BoldStroke,
+  Building as BuildingStroke,
+  Calendar as CalendarStroke,
+  ChartColumn as ChartColumnStroke,
+  Check as CheckStroke,
+  ChevronDown as ChevronDownStroke,
+  ChevronLeft as ChevronLeftStroke,
+  ChevronRight as ChevronRightStroke,
+  ChevronUp as ChevronUpStroke,
+  ChevronsUpDown as ChevronsUpDownStroke,
+  CircleAlert as CircleAlertStroke,
+  CircleCheck as CircleCheckStroke,
+  Columns3 as Columns3Stroke,
+  Copy as CopyStroke,
+  File as FileStroke,
+  FileText as FileTextStroke,
+  GridSquares as GridSquaresStroke,
+  Hash as HashStroke,
+  Inbox as InboxStroke,
+  Info as InfoStroke,
+  Italic as ItalicStroke,
+  Layers as LayersStroke,
+  LayoutDashboard as LayoutDashboardStroke,
+  Link as LinkStroke,
+  List as ListStroke,
+  LoaderCircle as LoaderCircleStroke,
+  Mail as MailStroke,
+  MessageSquare as MessageSquareStroke,
+  Minus as MinusStroke,
+  Monitor as MonitorStroke,
+  Moon as MoonStroke,
+  MoreHorizontal as MoreHorizontalStroke,
+  MoreVertical as MoreVerticalStroke,
+  Palette as PaletteStroke,
+  PanelRight as PanelRightStroke,
+  Pen as PenStroke,
+  Play as PlayStroke,
+  Plus as PlusStroke,
+  Receipt as ReceiptStroke,
+  RotateCw as RotateCwStroke,
+  Search as SearchStroke,
+  Settings as SettingsStroke,
+  Smartphone as SmartphoneStroke,
+  Sparkles as SparklesStroke,
+  SquareArrowOutUpRight as SquareArrowOutUpRightStroke,
+  Star as StarStroke,
+  Sun as SunStroke,
+  Tablet as TabletStroke,
+  TriangleAlert as TriangleAlertStroke,
+  Underline as UnderlineStroke,
+  User as UserStroke,
+  Users as UsersStroke,
+  Workflow as WorkflowStroke,
+  X as XStroke,
+} from "@keyline-icons/react";
+
+/**
+ * The one door to icons: Keyline Icons, drawn on a 24px grid. Components
+ * and previews import icons from here, never from the package, so the set
+ * and its default style change in one place.
+ *
+ * `variant` picks the style. Duotone is the default; fill marks an active
+ * or selected state; stroke suits dense, small UI. The duotone's second
+ * tone comes from --icon-tone in global.css.
+ */
+export type IconVariant = "duotone" | "fill" | "stroke";
+
+export type IconProps = React.ComponentProps<"svg"> & { size?: number | string; variant?: IconVariant };
+
+export type Icon = React.ComponentType<IconProps>;
+
+type Drawing = React.ComponentType<React.ComponentProps<"svg"> & { size?: number | string }>;
+
+function icon(name: string, styles: Record<IconVariant, Drawing>): Icon {
+  function KeylineIcon({ variant = "duotone", ...props }: IconProps) {
+    const Drawing = styles[variant];
+    return <Drawing data-icon={variant} {...props} />;
+  }
+  KeylineIcon.displayName = name;
+  return KeylineIcon;
+}
+
+export const ArchiveIcon = icon("ArchiveIcon", { duotone: ArchiveDuotone, fill: ArchiveFill, stroke: ArchiveStroke });
+export const ArrowLeftIcon = icon("ArrowLeftIcon", { duotone: ArrowLeftDuotone, fill: ArrowLeftFill, stroke: ArrowLeftStroke });
+export const ArrowRightIcon = icon("ArrowRightIcon", { duotone: ArrowRightDuotone, fill: ArrowRightFill, stroke: ArrowRightStroke });
+export const ArrowUpRightIcon = icon("ArrowUpRightIcon", { duotone: ArrowUpRightDuotone, fill: ArrowUpRightFill, stroke: ArrowUpRightStroke });
+export const AtSignIcon = icon("AtSignIcon", { duotone: AtDuotone, fill: AtFill, stroke: AtStroke });
+export const BellIcon = icon("BellIcon", { duotone: BellDuotone, fill: BellFill, stroke: BellStroke });
+export const BoldIcon = icon("BoldIcon", { duotone: BoldDuotone, fill: BoldFill, stroke: BoldStroke });
+export const BuildingIcon = icon("BuildingIcon", { duotone: BuildingDuotone, fill: BuildingFill, stroke: BuildingStroke });
+export const CalendarIcon = icon("CalendarIcon", { duotone: CalendarDuotone, fill: CalendarFill, stroke: CalendarStroke });
+export const ChartColumnIcon = icon("ChartColumnIcon", { duotone: ChartColumnDuotone, fill: ChartColumnFill, stroke: ChartColumnStroke });
+export const CheckIcon = icon("CheckIcon", { duotone: CheckDuotone, fill: CheckFill, stroke: CheckStroke });
+export const ChevronDownIcon = icon("ChevronDownIcon", { duotone: ChevronDownDuotone, fill: ChevronDownFill, stroke: ChevronDownStroke });
+export const ChevronLeftIcon = icon("ChevronLeftIcon", { duotone: ChevronLeftDuotone, fill: ChevronLeftFill, stroke: ChevronLeftStroke });
+export const ChevronRightIcon = icon("ChevronRightIcon", { duotone: ChevronRightDuotone, fill: ChevronRightFill, stroke: ChevronRightStroke });
+export const ChevronUpIcon = icon("ChevronUpIcon", { duotone: ChevronUpDuotone, fill: ChevronUpFill, stroke: ChevronUpStroke });
+export const ChevronsUpDownIcon = icon("ChevronsUpDownIcon", { duotone: ChevronsUpDownDuotone, fill: ChevronsUpDownFill, stroke: ChevronsUpDownStroke });
+export const CircleAlertIcon = icon("CircleAlertIcon", { duotone: CircleAlertDuotone, fill: CircleAlertFill, stroke: CircleAlertStroke });
+export const CircleCheckIcon = icon("CircleCheckIcon", { duotone: CircleCheckDuotone, fill: CircleCheckFill, stroke: CircleCheckStroke });
+export const CopyIcon = icon("CopyIcon", { duotone: CopyDuotone, fill: CopyFill, stroke: CopyStroke });
+export const EllipsisIcon = icon("EllipsisIcon", { duotone: MoreHorizontalDuotone, fill: MoreHorizontalFill, stroke: MoreHorizontalStroke });
+export const EllipsisVerticalIcon = icon("EllipsisVerticalIcon", { duotone: MoreVerticalDuotone, fill: MoreVerticalFill, stroke: MoreVerticalStroke });
+export const ExternalLinkIcon = icon("ExternalLinkIcon", { duotone: SquareArrowOutUpRightDuotone, fill: SquareArrowOutUpRightFill, stroke: SquareArrowOutUpRightStroke });
+export const FileIcon = icon("FileIcon", { duotone: FileDuotone, fill: FileFill, stroke: FileStroke });
+export const FileTextIcon = icon("FileTextIcon", { duotone: FileTextDuotone, fill: FileTextFill, stroke: FileTextStroke });
+export const HashIcon = icon("HashIcon", { duotone: HashDuotone, fill: HashFill, stroke: HashStroke });
+export const InboxIcon = icon("InboxIcon", { duotone: InboxDuotone, fill: InboxFill, stroke: InboxStroke });
+export const InfoIcon = icon("InfoIcon", { duotone: InfoDuotone, fill: InfoFill, stroke: InfoStroke });
+export const ItalicIcon = icon("ItalicIcon", { duotone: ItalicDuotone, fill: ItalicFill, stroke: ItalicStroke });
+export const KanbanIcon = icon("KanbanIcon", { duotone: Columns3Duotone, fill: Columns3Fill, stroke: Columns3Stroke });
+export const LayersIcon = icon("LayersIcon", { duotone: LayersDuotone, fill: LayersFill, stroke: LayersStroke });
+export const LayoutDashboardIcon = icon("LayoutDashboardIcon", { duotone: LayoutDashboardDuotone, fill: LayoutDashboardFill, stroke: LayoutDashboardStroke });
+export const LayoutGridIcon = icon("LayoutGridIcon", { duotone: GridSquaresDuotone, fill: GridSquaresFill, stroke: GridSquaresStroke });
+export const LinkIcon = icon("LinkIcon", { duotone: LinkDuotone, fill: LinkFill, stroke: LinkStroke });
+export const ListIcon = icon("ListIcon", { duotone: ListDuotone, fill: ListFill, stroke: ListStroke });
+export const Loader2Icon = icon("Loader2Icon", { duotone: LoaderCircleDuotone, fill: LoaderCircleFill, stroke: LoaderCircleStroke });
+export const LoaderCircleIcon = icon("LoaderCircleIcon", { duotone: LoaderCircleDuotone, fill: LoaderCircleFill, stroke: LoaderCircleStroke });
+export const MailIcon = icon("MailIcon", { duotone: MailDuotone, fill: MailFill, stroke: MailStroke });
+export const MessageSquareIcon = icon("MessageSquareIcon", { duotone: MessageSquareDuotone, fill: MessageSquareFill, stroke: MessageSquareStroke });
+export const MinusIcon = icon("MinusIcon", { duotone: MinusDuotone, fill: MinusFill, stroke: MinusStroke });
+export const MonitorIcon = icon("MonitorIcon", { duotone: MonitorDuotone, fill: MonitorFill, stroke: MonitorStroke });
+export const MoonIcon = icon("MoonIcon", { duotone: MoonDuotone, fill: MoonFill, stroke: MoonStroke });
+export const MoreHorizontalIcon = icon("MoreHorizontalIcon", { duotone: MoreHorizontalDuotone, fill: MoreHorizontalFill, stroke: MoreHorizontalStroke });
+export const PaletteIcon = icon("PaletteIcon", { duotone: PaletteDuotone, fill: PaletteFill, stroke: PaletteStroke });
+export const PanelRightIcon = icon("PanelRightIcon", { duotone: PanelRightDuotone, fill: PanelRightFill, stroke: PanelRightStroke });
+export const PencilIcon = icon("PencilIcon", { duotone: PenDuotone, fill: PenFill, stroke: PenStroke });
+export const PlayIcon = icon("PlayIcon", { duotone: PlayDuotone, fill: PlayFill, stroke: PlayStroke });
+export const PlusIcon = icon("PlusIcon", { duotone: PlusDuotone, fill: PlusFill, stroke: PlusStroke });
+export const ReceiptIcon = icon("ReceiptIcon", { duotone: ReceiptDuotone, fill: ReceiptFill, stroke: ReceiptStroke });
+export const RotateCwIcon = icon("RotateCwIcon", { duotone: RotateCwDuotone, fill: RotateCwFill, stroke: RotateCwStroke });
+export const SearchIcon = icon("SearchIcon", { duotone: SearchDuotone, fill: SearchFill, stroke: SearchStroke });
+export const SettingsIcon = icon("SettingsIcon", { duotone: SettingsDuotone, fill: SettingsFill, stroke: SettingsStroke });
+export const SmartphoneIcon = icon("SmartphoneIcon", { duotone: SmartphoneDuotone, fill: SmartphoneFill, stroke: SmartphoneStroke });
+export const SparklesIcon = icon("SparklesIcon", { duotone: SparklesDuotone, fill: SparklesFill, stroke: SparklesStroke });
+export const StarIcon = icon("StarIcon", { duotone: StarDuotone, fill: StarFill, stroke: StarStroke });
+export const SunIcon = icon("SunIcon", { duotone: SunDuotone, fill: SunFill, stroke: SunStroke });
+export const TabletIcon = icon("TabletIcon", { duotone: TabletDuotone, fill: TabletFill, stroke: TabletStroke });
+export const Trash2Icon = icon("Trash2Icon", { duotone: Bin2Duotone, fill: Bin2Fill, stroke: Bin2Stroke });
+export const TriangleAlertIcon = icon("TriangleAlertIcon", { duotone: TriangleAlertDuotone, fill: TriangleAlertFill, stroke: TriangleAlertStroke });
+export const UnderlineIcon = icon("UnderlineIcon", { duotone: UnderlineDuotone, fill: UnderlineFill, stroke: UnderlineStroke });
+export const UserIcon = icon("UserIcon", { duotone: UserDuotone, fill: UserFill, stroke: UserStroke });
+export const UsersIcon = icon("UsersIcon", { duotone: UsersDuotone, fill: UsersFill, stroke: UsersStroke });
+export const WorkflowIcon = icon("WorkflowIcon", { duotone: WorkflowDuotone, fill: WorkflowFill, stroke: WorkflowStroke });
+export const XIcon = icon("XIcon", { duotone: XDuotone, fill: XFill, stroke: XStroke });

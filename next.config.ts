@@ -1,9 +1,12 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    // Keyline ships thousands of icons; load only the ones we import in dev.
+    optimizePackageImports: ["@keyline-icons/react"],
+  },
   turbopack: {
     rules: {
       "*.css": {

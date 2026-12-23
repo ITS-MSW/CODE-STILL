@@ -1,10 +1,10 @@
 "use client";
 
-import { CheckIcon, PaletteIcon } from "lucide-react";
-import { ACCENTS, DENSITIES, useAppearance } from "@/components/providers/appearance";
 import { Button } from "@/components/base/button";
-import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "@/components/base/popover";
+import { CheckIcon, PaletteIcon } from "@/components/base/icons";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/base/popover";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
+import { ACCENTS, DENSITIES, type Density, useAppearance } from "@/components/providers/appearance";
 import { cn } from "@/lib/utils";
 
 /** Accent and density switches for the whole catalog and its previews. */
@@ -15,42 +15,39 @@ export function AppearanceMenu() {
       <PopoverTrigger render={<Button aria-label="Appearance" size="icon-sm" variant="ghost" />}>
         <PaletteIcon />
       </PopoverTrigger>
-      <PopoverPopup align="end" className="w-64">
-        <PopoverTitle className="mb-3 text-sm">Appearance</PopoverTitle>
+      <PopoverContent align="end" className="w-64">
+        <PopoverTitle className="mb-3">Appearance</PopoverTitle>
         <div className="mb-1.5 text-muted-foreground text-xs">Accent</div>
         <div className="mb-4 flex flex-wrap gap-1.5">
           {ACCENTS.map((a) => (
             <button
               aria-label={a}
               aria-pressed={accent === a}
-              className={cn(
-                "grid size-7 cursor-pointer place-items-center rounded-full outline-none ring-offset-2 ring-offset-popover transition-transform duration-(--duration-fast) focus-visible:ring-2 focus-visible:ring-ring active:scale-95",
-                a === "neutral" ? "bg-foreground" : "bg-primary",
-              )}
-              data-accent={a === "neutral" ? undefined : a}
+              className="focus-ring grid size-7 cursor-pointer place-items-center rounded-full bg-primary transition-transform duration-(--duration-fast) active:scale-95"
+              data-accent={a === "brand" ? undefined : a}
               key={a}
               onClick={() => setAccent(a)}
               title={a[0].toUpperCase() + a.slice(1)}
               type="button"
             >
-              {accent === a && <CheckIcon className="size-3.5 text-primary-foreground" />}
+              <CheckIcon className={cn("size-3.5 text-primary-foreground", accent !== a && "invisible")} variant="stroke" />
             </button>
           ))}
         </div>
         <div className="mb-1.5 text-muted-foreground text-xs">Density</div>
-        <SegmentedControl className="w-full" size="sm">
+        <SegmentedControl
+          aria-label="Density"
+          className="w-full"
+          onValueChange={(v) => v && setDensity(v as Density)}
+          value={density}
+        >
           {DENSITIES.map((d) => (
-            <SegmentedControlItem
-              className="flex-1 capitalize"
-              data-pressed={density === d ? "" : undefined}
-              key={d}
-              onClick={() => setDensity(d)}
-            >
+            <SegmentedControlItem className="capitalize" key={d} size="sm" value={d}>
               {d}
             </SegmentedControlItem>
           ))}
         </SegmentedControl>
-      </PopoverPopup>
+      </PopoverContent>
     </Popover>
   );
 }

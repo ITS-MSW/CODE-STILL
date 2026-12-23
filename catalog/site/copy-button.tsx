@@ -1,10 +1,10 @@
 "use client";
 
-import { CheckIcon, CopyIcon } from "lucide-react";
+import { CheckIcon, CopyIcon } from "@/components/base/icons";
 import * as React from "react";
 import { Button } from "@/components/base/button";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/base/tooltip";
 import { cn } from "@/lib/utils";
+import { Hint } from "./hint";
 
 /** Copies text and morphs its icon into a check for a moment. */
 export function CopyButton({ value, label = "Copy", className }: { value: string; label?: string; className?: string }) {
@@ -16,9 +16,9 @@ export function CopyButton({ value, label = "Copy", className }: { value: string
   }, [copied]);
 
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
+    <Hint
+      label={copied ? "Copied" : label}
+      render={
           <Button
             aria-label={label}
             className={cn("relative", className)}
@@ -26,8 +26,8 @@ export function CopyButton({ value, label = "Copy", className }: { value: string
             size="icon-sm"
             variant="ghost"
           />
-        }
-      >
+      }
+    >
         <CopyIcon
           className={cn(
             "transition-[opacity,scale,filter] duration-(--duration-fast) ease-out",
@@ -40,8 +40,6 @@ export function CopyButton({ value, label = "Copy", className }: { value: string
             copied ? "scale-100 opacity-100" : "scale-50 opacity-0 blur-[2px]",
           )}
         />
-      </TooltipTrigger>
-      <TooltipPopup>{copied ? "Copied" : label}</TooltipPopup>
-    </Tooltip>
+    </Hint>
   );
 }

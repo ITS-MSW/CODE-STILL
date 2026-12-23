@@ -23,3 +23,19 @@ export const spring = {
   snappy: { type: "spring", duration: 0.35, bounce: 0.1 },
   smooth: { type: "spring", duration: 0.5, bounce: 0.15 },
 } as const;
+
+/**
+ * Two springs for things that travel and stretch, like a tab pill: the
+ * lead edge races to the target, the trail follows a beat later, and the
+ * gap between them is the stretch. Both settle with a hint of overshoot.
+ */
+export const stretch = {
+  lead: { stiffness: 520, damping: 34, mass: 0.8 },
+  trail: { stiffness: 240, damping: 25, mass: 1 },
+} as const;
+
+/** How far past an end a drag may pull before it resists, as a fraction. */
+export const rubberBand = 0.22;
+
+/** A flick lands where its momentum would carry it this many ms later. */
+export const momentumMs = 140;

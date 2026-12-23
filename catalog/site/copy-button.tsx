@@ -2,8 +2,8 @@
 
 import { CheckIcon, CopyIcon } from "lucide-react";
 import * as React from "react";
-import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
+import { Button } from "@/components/base/button";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/base/tooltip";
 import { cn } from "@/lib/utils";
 
 /** Copies text and morphs its icon into a check for a moment. */

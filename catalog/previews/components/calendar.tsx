@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Calendar } from "@/components/ui/calendar";
+import { Calendar } from "@/components/base/calendar";
 import { TODAY } from "@/demo/dates";
 
 export default function CalendarPreview() {

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { ScrollArea } from "@/components/base/scroll-area";
 import { cn } from "@/lib/utils";
 import { CopyButton } from "./copy-button";
 import type { HighlightedFile } from "./highlight";

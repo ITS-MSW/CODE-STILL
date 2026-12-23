@@ -1,4 +1,4 @@
-import { Kbd, KbdGroup } from "@/components/ui/kbd";
+import { Kbd, KbdGroup } from "@/components/base/kbd";
 
 const shortcuts = [
   { keys: ["⌘", "K"], label: "Search anything" },

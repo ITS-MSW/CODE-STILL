@@ -5,11 +5,11 @@ import { ToggleGroup as ToggleGroupPrimitive } from "@base-ui/react/toggle-group
 import type { VariantProps } from "class-variance-authority";
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { Separator } from "@/components/ui/separator";
+import { Separator } from "@/components/base/separator";
 import {
   Toggle as ToggleComponent,
   type toggleVariants,
-} from "@/components/ui/toggle";
+} from "@/components/base/toggle";
 
 export const ToggleGroupContext: React.Context<
   VariantProps<typeof toggleVariants>

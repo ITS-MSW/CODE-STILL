@@ -1,7 +1,7 @@
 import { BuildingIcon, CalendarIcon, HashIcon, LayersIcon, MailIcon, UserIcon } from "lucide-react";
-import { GradientAvatar } from "@/components/ui/gradient-avatar";
-import { Property, PropertyEmpty, PropertyList } from "@/components/ui/property-list";
-import { StatusPill } from "@/components/ui/status-pill";
+import { GradientAvatar } from "@/components/base/gradient-avatar";
+import { Property, PropertyEmpty, PropertyList } from "@/components/base/property-list";
+import { StatusPill } from "@/components/base/status-pill";
 import type { PreviewProps } from "@/catalog/types";
 import { worstCompany, worstEmail, worstNames } from "@/demo/worst";
 import { sample } from "../sample";

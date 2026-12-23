@@ -1,6 +1,6 @@
 "use client";
 
-import { Accordion, AccordionItem, AccordionPanel, AccordionTrigger } from "@/components/ui/accordion";
+import { Accordion, AccordionItem, AccordionPanel, AccordionTrigger } from "@/components/base/accordion";
 
 const faqs = [
   { a: "Members book rooms from the app; the hour comes off their monthly credits.", q: "How do meeting room credits work?" },

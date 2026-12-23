@@ -1,10 +1,10 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
-import { Fieldset, FieldsetLegend } from "@/components/ui/fieldset";
-import { Form } from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
+import { Button } from "@/components/base/button";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/base/field";
+import { Fieldset, FieldsetLegend } from "@/components/base/fieldset";
+import { Form } from "@/components/base/form";
+import { Input } from "@/components/base/input";
 
 export default function FieldPreview() {
   return (

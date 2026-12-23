@@ -1,5 +1,5 @@
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { AvatarStack, GradientAvatar } from "@/components/ui/gradient-avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/base/avatar";
+import { AvatarStack, GradientAvatar } from "@/components/base/gradient-avatar";
 import type { PreviewProps } from "@/catalog/types";
 import { members } from "@/demo/members";
 import { team } from "@/demo/team";

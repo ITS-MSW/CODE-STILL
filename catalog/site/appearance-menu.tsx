@@ -2,9 +2,9 @@
 
 import { CheckIcon, PaletteIcon } from "lucide-react";
 import { ACCENTS, DENSITIES, useAppearance } from "@/components/providers/appearance";
-import { Button } from "@/components/ui/button";
-import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
-import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
+import { Button } from "@/components/base/button";
+import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "@/components/base/popover";
+import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import { cn } from "@/lib/utils";
 
 /** Accent and density switches for the whole catalog and its previews. */

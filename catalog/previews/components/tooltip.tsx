@@ -1,8 +1,8 @@
 "use client";
 
 import { ArchiveIcon, LinkIcon, StarIcon, Trash2Icon } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
+import { Button } from "@/components/base/button";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/base/tooltip";
 
 const actions = [
   { icon: StarIcon, label: "Add to favorites" },

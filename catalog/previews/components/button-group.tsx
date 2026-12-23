@@ -1,9 +1,9 @@
 "use client";
 
 import { ChevronDownIcon, CopyIcon, EllipsisIcon, PencilIcon, Trash2Icon } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Group, GroupSeparator } from "@/components/ui/group";
-import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
+import { Button } from "@/components/base/button";
+import { Group, GroupSeparator } from "@/components/base/group";
+import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/base/menu";
 
 export default function GroupPreview() {
   return (

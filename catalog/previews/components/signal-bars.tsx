@@ -1,4 +1,4 @@
-import { PRIORITIES, PriorityIndicator, SignalBars } from "@/components/ui/signal-bars";
+import { PRIORITIES, PriorityIndicator, SignalBars } from "@/components/base/signal-bars";
 
 const health = [
   { label: "Excellent", level: 4, tone: "text-success" },

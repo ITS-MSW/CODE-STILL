@@ -1,5 +1,5 @@
-import { Badge } from "@/components/ui/badge";
-import { StatusPill } from "@/components/ui/status-pill";
+import { Badge } from "@/components/base/badge";
+import { StatusPill } from "@/components/base/status-pill";
 import type { PreviewProps } from "@/catalog/types";
 import { sample } from "../sample";
 

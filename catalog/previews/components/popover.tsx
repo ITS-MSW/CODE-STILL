@@ -1,8 +1,8 @@
 "use client";
 
 import { BellIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Popover, PopoverDescription, PopoverPopup, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
+import { Button } from "@/components/base/button";
+import { Popover, PopoverDescription, PopoverPopup, PopoverTitle, PopoverTrigger } from "@/components/base/popover";
 
 export default function PopoverPreview() {
   return (

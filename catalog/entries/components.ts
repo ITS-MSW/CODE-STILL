@@ -51,7 +51,7 @@ import ToolbarPreview from "../previews/components/toolbar";
 import TooltipPreview from "../previews/components/tooltip";
 import type { Entry } from "../types";
 
-const ui = (...names: string[]) => names.map((n) => `components/ui/${n}.tsx`);
+const ui = (...names: string[]) => names.map((n) => `components/base/${n}.tsx`);
 const base = ["@base-ui/react"];
 
 export const components: Entry[] = [

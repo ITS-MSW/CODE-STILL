@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Button } from "@/components/ui/button";
-import { SegmentedProgress } from "@/components/ui/segmented-progress";
+import { Button } from "@/components/base/button";
+import { SegmentedProgress } from "@/components/base/segmented-progress";
 
 export default function SegmentedProgressPreview() {
   const [step, setStep] = React.useState(2);

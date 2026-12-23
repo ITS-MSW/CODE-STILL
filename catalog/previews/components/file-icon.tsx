@@ -1,4 +1,4 @@
-import { FileIcon } from "@/components/ui/file-icon";
+import { FileIcon } from "@/components/base/file-icon";
 import type { PreviewProps } from "@/catalog/types";
 import { worstFile } from "@/demo/worst";
 import { sample } from "../sample";

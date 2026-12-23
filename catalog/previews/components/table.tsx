@@ -1,7 +1,7 @@
-import { CountBadge } from "@/components/ui/count-badge";
-import { GradientAvatar } from "@/components/ui/gradient-avatar";
-import { StatusPill } from "@/components/ui/status-pill";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { CountBadge } from "@/components/base/count-badge";
+import { GradientAvatar } from "@/components/base/gradient-avatar";
+import { StatusPill } from "@/components/base/status-pill";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/base/table";
 import type { PreviewProps } from "@/catalog/types";
 import { members, statusTone } from "@/demo/members";
 import { worstCompany } from "@/demo/worst";

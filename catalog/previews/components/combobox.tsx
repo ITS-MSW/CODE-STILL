@@ -7,8 +7,8 @@ import {
   ComboboxItem,
   ComboboxList,
   ComboboxPopup,
-} from "@/components/ui/combobox";
-import { GradientAvatar } from "@/components/ui/gradient-avatar";
+} from "@/components/base/combobox";
+import { GradientAvatar } from "@/components/base/gradient-avatar";
 import type { PreviewProps } from "@/catalog/types";
 import { members } from "@/demo/members";
 import { worstCompany } from "@/demo/worst";

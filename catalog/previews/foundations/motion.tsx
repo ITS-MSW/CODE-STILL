@@ -2,7 +2,7 @@
 
 import { PlayIcon } from "lucide-react";
 import * as React from "react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/base/button";
 
 const curves = [
   { points: [0.23, 1, 0.32, 1], token: "--ease-out", use: "Enter, exit, press, popovers" },

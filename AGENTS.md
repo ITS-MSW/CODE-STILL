@@ -4,7 +4,7 @@ Read `docs/PLAN.md` first. The short version:
 
 - **Design tokens live only in `app/global.css`.** Never hard-code a color,
   shadow, radius or easing in a component. Add a token there instead.
-- **Folders:** `components/ui` (primitives), `components/charts` (bklit),
+- **Folders:** `components/base` (primitives), `components/charts` (bklit),
   `components/blocks` (composed sections), `catalog/` (the library site),
   `demo/` (sample data). Components never import from `catalog/` or `demo/`.
 - **Primitives come from coss ui (Base UI).** Charts come from bklit. Edit the

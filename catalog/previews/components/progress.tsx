@@ -1,6 +1,6 @@
-import { Meter, MeterIndicator, MeterLabel, MeterTrack, MeterValue } from "@/components/ui/meter";
-import { Progress, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValue } from "@/components/ui/progress";
-import { Spinner } from "@/components/ui/spinner";
+import { Meter, MeterIndicator, MeterLabel, MeterTrack, MeterValue } from "@/components/base/meter";
+import { Progress, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValue } from "@/components/base/progress";
+import { Spinner } from "@/components/base/spinner";
 
 export default function ProgressPreview() {
   return (

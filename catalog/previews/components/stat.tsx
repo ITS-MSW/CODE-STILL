@@ -1,5 +1,5 @@
-import { NumberTicker } from "@/components/ui/number-ticker";
-import { Stat, StatHint, StatLabel, StatValue } from "@/components/ui/stat";
+import { NumberTicker } from "@/components/base/number-ticker";
+import { Stat, StatHint, StatLabel, StatValue } from "@/components/base/stat";
 import type { PreviewProps } from "@/catalog/types";
 import { worstNumbers } from "@/demo/worst";
 import { sample } from "../sample";

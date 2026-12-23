@@ -1,7 +1,7 @@
 "use client";
 
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { OTPField, OTPFieldInput } from "@/components/ui/otp-field";
+import { Field, FieldDescription, FieldLabel } from "@/components/base/field";
+import { OTPField, OTPFieldInput } from "@/components/base/otp-field";
 
 const SLOTS = ["a", "b", "c", "d", "e", "f"];
 

@@ -1,8 +1,8 @@
 "use client";
 
 import { KanbanIcon, LayoutGridIcon, ListIcon, StarIcon } from "lucide-react";
-import { Toggle } from "@/components/ui/toggle";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Toggle } from "@/components/base/toggle";
+import { ToggleGroup, ToggleGroupItem } from "@/components/base/toggle-group";
 
 export default function ToggleGroupPreview() {
   return (

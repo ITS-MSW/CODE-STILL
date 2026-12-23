@@ -1,4 +1,4 @@
-import { Tag } from "@/components/ui/tag";
+import { Tag } from "@/components/base/tag";
 import type { PreviewProps } from "@/catalog/types";
 import { worstTags } from "@/demo/worst";
 import { sample } from "../sample";

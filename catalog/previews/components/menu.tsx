@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUpRightIcon, CalendarIcon, CheckIcon, EllipsisVerticalIcon, PanelRightIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/base/button";
 import {
   Menu,
   MenuCheckboxItem,
@@ -12,7 +12,7 @@ import {
   MenuSeparator,
   MenuShortcut,
   MenuTrigger,
-} from "@/components/ui/menu";
+} from "@/components/base/menu";
 
 export default function MenuPreview() {
   return (

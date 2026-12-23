@@ -1,8 +1,8 @@
 "use client";
 
 import { BoldIcon, ItalicIcon, LinkIcon, ListIcon, UnderlineIcon } from "lucide-react";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Toolbar, ToolbarButton, ToolbarSeparator } from "@/components/ui/toolbar";
+import { ToggleGroup, ToggleGroupItem } from "@/components/base/toggle-group";
+import { Toolbar, ToolbarButton, ToolbarSeparator } from "@/components/base/toolbar";
 
 export default function ToolbarPreview() {
   return (

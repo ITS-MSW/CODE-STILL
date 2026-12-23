@@ -1,8 +1,8 @@
 "use client";
 
-import { GradientAvatar } from "@/components/ui/gradient-avatar";
-import { PreviewCard, PreviewCardPopup, PreviewCardTrigger } from "@/components/ui/preview-card";
-import { StatusPill } from "@/components/ui/status-pill";
+import { GradientAvatar } from "@/components/base/gradient-avatar";
+import { PreviewCard, PreviewCardPopup, PreviewCardTrigger } from "@/components/base/preview-card";
+import { StatusPill } from "@/components/base/status-pill";
 
 export default function PreviewCardPreview() {
   return (

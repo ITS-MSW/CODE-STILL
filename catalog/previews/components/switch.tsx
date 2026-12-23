@@ -1,7 +1,7 @@
 "use client";
 
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/base/label";
+import { Switch } from "@/components/base/switch";
 
 const rows = [
   { checked: true, hint: "A short recap on the customer's timeline", label: "Summarize the call" },

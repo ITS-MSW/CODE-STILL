@@ -1,4 +1,4 @@
-import { RelativeTime } from "@/components/ui/relative-time";
+import { RelativeTime } from "@/components/base/relative-time";
 import { day } from "@/demo/dates";
 
 const rows = [

@@ -1,8 +1,8 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Button } from "@/components/base/button";
+import { Field, FieldLabel } from "@/components/base/field";
+import { Input } from "@/components/base/input";
 import {
   Sheet,
   SheetClose,
@@ -13,8 +13,8 @@ import {
   SheetPopup,
   SheetTitle,
   SheetTrigger,
-} from "@/components/ui/sheet";
-import { Textarea } from "@/components/ui/textarea";
+} from "@/components/base/sheet";
+import { Textarea } from "@/components/base/textarea";
 
 export default function SheetPreview() {
   return (

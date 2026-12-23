@@ -9,8 +9,8 @@ import {
   AlertDialogPopup,
   AlertDialogTitle,
   AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
+} from "@/components/base/alert-dialog";
+import { Button } from "@/components/base/button";
 import type { PreviewProps } from "@/catalog/types";
 import { worstCompany } from "@/demo/worst";
 import { sample } from "../sample";

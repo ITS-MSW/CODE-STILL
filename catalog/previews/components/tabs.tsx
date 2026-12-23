@@ -1,7 +1,7 @@
 "use client";
 
-import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
-import { CountBadge } from "@/components/ui/count-badge";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/base/tabs";
+import { CountBadge } from "@/components/base/count-badge";
 
 const tabs = [
   { count: undefined, label: "Overview" },

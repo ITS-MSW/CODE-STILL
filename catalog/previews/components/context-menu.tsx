@@ -6,7 +6,7 @@ import {
   ContextMenuPopup,
   ContextMenuSeparator,
   ContextMenuTrigger,
-} from "@/components/ui/context-menu";
+} from "@/components/base/context-menu";
 
 export default function ContextMenuPreview() {
   return (

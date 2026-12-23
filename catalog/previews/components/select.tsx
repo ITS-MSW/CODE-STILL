@@ -1,6 +1,6 @@
 "use client";
 
-import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "@/components/base/select";
 import type { PreviewProps } from "@/catalog/types";
 import { PLANS } from "@/demo/members";
 import { worstLabel } from "@/demo/worst";

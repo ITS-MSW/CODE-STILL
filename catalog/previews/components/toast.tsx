@@ -1,7 +1,7 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
-import { toastManager } from "@/components/ui/toast";
+import { Button } from "@/components/base/button";
+import { toastManager } from "@/components/base/toast";
 
 export default function ToastPreview() {
   return (

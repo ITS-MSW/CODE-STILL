@@ -1,8 +1,8 @@
 import { AtSignIcon, SearchIcon } from "lucide-react";
-import { Input } from "@/components/ui/input";
-import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/components/ui/input-group";
-import { Kbd, KbdGroup } from "@/components/ui/kbd";
-import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/base/input";
+import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/components/base/input-group";
+import { Kbd, KbdGroup } from "@/components/base/kbd";
+import { Textarea } from "@/components/base/textarea";
 import type { PreviewProps } from "@/catalog/types";
 import { worstEmail } from "@/demo/worst";
 import { sample } from "../sample";

@@ -4,9 +4,9 @@ import { ExternalLinkIcon, MonitorIcon, MoonIcon, RotateCwIcon, SmartphoneIcon, 
 import { useTheme } from "next-themes";
 import * as React from "react";
 import { useAppearance } from "@/components/providers/appearance";
-import { Button } from "@/components/ui/button";
-import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
+import { Button } from "@/components/base/button";
+import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/base/tooltip";
 import { cn } from "@/lib/utils";
 import type { PreviewData } from "../types";
 import { CodeView } from "./code-view";

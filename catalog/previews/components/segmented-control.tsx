@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
+import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import type { PreviewProps } from "@/catalog/types";
 import { sample } from "../sample";
 

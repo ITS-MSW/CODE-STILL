@@ -7,7 +7,7 @@ import {
   AutocompleteItem,
   AutocompleteList,
   AutocompletePopup,
-} from "@/components/ui/autocomplete";
+} from "@/components/base/autocomplete";
 import { team } from "@/demo/team";
 
 interface Option {

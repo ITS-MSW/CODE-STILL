@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { StageStepper } from "@/components/ui/stage-stepper";
+import { StageStepper } from "@/components/base/stage-stepper";
 import type { PreviewProps } from "@/catalog/types";
 import { sample } from "../sample";
 

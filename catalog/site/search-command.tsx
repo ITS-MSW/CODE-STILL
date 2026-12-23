@@ -15,8 +15,8 @@ import {
   CommandItem,
   CommandList,
   CommandPanel,
-} from "@/components/ui/command";
-import { Kbd, KbdGroup } from "@/components/ui/kbd";
+} from "@/components/base/command";
+import { Kbd, KbdGroup } from "@/components/base/kbd";
 import type { Section } from "../types";
 
 export interface SearchItem {

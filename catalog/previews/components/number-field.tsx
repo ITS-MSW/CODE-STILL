@@ -6,7 +6,7 @@ import {
   NumberFieldGroup,
   NumberFieldIncrement,
   NumberFieldInput,
-} from "@/components/ui/number-field";
+} from "@/components/base/number-field";
 
 export default function NumberFieldPreview() {
   return (

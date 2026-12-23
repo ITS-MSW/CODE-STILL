@@ -1,7 +1,7 @@
 "use client";
 
-import { Label } from "@/components/ui/label";
-import { Radio, RadioGroup } from "@/components/ui/radio-group";
+import { Label } from "@/components/base/label";
+import { Radio, RadioGroup } from "@/components/base/radio-group";
 
 const sizes = [
   { hint: "Just getting started", label: "1–10 people", value: "1" },

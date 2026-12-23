@@ -1,6 +1,6 @@
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Separator } from "@/components/ui/separator";
-import { Skeleton } from "@/components/ui/skeleton";
+import { ScrollArea } from "@/components/base/scroll-area";
+import { Separator } from "@/components/base/separator";
+import { Skeleton } from "@/components/base/skeleton";
 
 const tags = Array.from({ length: 24 }, (_, i) => `Room ${String(i + 1).padStart(2, "0")} · Atlas House`);
 

@@ -6,8 +6,8 @@ import {
   RadioCardContent,
   RadioCardDescription,
   RadioCardTitle,
-} from "@/components/ui/radio-card";
-import { RadioGroup } from "@/components/ui/radio-group";
+} from "@/components/base/radio-card";
+import { RadioGroup } from "@/components/base/radio-group";
 import type { PreviewProps } from "@/catalog/types";
 import { PLANS } from "@/demo/members";
 import { worstNumbers, worstTitle } from "@/demo/worst";

@@ -5,7 +5,7 @@ import {
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb";
+} from "@/components/base/breadcrumb";
 import type { PreviewProps } from "@/catalog/types";
 import { worstCompany } from "@/demo/worst";
 import { sample } from "../sample";

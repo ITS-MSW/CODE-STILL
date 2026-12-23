@@ -1,6 +1,6 @@
-import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardFooter, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
-import { Frame, FrameDescription, FrameHeader, FramePanel, FrameTitle } from "@/components/ui/frame";
+import { Button } from "@/components/base/button";
+import { Card, CardDescription, CardFooter, CardHeader, CardPanel, CardTitle } from "@/components/base/card";
+import { Frame, FrameDescription, FrameHeader, FramePanel, FrameTitle } from "@/components/base/frame";
 
 export default function CardPreview() {
   return (

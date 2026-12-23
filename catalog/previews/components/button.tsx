@@ -1,5 +1,5 @@
 import { ArrowRightIcon, PlusIcon, Trash2Icon } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/base/button";
 import type { PreviewProps } from "@/catalog/types";
 import { sample } from "../sample";
 

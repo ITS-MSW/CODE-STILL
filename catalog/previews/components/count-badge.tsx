@@ -1,5 +1,5 @@
 import { InboxIcon, MessageSquareIcon, MailIcon } from "lucide-react";
-import { CountBadge } from "@/components/ui/count-badge";
+import { CountBadge } from "@/components/base/count-badge";
 import type { PreviewProps } from "@/catalog/types";
 import { sample } from "../sample";
 

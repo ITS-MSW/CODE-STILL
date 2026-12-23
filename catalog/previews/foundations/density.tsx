@@ -1,5 +1,5 @@
-import { GradientAvatar } from "@/components/ui/gradient-avatar";
-import { StatusPill } from "@/components/ui/status-pill";
+import { GradientAvatar } from "@/components/base/gradient-avatar";
+import { StatusPill } from "@/components/base/status-pill";
 import { members, statusTone } from "@/demo/members";
 
 function Rows({ density }: { density: "comfortable" | "compact" }) {

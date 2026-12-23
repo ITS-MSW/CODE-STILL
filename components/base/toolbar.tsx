@@ -1,91 +1,50 @@
-"use client";
-
-import { Toolbar as ToolbarPrimitive } from "@base-ui/react/toolbar";
-import type React from "react";
+import {
+  ToolbarButton as ToolbarButtonPrimitive,
+  ToolbarGroup,
+  ToolbarLink,
+  Toolbar as ToolbarPrimitive,
+  ToolbarSeparator as ToolbarSeparatorPrimitive,
+} from "@ui-sdk/react/toolbar";
+import type * as React from "react";
+import { buttonVariants } from "@/components/base/button";
+import { toggleVariants } from "@/components/base/toggle";
 import { cn } from "@/lib/utils";
 
-export function Toolbar({
-  className,
-  ...props
-}: ToolbarPrimitive.Root.Props): React.ReactElement {
+/**
+ * Buttons and toggles that share one tab stop, like an editor's formatting
+ * bar. Arrow keys move inside. Toggles inside a Toolbar join it.
+ */
+export function Toolbar({ className, ...props }: React.ComponentProps<typeof ToolbarPrimitive>) {
   return (
-    <ToolbarPrimitive.Root
+    <ToolbarPrimitive
       className={cn(
-        "relative flex gap-2 rounded-xl border bg-card not-dark:bg-clip-padding p-1 text-card-foreground",
+        "flex w-fit items-center gap-0.5 rounded-lg border bg-background p-0.5 shadow-xs data-[orientation=vertical]:flex-col",
         className,
       )}
-      data-slot="toolbar"
       {...props}
     />
   );
 }
 
-export function ToolbarButton({
-  className,
-  ...props
-}: ToolbarPrimitive.Button.Props): React.ReactElement {
+export { ToolbarGroup, ToolbarLink };
+
+export function ToolbarButton({ className, ...props }: React.ComponentProps<typeof ToolbarButtonPrimitive>) {
   return (
-    <ToolbarPrimitive.Button
-      className={cn(className)}
-      data-slot="toolbar-button"
+    <ToolbarButtonPrimitive
+      className={cn(buttonVariants({ size: "sm", variant: "ghost" }), toggleVariants({ size: "default" }), className)}
       {...props}
     />
   );
 }
 
-export function ToolbarLink({
-  className,
-  ...props
-}: ToolbarPrimitive.Link.Props): React.ReactElement {
+export function ToolbarSeparator({ className, ...props }: React.ComponentProps<typeof ToolbarSeparatorPrimitive>) {
   return (
-    <ToolbarPrimitive.Link
-      className={cn(className)}
-      data-slot="toolbar-link"
-      {...props}
-    />
-  );
-}
-
-export function ToolbarInput({
-  className,
-  ...props
-}: ToolbarPrimitive.Input.Props): React.ReactElement {
-  return (
-    <ToolbarPrimitive.Input
-      className={cn(className)}
-      data-slot="toolbar-input"
-      {...props}
-    />
-  );
-}
-
-export function ToolbarGroup({
-  className,
-  ...props
-}: ToolbarPrimitive.Group.Props): React.ReactElement {
-  return (
-    <ToolbarPrimitive.Group
-      className={cn("flex items-center gap-1", className)}
-      data-slot="toolbar-group"
-      {...props}
-    />
-  );
-}
-
-export function ToolbarSeparator({
-  className,
-  ...props
-}: ToolbarPrimitive.Separator.Props): React.ReactElement {
-  return (
-    <ToolbarPrimitive.Separator
+    <ToolbarSeparatorPrimitive
       className={cn(
-        "shrink-0 bg-border data-[orientation=horizontal]:my-0.5 data-[orientation=vertical]:my-1.5 data-[orientation=horizontal]:h-px data-[orientation=horizontal]:w-full data-[orientation=vertical]:w-px data-[orientation=vertical]:not-[[class^='h-']]:not-[[class*='_h-']]:self-stretch",
+        "mx-0.5 h-4 w-px shrink-0 bg-border data-[orientation=vertical]:mx-0 data-[orientation=vertical]:my-0.5 data-[orientation=vertical]:h-px data-[orientation=vertical]:w-4",
         className,
       )}
-      data-slot="toolbar-separator"
       {...props}
     />
   );
 }
-
-export { ToolbarPrimitive };

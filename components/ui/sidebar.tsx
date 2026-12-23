@@ -644,10 +644,9 @@ export function SidebarMenuSkeleton({
 }: React.ComponentProps<"div"> & {
   showIcon?: boolean;
 }): React.ReactElement {
-  // Random width between 50 to 90%.
-  const width = React.useMemo(() => {
-    return `${Math.floor(Math.random() * 40) + 50}%`;
-  }, []);
+  // A stable width between 50 and 90%, derived from the instance id.
+  const id = React.useId();
+  const width = `${50 + (id.length * 7 + id.charCodeAt(id.length - 2)) % 40}%`;
 
   return (
     <div

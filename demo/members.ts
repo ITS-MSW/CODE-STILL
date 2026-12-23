@@ -1,4 +1,4 @@
-import type { StatusTone } from "@/components/ui/status-pill";
+import type { StatusTone } from "@/components/base/status-pill";
 
 export type Plan = "Hot desk" | "Dedicated desk" | "Private office" | "Enterprise suite";
 export type Health = "Excellent" | "Good" | "Normal" | "At risk" | "Churning";

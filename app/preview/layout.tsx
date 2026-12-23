@@ -7,7 +7,7 @@ export default function PreviewLayout({ children }: LayoutProps<"/preview">) {
     <>
       <PreviewAppearanceScript />
       <PreviewAppearance />
-      <div className="relative isolate flex min-h-svh flex-col bg-stage bg-dots">{children}</div>
+      <div className="relative isolate flex min-h-svh flex-col stage">{children}</div>
       <Toaster />
     </>
   );

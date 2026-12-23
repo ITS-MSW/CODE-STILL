@@ -5,24 +5,26 @@ import { entryNumber } from "../registry";
 import type { Entry } from "../types";
 import { PreviewCanvas } from "./preview-canvas";
 
+const TILE_MAX = 320;
+
 /** A live preview tile with its number, name and one-line description. */
 export function EntryCard({ entry, className }: { entry: Entry; className?: string }) {
   const { Preview } = entry;
-  const height = Math.min(entry.height ?? 260, 320);
-  const scaled = entry.layout === "fill" || entry.section === "blocks";
+  const natural = entry.height ?? 260;
+  const height = Math.min(natural, TILE_MAX);
+  // Tall previews and full screens shrink to fit the tile instead of clipping.
+  const zoom = natural > TILE_MAX ? Math.max(0.45, TILE_MAX / natural) : entry.layout === "fill" ? 0.6 : 1;
   return (
     <article className={cn("group flex min-w-0 flex-col gap-2.5", className)}>
       <div
-        className="relative flex overflow-hidden rounded-xl border bg-dots bg-stage transition-[border-color,box-shadow] duration-(--duration-fast) group-hover:border-border-strong group-hover:shadow-sm"
+        className="stage relative flex overflow-hidden rounded-xl border transition-[border-color] duration-(--duration-fast) group-hover:border-border-strong"
         style={{ height }}
       >
-        {scaled ? (
-          <div className="pointer-events-none absolute inset-0 origin-top-left [zoom:0.6]">
-            <div className="flex h-[calc(100%/0.6)] w-[calc(100%/0.6)] bg-background">
-              <PreviewCanvas layout={entry.layout}>
-                <Preview data="demo" />
-              </PreviewCanvas>
-            </div>
+        {zoom < 1 ? (
+          <div className="pointer-events-none absolute inset-0 flex" inert style={{ zoom }}>
+            <PreviewCanvas layout={entry.layout}>
+              <Preview data="demo" />
+            </PreviewCanvas>
           </div>
         ) : (
           <PreviewCanvas layout={entry.layout}>
@@ -31,7 +33,7 @@ export function EntryCard({ entry, className }: { entry: Entry; className?: stri
         )}
         <Link
           aria-label={`Open ${entry.name}`}
-          className="absolute top-2 right-2 z-10 grid size-7 place-items-center rounded-md border bg-background text-muted-foreground opacity-0 shadow-xs outline-none transition-[opacity,color] duration-(--duration-fast) hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover:opacity-100"
+          className="focus-ring absolute top-2 right-2 z-10 grid size-7 place-items-center rounded-md border bg-card text-muted-foreground opacity-0 shadow-xs transition-[opacity,color] duration-(--duration-fast) hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
           href={`/${entry.section}/${entry.slug}`}
         >
           <ArrowUpRightIcon className="size-3.5" />
@@ -41,7 +43,7 @@ export function EntryCard({ entry, className }: { entry: Entry; className?: stri
         <span className="font-mono text-2xs text-muted-foreground tabular-nums">{entryNumber(entry)}</span>
         <h3 className="shrink-0 font-medium text-sm">
           <Link
-            className="rounded-sm outline-none hover:underline hover:underline-offset-4 focus-visible:ring-2 focus-visible:ring-ring"
+            className="focus-ring rounded-sm hover:underline hover:underline-offset-4"
             href={`/${entry.section}/${entry.slug}`}
           >
             {entry.name}

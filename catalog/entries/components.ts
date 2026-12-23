@@ -30,6 +30,7 @@ import ProgressPreview from "../previews/components/progress";
 import PropertyListPreview from "../previews/components/property-list";
 import RadioCardPreview from "../previews/components/radio-card";
 import RadioGroupPreview from "../previews/components/radio-group";
+import RedlinePreview from "../previews/components/redline";
 import RelativeTimePreview from "../previews/components/relative-time";
 import SegmentedControlPreview from "../previews/components/segmented-control";
 import SegmentedProgressPreview from "../previews/components/segmented-progress";
@@ -48,6 +49,7 @@ import ToastPreview from "../previews/components/toast";
 import ToggleGroupPreview from "../previews/components/toggle-group";
 import ToolbarPreview from "../previews/components/toolbar";
 import TooltipPreview from "../previews/components/tooltip";
+import UploadTrayPreview from "../previews/components/upload-tray";
 import type { Entry } from "../types";
 
 const ui = (...names: string[]) => names.map((n) => `components/base/${n}.tsx`);
@@ -115,4 +117,7 @@ export const components: Entry[] = [
   { Preview: ProgressPreview, aka: ["meter", "spinner"], category: "Feedback", dependencies: base, description: "Progress, meters and spinners.", files: ui("progress", "meter", "spinner"), name: "Progress & Meter", section: "components", slug: "progress", size: "sm", noWorstCase: true },
   { Preview: SegmentedProgressPreview, aka: ["wizard steps"], category: "Feedback", description: "Wizard progress as segments that fill in.", files: ui("segmented-progress"), name: "Segmented Progress", section: "components", slug: "segmented-progress", noWorstCase: true },
   { Preview: StagePreview, aka: ["pipeline"], category: "Feedback", description: "A pipeline of stages. Click one to move the record there.", files: ui("stage-stepper"), name: "Stage Stepper", section: "components", slug: "stage-stepper", size: "md" },
+  // Workflows
+  { Preview: RedlinePreview, aka: ["suggested edits", "diff", "review"], category: "Workflows", dependencies: ["motion"], description: "Suggested edits to accept or reject one by one, with the reason beside each, Accept all and undo.", files: ui("redline", "kbd", "button"), name: "Redline", section: "components", slug: "redline", size: "md" },
+  { Preview: UploadTrayPreview, aka: ["upload", "dropzone", "file upload"], category: "Workflows", dependencies: ["motion"], description: "A drop zone with live progress, time left, retry on failure and a check when done.", files: ui("upload-tray", "file-icon"), name: "Upload Tray", section: "components", slug: "upload-tray", size: "md", height: 460 },
 ];

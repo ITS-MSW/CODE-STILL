@@ -1,0 +1,524 @@
+/*
+ * CODE-STILL design system.
+ *
+ * This file is the single source of truth for every design token:
+ * color, type, radius, shadow, motion and density. Components only use
+ * these tokens through Tailwind utilities. Change a value here and the
+ * whole library follows. Never hard-code a color in a component.
+ *
+ *   1. Tailwind + variants
+ *   2. Theme mapping (tokens -> Tailwind utilities)
+ *   3. Light theme
+ *   4. Dark theme
+ *   5. Accent themes (data-accent)
+ *   6. Density (data-density)
+ *   7. Base layer
+ *   8. Motion preferences
+ */
+
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ------------------------------------------------------------------ */
+/* 2. Theme mapping                                                    */
+/* ------------------------------------------------------------------ */
+
+@theme inline {
+  /* Type */
+  --font-sans: var(--font-sans);
+  --font-heading: var(--font-sans);
+  --font-mono: var(--font-mono);
+
+  /* Surfaces */
+  --color-canvas: var(--canvas);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-raised: var(--raised);
+
+  /* Actions */
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-highlight: var(--highlight);
+
+  /* Text */
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
+
+  /* Lines */
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* Feedback */
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+
+  /* Status hues: dotted pills, tags, calendar events, kanban dots */
+  --color-status-gray: var(--status-gray);
+  --color-status-blue: var(--status-blue);
+  --color-status-green: var(--status-green);
+  --color-status-amber: var(--status-amber);
+  --color-status-orange: var(--status-orange);
+  --color-status-red: var(--status-red);
+  --color-status-violet: var(--status-violet);
+  --color-status-pink: var(--status-pink);
+  --color-status-teal: var(--status-teal);
+
+  /* Sidebar */
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Code */
+  --color-code: var(--code);
+  --color-code-foreground: var(--code-foreground);
+  --color-code-highlight: var(--code-highlight);
+
+  /* Charts (bklit reads --chart-* directly; these add utilities) */
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-label: var(--chart-label);
+  --color-chart-tooltip-background: var(--chart-tooltip-background);
+  --color-chart-tooltip-foreground: var(--chart-tooltip-foreground);
+  --color-chart-tooltip-muted: var(--chart-tooltip-muted);
+
+  /* Radius */
+  --radius-xs: calc(var(--radius) - 6px);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+
+  /* Shadows: soft, layered, never muddy */
+  --shadow-xs: 0 1px 2px var(--shadow-color-soft);
+  --shadow-sm: 0 1px 2px var(--shadow-color-soft), 0 1px 3px var(--shadow-color-faint);
+  --shadow-md: 0 2px 4px var(--shadow-color-faint), 0 4px 12px var(--shadow-color-soft);
+  --shadow-lg: 0 4px 8px var(--shadow-color-faint), 0 12px 32px var(--shadow-color-soft);
+  --shadow-xl: 0 8px 16px var(--shadow-color-faint), 0 24px 64px var(--shadow-color-soft);
+  --shadow-float: 0 0 0 1px var(--border), 0 12px 40px -8px var(--shadow-color-strong);
+
+  /* Motion: strong custom curves (Emil Kowalski) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-standard: ease;
+
+  --animate-skeleton: skeleton 2s -1s infinite linear;
+  --animate-caret-blink: 1s ease-out infinite caret-blink;
+  --animate-toast-success-odd: toast-success 0.32s cubic-bezier(0.5, 1, 0.89, 1);
+  --animate-toast-success-even: toast-success 0.32s cubic-bezier(0.5, 1, 0.89, 1);
+  --animate-toast-error-odd: toast-error 0.28s cubic-bezier(0.5, 1, 0.89, 1);
+  --animate-toast-error-even: toast-error 0.28s cubic-bezier(0.5, 1, 0.89, 1);
+  --animate-enter: enter var(--duration-base) var(--ease-out) both;
+  --animate-pulse-dot: pulse-dot 2s var(--ease-in-out) infinite;
+
+  /* Type scale: back-office density (13px UI text) */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.375rem;
+  --text-lg: 1rem;
+  --text-lg--line-height: 1.5rem;
+
+  --tracking-tight: -0.01em;
+  --tracking-tighter: -0.02em;
+
+  --breakpoint-3xl: 1600px;
+
+  @keyframes skeleton {
+    to {
+      background-position: -200% 0;
+    }
+  }
+
+  @keyframes caret-blink {
+    0%,
+    70%,
+    to {
+      opacity: 1;
+    }
+    20%,
+    50% {
+      opacity: 0;
+    }
+  }
+
+  @keyframes toast-success {
+    30% {
+      scale: 1.025;
+    }
+    60% {
+      scale: 0.99;
+    }
+  }
+
+  @keyframes toast-error {
+    25%,
+    75% {
+      translate: -3px 0;
+    }
+    50% {
+      translate: 3px 0;
+    }
+  }
+
+  @keyframes enter {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+
+  @keyframes pulse-dot {
+    50% {
+      opacity: 0.4;
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 3. Light theme                                                      */
+/* ------------------------------------------------------------------ */
+
+:root {
+  --radius: 0.625rem;
+
+  /* Motion durations */
+  --duration-instant: 100ms;
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --duration-slow: 300ms;
+  --duration-panel: 400ms;
+
+  /* Surfaces: grey canvas, white working panel (Locally inc.) */
+  --canvas: oklch(0.985 0 0);
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.141 0.004 285.8);
+  --card: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --popover: oklch(1 0 0);
+  --popover-foreground: var(--foreground);
+  --raised: oklch(0.967 0.001 286.4);
+
+  --primary: oklch(0.141 0.004 285.8);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.967 0.001 286.4);
+  --secondary-foreground: var(--foreground);
+  --accent: oklch(0.955 0.001 286.4);
+  --accent-foreground: var(--foreground);
+  --highlight: oklch(0.576 0.162 255.7);
+
+  --muted: oklch(0.967 0.001 286.4);
+  --muted-foreground: oklch(0.552 0.014 285.9);
+  --subtle-foreground: oklch(0.442 0.015 285.8);
+
+  --border: oklch(0.922 0 0);
+  --border-strong: oklch(0.87 0.003 286);
+  --input: oklch(0.9 0.002 286);
+  --ring: oklch(0.708 0.01 286);
+
+  --destructive: oklch(0.577 0.215 27.3);
+  --destructive-foreground: oklch(0.505 0.19 27.5);
+  --info: oklch(0.576 0.162 255.7);
+  --info-foreground: oklch(0.488 0.15 258);
+  --success: oklch(0.66 0.17 152);
+  --success-foreground: oklch(0.52 0.13 152);
+  --warning: oklch(0.75 0.16 65);
+  --warning-foreground: oklch(0.56 0.14 55);
+
+  --status-gray: oklch(0.552 0.014 285.9);
+  --status-blue: oklch(0.576 0.162 255.7);
+  --status-green: oklch(0.62 0.16 152);
+  --status-amber: oklch(0.72 0.16 75);
+  --status-orange: oklch(0.67 0.18 45);
+  --status-red: oklch(0.6 0.21 27);
+  --status-violet: oklch(0.56 0.2 293);
+  --status-pink: oklch(0.63 0.2 355);
+  --status-teal: oklch(0.6 0.11 190);
+
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.442 0.015 285.8);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: oklch(0.955 0.001 286.4);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: var(--ring);
+
+  --code: oklch(0.985 0 0);
+  --code-foreground: var(--foreground);
+  --code-highlight: oklch(0.955 0.001 286.4);
+
+  --shadow-color-faint: oklch(0.141 0.004 285.8 / 0.03);
+  --shadow-color-soft: oklch(0.141 0.004 285.8 / 0.06);
+  --shadow-color-strong: oklch(0.141 0.004 285.8 / 0.16);
+
+  /* Gradient avatars: hue comes from the name, the rest from here */
+  --avatar-lightness: 0.8;
+  --avatar-chroma: 0.13;
+
+  /* Charts (bklit) */
+  --chart-1: oklch(0.576 0.162 255.7);
+  --chart-2: oklch(0.67 0.18 45);
+  --chart-3: oklch(0.62 0.16 152);
+  --chart-4: oklch(0.56 0.2 293);
+  --chart-5: oklch(0.552 0.014 285.9);
+  --chart-positive: var(--success);
+  --chart-negative: var(--destructive);
+  --chart-background: var(--background);
+  --chart-foreground: var(--foreground);
+  --chart-foreground-muted: var(--muted-foreground);
+  --chart-label: var(--muted-foreground);
+  --chart-line-primary: var(--chart-1);
+  --chart-line-secondary: var(--chart-2);
+  --chart-crosshair: var(--border-strong);
+  --chart-grid: var(--border);
+  --chart-brush-border: var(--chart-grid);
+  --chart-tooltip-background: var(--popover);
+  --chart-tooltip-foreground: var(--popover-foreground);
+  --chart-tooltip-muted: var(--muted-foreground);
+  --chart-marker-background: var(--raised);
+  --chart-marker-border: var(--border-strong);
+  --chart-marker-foreground: var(--subtle-foreground);
+  --chart-marker-badge-background: var(--primary);
+  --chart-marker-badge-foreground: var(--primary-foreground);
+  --chart-indicator-color: var(--foreground);
+  --chart-indicator-secondary-color: var(--border);
+  --chart-segment-background: oklch(0.756 0 0 / 0.06);
+  --chart-segment-line: oklch(0.5 0 0 / 0.25);
+  --chart-scale-mix: var(--background);
+  --chart-scale-01: var(--muted);
+  --chart-scale-02: color-mix(in oklab, var(--chart-1) 35%, var(--chart-scale-mix));
+  --chart-scale-03: color-mix(in oklab, var(--chart-1) 55%, var(--chart-scale-mix));
+  --chart-scale-04: color-mix(in oklab, var(--chart-1) 78%, var(--chart-scale-mix));
+  --chart-scale-05: var(--chart-1);
+  --chart-scale-pattern-color: var(--background);
+  --legend: var(--popover);
+  --legend-foreground: var(--foreground);
+  --legend-muted: var(--muted);
+  --legend-muted-foreground: var(--muted-foreground);
+  --legend-track: var(--accent);
+
+  /* Density */
+  --row-height: 2.25rem;
+  --nav-item-height: 1.75rem;
+}
+
+/* ------------------------------------------------------------------ */
+/* 4. Dark theme: warm near-black (Gr8r Studio)                        */
+/* ------------------------------------------------------------------ */
+
+.dark {
+  --canvas: oklch(0.195 0.002 106.6);
+  --background: oklch(0.23 0.002 106.5);
+  --foreground: oklch(0.937 0.008 91.5);
+  --card: oklch(0.247 0.004 106.7);
+  --popover: oklch(0.264 0.004 106.6);
+  --raised: oklch(0.296 0.004 106.6);
+
+  --primary: oklch(0.937 0.008 91.5);
+  --primary-foreground: oklch(0.195 0.002 106.6);
+  --secondary: oklch(0.296 0.004 106.6);
+  --accent: oklch(0.296 0.004 106.6);
+  --highlight: oklch(0.714 0.13 276.7);
+
+  --muted: oklch(0.264 0.004 106.6);
+  --muted-foreground: oklch(0.674 0.011 81.8);
+  --subtle-foreground: oklch(0.765 0.011 81.8);
+
+  --border: oklch(0.289 0.004 84.6);
+  --border-strong: oklch(0.345 0.005 91.5);
+  --input: oklch(0.345 0.005 91.5);
+  --ring: oklch(0.5 0.01 85);
+
+  --destructive: oklch(0.65 0.2 25);
+  --destructive-foreground: oklch(0.72 0.17 22);
+  --info: oklch(0.68 0.14 255);
+  --info-foreground: oklch(0.74 0.12 255);
+  --success: oklch(0.7 0.15 152);
+  --success-foreground: oklch(0.76 0.14 152);
+  --warning: oklch(0.78 0.15 70);
+  --warning-foreground: oklch(0.8 0.13 70);
+
+  --status-gray: oklch(0.674 0.011 81.8);
+  --status-blue: oklch(0.7 0.13 255);
+  --status-green: oklch(0.72 0.15 152);
+  --status-amber: oklch(0.8 0.14 80);
+  --status-orange: oklch(0.74 0.16 50);
+  --status-red: oklch(0.7 0.18 25);
+  --status-violet: oklch(0.714 0.13 276.7);
+  --status-pink: oklch(0.72 0.16 355);
+  --status-teal: oklch(0.72 0.1 190);
+
+  --sidebar: oklch(0.195 0.002 106.6);
+  --sidebar-foreground: oklch(0.765 0.011 81.8);
+  --sidebar-accent: oklch(0.296 0.004 106.6);
+  --sidebar-border: oklch(0.289 0.004 84.6);
+
+  --code: oklch(0.247 0.004 106.7);
+  --code-highlight: oklch(0.296 0.004 106.6);
+
+  --shadow-color-faint: oklch(0 0 0 / 0.2);
+  --shadow-color-soft: oklch(0 0 0 / 0.32);
+  --shadow-color-strong: oklch(0 0 0 / 0.56);
+
+  --avatar-lightness: 0.66;
+  --avatar-chroma: 0.12;
+
+  --chart-1: oklch(0.714 0.13 276.7);
+  --chart-2: oklch(0.8 0.14 80);
+  --chart-3: oklch(0.72 0.15 152);
+  --chart-4: oklch(0.7 0.13 255);
+  --chart-5: oklch(0.674 0.011 81.8);
+  --chart-segment-background: oklch(0.41 0.0127 248.14 / 0.25);
+  --chart-segment-line: oklch(1 0 0 / 0.25);
+}
+
+/* ------------------------------------------------------------------ */
+/* 5. Accent themes: <html data-accent="blue">                         */
+/* Neutral is the default. An accent recolors primary actions, focus  */
+/* rings, selection and the first chart series in both modes.         */
+/* ------------------------------------------------------------------ */
+
+[data-accent] {
+  --primary: oklch(var(--accent-l) var(--accent-c) var(--accent-h));
+  --primary-foreground: oklch(0.99 0 0);
+  --highlight: var(--primary);
+  --ring: oklch(var(--accent-l) var(--accent-c) var(--accent-h) / 0.6);
+  --chart-1: var(--primary);
+  --accent-l: 0.58;
+}
+
+.dark[data-accent],
+[data-accent] .dark {
+  --accent-l: 0.71;
+  --primary-foreground: oklch(0.2 0.02 var(--accent-h));
+}
+
+[data-accent="blue"] {
+  --accent-c: 0.17;
+  --accent-h: 256;
+}
+[data-accent="violet"] {
+  --accent-c: 0.16;
+  --accent-h: 280;
+}
+[data-accent="rose"] {
+  --accent-c: 0.19;
+  --accent-h: 12;
+}
+[data-accent="orange"] {
+  --accent-c: 0.17;
+  --accent-h: 45;
+}
+[data-accent="green"] {
+  --accent-c: 0.15;
+  --accent-h: 152;
+}
+[data-accent="teal"] {
+  --accent-c: 0.11;
+  --accent-h: 190;
+}
+
+/* ------------------------------------------------------------------ */
+/* 6. Density: <html data-density="compact">                           */
+/* ------------------------------------------------------------------ */
+
+[data-density="compact"] {
+  --row-height: 1.875rem;
+  --nav-item-height: 1.5rem;
+}
+
+/* ------------------------------------------------------------------ */
+/* 7. Base layer                                                       */
+/* ------------------------------------------------------------------ */
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply bg-background font-sans text-foreground text-sm;
+    font-feature-settings: "cv11", "ss03";
+    position: relative;
+  }
+
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: var(--font-mono);
+  }
+
+  ::selection {
+    background-color: color-mix(in oklab, var(--highlight) 22%, transparent);
+  }
+
+  /* Shiki dual themes for the code viewer */
+  .shiki,
+  .shiki span {
+    color: var(--shiki-light);
+    background-color: transparent !important;
+  }
+
+  .dark .shiki,
+  .dark .shiki span {
+    color: var(--shiki-dark);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 8. Motion preferences: fewer and gentler, never broken              */
+/* ------------------------------------------------------------------ */
+
+@media (prefers-reduced-motion: reduce) {
+  /* Movement goes, opacity fades stay. Components add motion-reduce:
+     variants where they translate or scale. */
+  :where(
+      .animate-toast-success-odd,
+      .animate-toast-success-even,
+      .animate-toast-error-odd,
+      .animate-toast-error-even,
+      .animate-enter,
+      .animate-pulse-dot
+    ) {
+    animation: none;
+  }
+}

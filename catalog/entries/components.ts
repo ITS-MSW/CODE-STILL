@@ -21,11 +21,11 @@ import ButtonGroupPreview from "../previews/components/button-group";
 import InputPreview from "../previews/components/input";
 import KbdPreview from "../previews/components/kbd";
 import MenuPreview from "../previews/components/menu";
-import NumberFieldPreview from "../previews/components/number-field";
-import OTPFieldPreview from "../previews/components/otp-field";
+import NumberInputPreview from "../previews/components/number-input";
+import OTPInputPreview from "../previews/components/otp-input";
 import PaginationPreview from "../previews/components/pagination";
 import PopoverPreview from "../previews/components/popover";
-import PreviewCardPreview from "../previews/components/preview-card";
+import HoverCardPreview from "../previews/components/hover-card";
 import ProgressPreview from "../previews/components/progress";
 import PropertyListPreview from "../previews/components/property-list";
 import RadioCardPreview from "../previews/components/radio-card";
@@ -35,7 +35,6 @@ import SegmentedControlPreview from "../previews/components/segmented-control";
 import SegmentedProgressPreview from "../previews/components/segmented-progress";
 import SelectPreview from "../previews/components/select";
 import ScrollAreaPreview from "../previews/components/scroll-area";
-import SheetPreview from "../previews/components/sheet";
 import SignalBarsPreview from "../previews/components/signal-bars";
 import SliderPreview from "../previews/components/slider";
 import StagePreview from "../previews/components/stage-stepper";
@@ -52,41 +51,40 @@ import TooltipPreview from "../previews/components/tooltip";
 import type { Entry } from "../types";
 
 const ui = (...names: string[]) => names.map((n) => `components/base/${n}.tsx`);
-const base = ["@base-ui/react"];
+const base = ["@ui-sdk/react"];
 
 export const components: Entry[] = [
   // Actions
-  { Preview: ButtonPreview, category: "Actions", dependencies: base, description: "Primary, outline, secondary, ghost and destructive actions in five sizes, with a loading state.", files: ui("button", "spinner"), name: "Button", section: "components", slug: "button" },
-  { Preview: ButtonGroupPreview, category: "Actions", dependencies: base, description: "Buttons fused into one control, like a split button or a record's action bar.", files: ui("group"), name: "Button Group", section: "components", slug: "button-group", noWorstCase: true },
-  { Preview: ToggleGroupPreview, aka: ["view switcher"], category: "Actions", dependencies: base, description: "Pressable toggles for view switches and favorites.", files: ui("toggle-group", "toggle"), name: "Toggle Group", section: "components", slug: "toggle-group", noWorstCase: true },
+  { Preview: ButtonPreview, category: "Actions", dependencies: base, description: "Primary, outline, secondary, ghost and destructive actions in five sizes, with a pending state that waits for its action.", files: ui("button", "spinner"), name: "Button", section: "components", slug: "button" },
+  { Preview: ButtonGroupPreview, category: "Actions", dependencies: base, description: "Buttons fused into one control, like a split button or a record's action bar.", files: ui("button-group"), name: "Button Group", section: "components", slug: "button-group", noWorstCase: true },
+  { Preview: ToggleGroupPreview, aka: ["view switcher"], category: "Actions", dependencies: base, description: "Pressable toggles for view switches and favorites.", files: ui("toggle"), name: "Toggle Group", section: "components", slug: "toggle-group", noWorstCase: true },
   { Preview: SegmentedControlPreview, aka: ["tabs", "switch"], category: "Actions", dependencies: base, description: "A pill track whose indicator glides to the chosen option. Week or month, monthly or annual.", files: ui("segmented-control"), name: "Segmented Control", section: "components", slug: "segmented-control" },
   { Preview: ToolbarPreview, category: "Actions", dependencies: base, description: "A row of tools with roving focus, for editors and canvases.", files: ui("toolbar"), name: "Toolbar", section: "components", slug: "toolbar", noWorstCase: true },
 
   // Forms
-  { Preview: InputPreview, category: "Forms", dependencies: base, description: "Text inputs, add-ons for icons and prefixes, and textareas.", files: ui("input", "input-group", "textarea"), name: "Input", section: "components", slug: "input" },
+  { Preview: InputPreview, category: "Forms", dependencies: base, description: "Text inputs, add-ons for icons and prefixes, and textareas.", files: ui("input", "textarea"), name: "Input", section: "components", slug: "input" },
   { Preview: SelectPreview, category: "Forms", dependencies: base, description: "Pick one option from a short list.", files: ui("select"), name: "Select", section: "components", slug: "select" },
   { Preview: ComboboxPreview, aka: ["picker"], category: "Forms", dependencies: base, description: "Type to filter a long list, like choosing a customer.", files: ui("combobox"), name: "Combobox", section: "components", slug: "combobox", height: 380 },
   { Preview: AutocompletePreview, category: "Forms", dependencies: base, description: "Free text with suggestions as you type.", files: ui("autocomplete"), name: "Autocomplete", section: "components", slug: "autocomplete", noWorstCase: true },
-  { Preview: CheckboxPreview, category: "Forms", dependencies: base, description: "Checkboxes, alone or grouped, with long labels that wrap.", files: ui("checkbox", "checkbox-group", "label"), name: "Checkbox", section: "components", slug: "checkbox" },
+  { Preview: CheckboxPreview, category: "Forms", dependencies: base, description: "Checkboxes, alone or grouped, with long labels that wrap.", files: ui("checkbox", "label"), name: "Checkbox", section: "components", slug: "checkbox" },
   { Preview: RadioGroupPreview, category: "Forms", dependencies: base, description: "One choice from a few, with a hint under each option.", files: ui("radio-group"), name: "Radio Group", section: "components", slug: "radio-group", noWorstCase: true },
   { Preview: RadioCardPreview, aka: ["plan picker"], category: "Forms", dependencies: base, description: "Selectable cards for plans and options, price on the right.", files: ui("radio-card", "radio-group"), name: "Radio Card", section: "components", slug: "radio-card" },
   { Preview: SwitchPreview, category: "Forms", dependencies: base, description: "On and off settings, in a settings list.", files: ui("switch"), name: "Switch", section: "components", slug: "switch", noWorstCase: true },
   { Preview: SliderPreview, category: "Forms", dependencies: base, description: "Pick a value or a range by dragging.", files: ui("slider"), name: "Slider", section: "components", slug: "slider", noWorstCase: true },
-  { Preview: NumberFieldPreview, aka: ["seat stepper"], category: "Forms", dependencies: base, description: "A number with steppers: seats, quantities, durations.", files: ui("number-field"), name: "Number Field", section: "components", slug: "number-field", noWorstCase: true },
-  { Preview: OTPFieldPreview, category: "Forms", dependencies: base, description: "One box per digit for codes.", files: ui("otp-field"), name: "OTP Field", section: "components", slug: "otp-field", noWorstCase: true },
-  { Preview: FieldPreview, category: "Forms", dependencies: base, description: "Label, control, description and error wired together, grouped in fieldsets, validated by the form.", files: ui("field", "fieldset", "form", "label"), name: "Field & Form", section: "components", slug: "field", noWorstCase: true, height: 460 },
-  { Preview: CalendarPreview, category: "Forms", dependencies: ["@daypicker/react"], description: "A month calendar for picking dates.", files: ui("calendar"), name: "Calendar", section: "components", slug: "calendar", noWorstCase: true, height: 420 },
+  { Preview: NumberInputPreview, aka: ["seat stepper"], category: "Forms", dependencies: base, description: "A number with steppers: seats, quantities, durations.", files: ui("number-input"), name: "Number Input", section: "components", slug: "number-input", noWorstCase: true },
+  { Preview: OTPInputPreview, category: "Forms", dependencies: base, description: "One box per digit for codes.", files: ui("otp-input"), name: "OTP Input", section: "components", slug: "otp-input", noWorstCase: true },
+  { Preview: FieldPreview, category: "Forms", dependencies: base, description: "Label, control, description and error wired together, grouped in fieldsets, validated by the form.", files: ui("field", "label"), name: "Field & Form", section: "components", slug: "field", noWorstCase: true, height: 460 },
+  { Preview: CalendarPreview, category: "Forms", dependencies: base, description: "A month calendar for picking dates.", files: ui("calendar"), name: "Calendar", section: "components", slug: "calendar", noWorstCase: true, height: 420 },
 
   // Overlays
   { Preview: DialogPreview, aka: ["modal"], category: "Overlays", dependencies: base, description: "A focused task over the page. Stays centered, scales in softly.", files: ui("dialog"), name: "Dialog", section: "components", slug: "dialog", noWorstCase: true },
   { Preview: AlertDialogPreview, aka: ["confirm"], category: "Overlays", dependencies: base, description: "Asks before something that can't be undone.", files: ui("alert-dialog"), name: "Alert Dialog", section: "components", slug: "alert-dialog" },
-  { Preview: SheetPreview, aka: ["side panel"], category: "Overlays", dependencies: base, description: "A panel that slides in from an edge for forms and details.", files: ui("sheet"), name: "Sheet", section: "components", slug: "sheet", noWorstCase: true },
-  { Preview: DrawerPreview, category: "Overlays", dependencies: base, description: "A bottom drawer you can swipe away, for phones.", files: ui("drawer"), name: "Drawer", section: "components", slug: "drawer", noWorstCase: true },
+  { Preview: DrawerPreview, category: "Overlays", dependencies: base, description: "A panel from any edge: a side sheet for records, or a bottom sheet you can swipe away.", files: ui("drawer"), name: "Drawer", section: "components", slug: "drawer", noWorstCase: true },
   { Preview: PopoverPreview, category: "Overlays", dependencies: base, description: "Rich content anchored to its trigger, growing out of it.", files: ui("popover"), name: "Popover", section: "components", slug: "popover", noWorstCase: true },
   { Preview: TooltipPreview, category: "Overlays", dependencies: base, description: "Short labels for icon buttons. After the first, neighbors open instantly.", files: ui("tooltip"), name: "Tooltip", section: "components", slug: "tooltip", noWorstCase: true },
-  { Preview: PreviewCardPreview, aka: ["hover card"], category: "Overlays", dependencies: base, description: "A peek at a linked record on hover.", files: ui("preview-card"), name: "Preview Card", section: "components", slug: "preview-card", noWorstCase: true },
+  { Preview: HoverCardPreview, aka: ["preview card"], category: "Overlays", dependencies: base, description: "A peek at a linked record on hover.", files: ui("hover-card"), name: "Hover Card", section: "components", slug: "hover-card", noWorstCase: true },
   { Preview: MenuPreview, aka: ["dropdown"], category: "Overlays", dependencies: base, description: "Actions for a row or record, with groups, shortcuts and checkable items.", files: ui("menu"), name: "Menu", section: "components", slug: "menu", noWorstCase: true },
-  { Preview: ContextMenuPreview, category: "Overlays", dependencies: base, description: "The same actions on right-click.", files: ui("context-menu"), name: "Context Menu", section: "components", slug: "context-menu", noWorstCase: true },
+  { Preview: ContextMenuPreview, category: "Overlays", dependencies: base, description: "The same actions on right-click.", files: ui("menu"), name: "Context Menu", section: "components", slug: "context-menu", noWorstCase: true },
   { Preview: ToastPreview, aka: ["notification", "undo"], category: "Overlays", dependencies: base, description: "Brief confirmations that stack and can be swiped away, with an undo action.", files: ui("toast"), name: "Toast", section: "components", slug: "toast", noWorstCase: true },
 
   // Navigation

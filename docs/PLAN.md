@@ -10,7 +10,7 @@ CODE-STILL is the design system and component library. The client template
 2. **One design system file.** Every token lives in `app/global.css`:
    colors, type, radius, shadows, motion, density, chart colors. Components
    use tokens through Tailwind utilities only. Nothing overrides the system.
-3. **Don't reinvent the wheel.** Base UI primitives through coss ui, charts
+3. **Don't reinvent the wheel.** UI SDK behaviors for primitives (React Aria for gaps), charts
    through bklit, rich text through Tiptap, animation through Motion.
 4. **Light, smooth motion.** Strong ease-out curves, under 300ms for UI,
    transform and opacity only, reduced motion respected, nothing animates on
@@ -28,7 +28,7 @@ app/
     [section]/[slug]/page.tsx item page: preview, code, usage
   preview/[slug]/page.tsx    isolated preview, rendered in an iframe
 components/
-  ui/                        base primitives (coss ui + our own)
+  base/                      primitives (UI SDK + our own)
   charts/                    bklit charts, themed from global.css
   blocks/                    composed sections built from ui/ and charts/
   providers/                 theme, accent and density
@@ -63,7 +63,7 @@ data and components; components receive everything through props.
 ## Build order
 
 1. **Foundations:** colors, typography, radius, shadows, motion, density, icons
-2. **Base components:** all coss ui primitives, plus our own:
+2. **Base components:** primitives on UI SDK, plus our own:
    status pill, count badge, gradient avatar and avatar stack, tag, priority,
    kbd hints, stat value, number ticker, relative time, property list,
    segmented progress, stepper, plan radio card, seat stepper, empty state

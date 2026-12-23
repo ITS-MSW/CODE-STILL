@@ -16,7 +16,7 @@ export default function OverviewPage() {
             A calm design system for back-office apps.
           </h1>
           <p className="mt-4 max-w-xl text-pretty text-base text-muted-foreground">
-            Tokens in one CSS file, accessible primitives on Base UI, charts by bklit and blocks for the screens
+            Tokens in one CSS file, accessible primitives on UI SDK, charts by bklit and blocks for the screens
             client apps keep needing: records, pipelines, inboxes, calendars and billing.
           </p>
           <div className="mt-6 flex gap-2">
@@ -48,7 +48,7 @@ export default function OverviewPage() {
               href={`/${id}`}
               key={id}
             >
-              <div className="pointer-events-none relative flex h-48 overflow-hidden border-b bg-dots bg-stage" inert>
+              <div className="pointer-events-none relative flex h-48 overflow-hidden border-b stage" inert>
                 {first && (
                   <PreviewCanvas layout="center">
                     <first.Preview data="demo" />

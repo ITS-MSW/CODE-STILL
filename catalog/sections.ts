@@ -11,9 +11,9 @@ export const sectionMeta: Record<SectionMeta["id"], SectionMeta> = {
   components: {
     id: "components",
     title: "Components",
-    tagline: "Base pieces, built on Base UI.",
+    tagline: "Base pieces, built on UI SDK.",
     description:
-      "Accessible primitives from coss ui plus the small parts back offices keep needing: status pills, gradient avatars, priority bars.",
+      "Accessible primitives built on UI SDK behaviors, plus the small parts back offices keep needing: status pills, gradient avatars, priority bars.",
   },
   charts: {
     id: "charts",

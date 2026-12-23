@@ -9,8 +9,9 @@ Read `docs/PLAN.md` first. The short version:
 - **Folders:** `components/base` (primitives), `components/charts` (bklit),
   `components/blocks` (composed sections), `catalog/` (the library site),
   `demo/` (sample data). Components never import from `catalog/` or `demo/`.
-- **Primitives come from coss ui (Base UI).** Charts come from bklit. Edit the
-  copied source when needed; don't wrap it in another layer.
+- **Primitives are built on UI SDK** (`@ui-sdk/react`); React Aria only where
+  UI SDK has no behavior. Never Base UI. Charts come from bklit. Icons only
+  through `components/base/icons.tsx` (Keyline Icons).
 - **Motion:** use the `ease-out`, `ease-in-out` and `ease-drawer` tokens,
   transform and opacity only, `motion-reduce:` variants on anything that moves.
 - **Every catalog item** has a demo and a worst-case preview in `catalog/previews`.

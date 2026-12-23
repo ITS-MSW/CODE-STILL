@@ -43,7 +43,7 @@ export default function IconsPreview() {
   return (
     <div className="flex w-full max-w-3xl flex-col gap-6">
       <p className="text-muted-foreground text-sm">
-        Lucide, 1.5–2px strokes. 16px in navigation and buttons, 14px inside dense rows, 12px in pills.
+        Keyline Icons on a 24px grid. Duotone by default, fill for active states, stroke for dense UI. 16px in buttons, 14px in rows, 12px in pills.
       </p>
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
         {icons.map(([label, Icon]) => (

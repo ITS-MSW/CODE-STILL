@@ -5,7 +5,7 @@ import { Bar } from "@/components/charts/bar";
 import { BarXAxis } from "@/components/charts/bar-x-axis";
 import { Grid } from "@/components/charts/grid";
 import { ChartTooltip } from "@/components/charts/tooltip/chart-tooltip";
-import { bookingsByMonth } from "@/catalog/data/workspace";
+import { bookingsByMonth } from "@/demo/workspace";
 
 export default function BarChartPreview() {
   return (

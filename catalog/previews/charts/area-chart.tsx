@@ -5,7 +5,7 @@ import { AreaChart, Area } from "@/components/charts/area-chart";
 import { Grid } from "@/components/charts/grid";
 import { ChartTooltip } from "@/components/charts/tooltip/chart-tooltip";
 import { XAxis } from "@/components/charts/x-axis";
-import { revenueByMonth } from "@/catalog/data/workspace";
+import { revenueByMonth } from "@/demo/workspace";
 
 export default function AreaChartPreview() {
   return (

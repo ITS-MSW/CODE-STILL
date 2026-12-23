@@ -3,7 +3,7 @@
 import { Ring } from "@/components/charts/ring";
 import { RingCenter } from "@/components/charts/ring-center";
 import { RingChart } from "@/components/charts/ring-chart";
-import { deskCapacity } from "@/catalog/data/workspace";
+import { deskCapacity } from "@/demo/workspace";
 
 export default function RingChartPreview() {
   return (

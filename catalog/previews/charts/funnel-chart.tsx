@@ -1,7 +1,7 @@
 "use client";
 
 import { FunnelChart } from "@/components/charts/funnel-chart";
-import { leadFunnel } from "@/catalog/data/workspace";
+import { leadFunnel } from "@/demo/workspace";
 
 export default function FunnelChartPreview() {
   return (

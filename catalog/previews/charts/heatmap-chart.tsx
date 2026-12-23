@@ -4,7 +4,7 @@ import { HeatmapCells, HeatmapTooltip, HeatmapXAxis, HeatmapYAxis } from "@/comp
 import { HeatmapInteractionBoundary, HeatmapInteractionProvider } from "@/components/charts/heatmap/heatmap-context";
 import { HeatmapChart } from "@/components/charts/heatmap/heatmap-chart";
 import { HeatmapLegend } from "@/components/charts/heatmap/heatmap-legend";
-import { roomUsage } from "@/catalog/data/workspace";
+import { roomUsage } from "@/demo/workspace";
 
 export default function HeatmapChartPreview() {
   return (

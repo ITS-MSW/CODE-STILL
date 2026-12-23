@@ -7,7 +7,7 @@ import { Grid } from "@/components/charts/grid";
 import { ChartTooltip } from "@/components/charts/tooltip/chart-tooltip";
 import { waterfallData } from "@/components/charts/waterfall";
 import { YAxis } from "@/components/charts/y-axis";
-import { mrrBridge } from "@/catalog/data/workspace";
+import { mrrBridge } from "@/demo/workspace";
 
 const data = waterfallData(mrrBridge);
 const usd = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0, notation: "compact", style: "currency", currency: "USD" });

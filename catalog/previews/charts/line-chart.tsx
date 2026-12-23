@@ -6,15 +6,15 @@ import { Line } from "@/components/charts/line";
 import { LineChart } from "@/components/charts/line-chart";
 import { ChartTooltip } from "@/components/charts/tooltip/chart-tooltip";
 import { XAxis } from "@/components/charts/x-axis";
-import { occupancyByMonth } from "@/catalog/data/workspace";
+import { occupancyByMonth } from "@/demo/workspace";
 
 export default function LineChartPreview() {
   return (
     <div className="w-full max-w-2xl">
       <LineChart data={occupancyByMonth}>
         <Grid horizontal />
-        <Line curve={curveMonotoneX} dataKey="atlas" stroke="var(--chart-line-primary)" />
-        <Line curve={curveMonotoneX} dataKey="bosphorus" stroke="var(--chart-line-secondary)" />
+        <Line curve={curveMonotoneX} dataKey="atlasHouse" stroke="var(--chart-line-primary)" />
+        <Line curve={curveMonotoneX} dataKey="riverside" stroke="var(--chart-line-secondary)" />
         <XAxis />
         <ChartTooltip />
       </LineChart>

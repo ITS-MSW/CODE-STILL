@@ -1,6 +1,6 @@
 /**
- * Demo data for previews: a flexible workspace operator with three
- * locations. Fixed values only, so server and client render the same.
+ * Meridian Works metrics for chart and block previews. Fixed values only,
+ * so server and client render the same.
  */
 
 const month = (m: number) => new Date(Date.UTC(2026, m, 1));
@@ -20,8 +20,8 @@ export const revenueByMonth = [
 
 /** Share of desks booked per location, as a fraction. */
 export const occupancyByMonth = revenueByMonth.map((row, index) => ({
-  atlas: [0.71, 0.74, 0.78, 0.76, 0.81, 0.84, 0.79, 0.83, 0.86][index],
-  bosphorus: [0.58, 0.61, 0.6, 0.66, 0.69, 0.72, 0.7, 0.75, 0.78][index],
+  atlasHouse: [0.71, 0.74, 0.78, 0.76, 0.81, 0.84, 0.79, 0.83, 0.86][index],
+  riverside: [0.58, 0.61, 0.6, 0.66, 0.69, 0.72, 0.7, 0.75, 0.78][index],
   date: row.date,
 }));
 
@@ -82,6 +82,6 @@ export const checkIns = [
 /** Desks booked today against each location's capacity. */
 export const deskCapacity = [
   { label: "Atlas House", maxValue: 240, value: 206 },
-  { label: "Bosphorus Yard", maxValue: 180, value: 131 },
-  { label: "Vistula Loft", maxValue: 150, value: 88 },
+  { label: "Riverside", maxValue: 180, value: 131 },
+  { label: "Canal Studio", maxValue: 150, value: 88 },
 ];

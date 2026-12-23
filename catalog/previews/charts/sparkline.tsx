@@ -1,7 +1,7 @@
 "use client";
 
 import { AreaSparkline, BarSparkline, LineSparkline } from "@/components/charts/sparkline";
-import { checkIns } from "@/catalog/data/workspace";
+import { checkIns } from "@/demo/workspace";
 
 const rows = [
   { Chart: LineSparkline, label: "Check-ins", value: "391" },

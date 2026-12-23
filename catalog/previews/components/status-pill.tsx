@@ -30,7 +30,7 @@ export default function StatusPillPreview({ data }: PreviewProps) {
       <div className="flex flex-wrap justify-center gap-2">
         <Badge variant="success">Succeeded</Badge>
         <Badge variant="warning">Pending</Badge>
-        <Badge variant="error">Failed</Badge>
+        <Badge variant="destructive">Failed</Badge>
         <Badge variant="info">New</Badge>
         <Badge variant="outline">Plan</Badge>
       </div>

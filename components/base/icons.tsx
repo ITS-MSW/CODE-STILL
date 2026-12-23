@@ -67,6 +67,7 @@ import {
   Pause as PauseDuotone,
   RotateCcw as RotateCcwDuotone,
   Undo as UndoDuotone,
+  Download as DownloadDuotone,
 } from "@keyline-icons/react/duotone";
 import {
   Archive as ArchiveFill,
@@ -136,6 +137,7 @@ import {
   Pause as PauseFill,
   RotateCcw as RotateCcwFill,
   Undo as UndoFill,
+  Download as DownloadFill,
 } from "@keyline-icons/react/fill";
 import {
   Archive as ArchiveStroke,
@@ -199,6 +201,7 @@ import {
   Users as UsersStroke,
   Workflow as WorkflowStroke,
   X as XStroke,
+  Download as DownloadStroke,
   CloudUpload as CloudUploadStroke,
   DoubleCheck as DoubleCheckStroke,
   Image as ImageStroke,
@@ -302,3 +305,4 @@ export const ImageIcon = icon("ImageIcon", { duotone: ImageDuotone, fill: ImageF
 export const PauseIcon = icon("PauseIcon", { duotone: PauseDuotone, fill: PauseFill, stroke: PauseStroke });
 export const RotateCcwIcon = icon("RotateCcwIcon", { duotone: RotateCcwDuotone, fill: RotateCcwFill, stroke: RotateCcwStroke });
 export const UndoIcon = icon("UndoIcon", { duotone: UndoDuotone, fill: UndoFill, stroke: UndoStroke });
+export const DownloadIcon = icon("DownloadIcon", { duotone: DownloadDuotone, fill: DownloadFill, stroke: DownloadStroke });

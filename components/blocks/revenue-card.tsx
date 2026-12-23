@@ -1,0 +1,62 @@
+"use client";
+
+import { curveMonotoneX } from "d3-shape";
+import * as React from "react";
+import { NumberTicker } from "@/components/base/number-ticker";
+import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
+import { StatHint } from "@/components/base/stat";
+import { Area, AreaChart } from "@/components/charts/area-chart";
+import { Grid } from "@/components/charts/grid";
+import { ChartTooltip } from "@/components/charts/tooltip/chart-tooltip";
+import { XAxis } from "@/components/charts/x-axis";
+
+export type RevenuePoint = {
+  date: Date;
+  value: number;
+};
+
+const RANGES = { "3m": 3, "6m": 6, all: Number.POSITIVE_INFINITY } as const;
+type Range = keyof typeof RANGES;
+const usd: Intl.NumberFormatOptions = { currency: "USD", maximumFractionDigits: 0, style: "currency" };
+
+/** A dashboard card: one headline number, its change, and its trend over a picked range. */
+export function RevenueCard({ title, points }: { title: string; points: RevenuePoint[] }) {
+  const [range, setRange] = React.useState<Range>("6m");
+  const shown = points.slice(-Math.min(points.length, RANGES[range]));
+  const first = shown[0]?.value ?? 0;
+  const last = shown.at(-1)?.value ?? 0;
+  const change = first ? (last - first) / first : 0;
+  return (
+    <section className="grid w-full gap-4 rounded-xl border bg-card p-5">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="grid gap-1">
+          <h3 className="text-muted-foreground text-sm">{title}</h3>
+          <div className="font-semibold text-2xl tabular-nums tracking-tight">
+            <NumberTicker options={usd} value={last} />
+          </div>
+          <StatHint tone={change >= 0 ? "positive" : "negative"}>
+            {change >= 0 ? "+" : ""}
+            {(change * 100).toFixed(1)}% over {shown.length} months
+          </StatHint>
+        </div>
+        <SegmentedControl aria-label="Range" onValueChange={(value) => value && setRange(value as Range)} value={range}>
+          <SegmentedControlItem size="sm" value="3m">
+            3M
+          </SegmentedControlItem>
+          <SegmentedControlItem size="sm" value="6m">
+            6M
+          </SegmentedControlItem>
+          <SegmentedControlItem size="sm" value="all">
+            All
+          </SegmentedControlItem>
+        </SegmentedControl>
+      </header>
+      <AreaChart data={shown} key={range}>
+        <Grid horizontal />
+        <Area curve={curveMonotoneX} dataKey="value" fillOpacity={0.3} strokeWidth={2} />
+        <XAxis />
+        <ChartTooltip />
+      </AreaChart>
+    </section>
+  );
+}

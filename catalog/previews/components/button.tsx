@@ -1,4 +1,6 @@
-import { ArrowRightIcon, PlusIcon, Trash2Icon } from "lucide-react";
+"use client";
+
+import { ArrowRightIcon, PlusIcon, Trash2Icon } from "@/components/base/icons";
 import { Button } from "@/components/base/button";
 import type { PreviewProps } from "@/catalog/types";
 import { sample } from "../sample";
@@ -34,8 +36,8 @@ export default function ButtonPreview({ data }: PreviewProps) {
           Continue
           <ArrowRightIcon />
         </Button>
-        <Button loading size="sm">
-          Saving
+        <Button onClick={() => new Promise((resolve) => setTimeout(resolve, 1500))} pendingAnnouncement="Saving" size="sm">
+          Save
         </Button>
         <Button disabled size="sm" variant="outline">
           Disabled

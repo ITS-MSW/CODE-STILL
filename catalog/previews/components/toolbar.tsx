@@ -1,29 +1,30 @@
-"use client";
-
-import { BoldIcon, ItalicIcon, LinkIcon, ListIcon, UnderlineIcon } from "lucide-react";
-import { ToggleGroup, ToggleGroupItem } from "@/components/base/toggle-group";
-import { Toolbar, ToolbarButton, ToolbarSeparator } from "@/components/base/toolbar";
+import { AtSignIcon, BoldIcon, ItalicIcon, LinkIcon, ListIcon, UnderlineIcon } from "@/components/base/icons";
+import { Toggle } from "@/components/base/toggle";
+import { Toolbar, ToolbarButton, ToolbarGroup, ToolbarSeparator } from "@/components/base/toolbar";
 
 export default function ToolbarPreview() {
   return (
     <Toolbar aria-label="Formatting">
-      <ToggleGroup className="border-none p-0" defaultValue={["bold"]} multiple>
-        <ToolbarButton aria-label="Bold" render={<ToggleGroupItem value="bold" />}>
-          <BoldIcon />
-        </ToolbarButton>
-        <ToolbarButton aria-label="Italic" render={<ToggleGroupItem value="italic" />}>
-          <ItalicIcon />
-        </ToolbarButton>
-        <ToolbarButton aria-label="Underline" render={<ToggleGroupItem value="underline" />}>
-          <UnderlineIcon />
-        </ToolbarButton>
-      </ToggleGroup>
+      <ToolbarGroup aria-label="Text style" className="flex gap-0.5">
+        <Toggle aria-label="Bold" size="default">
+          <BoldIcon variant="stroke" />
+        </Toggle>
+        <Toggle aria-label="Italic">
+          <ItalicIcon variant="stroke" />
+        </Toggle>
+        <Toggle aria-label="Underline">
+          <UnderlineIcon variant="stroke" />
+        </Toggle>
+      </ToolbarGroup>
       <ToolbarSeparator />
       <ToolbarButton aria-label="Bulleted list">
-        <ListIcon />
+        <ListIcon variant="stroke" />
       </ToolbarButton>
-      <ToolbarButton aria-label="Link">
-        <LinkIcon />
+      <ToolbarButton aria-label="Add link">
+        <LinkIcon variant="stroke" />
+      </ToolbarButton>
+      <ToolbarButton aria-label="Mention someone">
+        <AtSignIcon variant="stroke" />
       </ToolbarButton>
     </Toolbar>
   );

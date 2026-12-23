@@ -1,54 +1,38 @@
-"use client";
-
-import { ChevronDownIcon, CopyIcon, EllipsisIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { Button } from "@/components/base/button";
-import { Group, GroupSeparator } from "@/components/base/group";
-import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/base/menu";
+import { ButtonGroup, ButtonGroupText } from "@/components/base/button-group";
+import { ChevronDownIcon, MailIcon, MessageSquareIcon, PencilIcon } from "@/components/base/icons";
 
-export default function GroupPreview() {
+export default function ButtonGroupPreview() {
   return (
-    <div className="flex flex-wrap items-center justify-center gap-4">
-      <Group aria-label="Quick chat">
+    <div className="flex flex-col items-center gap-4">
+      <ButtonGroup aria-label="Reach out">
         <Button size="sm" variant="outline">
-          Quick chat
+          <MailIcon />
+          Email
         </Button>
-        <GroupSeparator />
-        <Menu>
-          <MenuTrigger render={<Button aria-label="Chat options" size="icon-sm" variant="outline" />}>
-            <ChevronDownIcon />
-          </MenuTrigger>
-          <MenuPopup align="end">
-            <MenuItem>New chat</MenuItem>
-            <MenuItem>Open history</MenuItem>
-          </MenuPopup>
-        </Menu>
-      </Group>
-      <Group aria-label="Record actions">
         <Button size="sm" variant="outline">
+          <MessageSquareIcon />
+          Chat
+        </Button>
+        <Button aria-label="More ways to reach out" size="icon" variant="outline">
+          <ChevronDownIcon variant="stroke" />
+        </Button>
+      </ButtonGroup>
+      <ButtonGroup aria-label="Record actions">
+        <Button size="sm">
           <PencilIcon />
-          Edit
+          Edit record
         </Button>
-        <GroupSeparator />
+        <Button aria-label="More actions" size="icon">
+          <ChevronDownIcon variant="stroke" />
+        </Button>
+      </ButtonGroup>
+      <ButtonGroup aria-label="Seats">
+        <ButtonGroupText>Seats</ButtonGroupText>
         <Button size="sm" variant="outline">
-          <CopyIcon />
-          Duplicate
+          24
         </Button>
-        <GroupSeparator />
-        <Menu>
-          <MenuTrigger render={<Button aria-label="More" size="icon-sm" variant="outline" />}>
-            <EllipsisIcon />
-          </MenuTrigger>
-          <MenuPopup align="end">
-            <MenuItem>Copy link</MenuItem>
-            <MenuItem>Add to favorites</MenuItem>
-            <MenuSeparator />
-            <MenuItem variant="destructive">
-              <Trash2Icon />
-              Delete
-            </MenuItem>
-          </MenuPopup>
-        </Menu>
-      </Group>
+      </ButtonGroup>
     </div>
   );
 }

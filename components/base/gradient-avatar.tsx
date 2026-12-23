@@ -100,6 +100,8 @@ export function AvatarStack({
       {shown.map((name, i) => (
         <GradientAvatar
           className="ring-2 ring-background"
+          // Two people can share a name, so the position keeps keys unique.
+          // oxlint-disable-next-line react/no-array-index-key
           key={`${name}-${i}`}
           name={name}
           size={size}

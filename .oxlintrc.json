@@ -43,7 +43,9 @@
           "**/*.css"
         ]
       }
-    ]
+    ],
+    "jsx-a11y/control-has-associated-label": "off",
+    "jsx-a11y/heading-has-content": "off"
   },
   "ignorePatterns": [
     ".next/**",

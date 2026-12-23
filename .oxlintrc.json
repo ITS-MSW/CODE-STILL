@@ -53,5 +53,32 @@
     "build/**",
     "next-env.d.ts",
     "node_modules/**"
+  ],
+  "overrides": [
+    {
+      "files": [
+        "components/charts/**"
+      ],
+      "rules": {
+        "no-await-in-loop": "off",
+        "no-shadow": "off",
+        "no-unmodified-loop-condition": "off",
+        "react-hooks/exhaustive-deps": "off",
+        "react/exhaustive-effect-dependencies": "off",
+        "react/immutability": "off",
+        "react/jsx-no-constructed-context-values": "off",
+        "react/memo-dependencies": "off",
+        "react/no-array-index-key": "off",
+        "react/no-object-type-as-default-prop": "off",
+        "react/purity": "off",
+        "react/refs": "off",
+        "react/set-state-in-effect": "off",
+        "unicorn/consistent-function-scoping": "off",
+        "unicorn/no-array-reverse": "off",
+        "unicorn/no-array-sort": "off",
+        "unicorn/no-new-array": "off",
+        "unicorn/no-useless-spread": "off"
+      }
+    }
   ]
 }

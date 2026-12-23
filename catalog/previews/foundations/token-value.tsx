@@ -8,7 +8,7 @@ function subscribe(onChange: () => void) {
   return () => observer.disconnect();
 }
 
-/** Shows a token's value as the active theme resolves it. */
+/** Shows a token's value as written in global.css for the active theme. */
 export function TokenValue({ name, className }: { name: string; className?: string }) {
   const value = React.useSyncExternalStore(
     subscribe,
@@ -16,7 +16,7 @@ export function TokenValue({ name, className }: { name: string; className?: stri
     () => "",
   );
   return (
-    <span className={className} suppressHydrationWarning>
+    <span className={className} title={value}>
       {value || "\u00a0"}
     </span>
   );

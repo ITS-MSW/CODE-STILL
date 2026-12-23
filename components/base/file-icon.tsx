@@ -1,4 +1,4 @@
-import { FileIcon as FileGlyph } from "lucide-react";
+import { FileIcon as FileGlyph } from "@/components/base/icons";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 import { type StatusTone, statusTone } from "./status-pill";

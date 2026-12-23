@@ -1,3 +1,20 @@
+# CODE-STILL: notes for agents
+
+Read `docs/PLAN.md` first. The short version:
+
+- **Design tokens live only in `app/global.css`.** Never hard-code a color,
+  shadow, radius or easing in a component. Add a token there instead.
+- **Folders:** `components/ui` (primitives), `components/charts` (bklit),
+  `components/blocks` (composed sections), `catalog/` (the library site),
+  `demo/` (sample data). Components never import from `catalog/` or `demo/`.
+- **Primitives come from coss ui (Base UI).** Charts come from bklit. Edit the
+  copied source when needed; don't wrap it in another layer.
+- **Motion:** use the `ease-out`, `ease-in-out` and `ease-drawer` tokens,
+  transform and opacity only, `motion-reduce:` variants on anything that moves.
+- **Every catalog item** has a demo and a worst-case preview in `catalog/previews`.
+- Run `pnpm lint`, `pnpm typecheck` and `pnpm build` before committing.
+- Small, focused commits.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

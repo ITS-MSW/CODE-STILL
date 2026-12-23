@@ -8,18 +8,26 @@ import { cn } from "@/lib/utils";
 /**
  * Counts up to `value` once it scrolls into view, then eases between
  * later values. Tabular figures keep the width steady while it moves.
+ * Formatting takes `Intl.NumberFormat` options so server components can pass it.
  */
 export function NumberTicker({
   className,
   value,
-  format = (n) => Math.round(n).toLocaleString("en"),
+  options,
+  locale = "en",
   duration = 0.8,
   ...props
 }: Omit<React.ComponentProps<"span">, "children"> & {
   value: number;
-  format?: (value: number) => string;
+  options?: Intl.NumberFormatOptions;
+  locale?: string;
   duration?: number;
 }) {
+  const formatter = React.useMemo(
+    () => new Intl.NumberFormat(locale, { maximumFractionDigits: 0, ...options }),
+    [locale, options],
+  );
+  const format = formatter.format;
   const ref = React.useRef<HTMLSpanElement>(null);
   const inView = useInView(ref, { once: true, margin: "-40px" });
   const reduce = useReducedMotion();

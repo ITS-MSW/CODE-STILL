@@ -508,6 +508,17 @@
     fill-opacity: var(--icon-tone-opacity);
   }
 
+  /* Theme switch: a quick crossfade of colors, added for one moment by
+     useToggleTheme and skipped under reduced motion. */
+  html.theme-transition,
+  html.theme-transition *,
+  html.theme-transition *::before,
+  html.theme-transition *::after {
+    transition-property: color, background-color, border-color, fill, stroke, box-shadow !important;
+    transition-duration: var(--duration-base) !important;
+    transition-timing-function: var(--ease-out) !important;
+  }
+
   ::selection {
     background-color: color-mix(in oklab, var(--highlight) 22%, transparent);
   }

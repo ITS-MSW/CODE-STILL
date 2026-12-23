@@ -1,6 +1,5 @@
 import { PreviewAppearance, PreviewAppearanceScript } from "@/catalog/site/preview-appearance";
-import { ToastProvider } from "@/components/base/toast";
-import { TooltipProvider } from "@/components/base/tooltip";
+import { Toaster } from "@/components/base/toast";
 
 /** Bare layout for previews rendered inside the catalog's iframe. */
 export default function PreviewLayout({ children }: LayoutProps<"/preview">) {
@@ -8,11 +7,8 @@ export default function PreviewLayout({ children }: LayoutProps<"/preview">) {
     <>
       <PreviewAppearanceScript />
       <PreviewAppearance />
-      <ToastProvider>
-      <TooltipProvider>
-        <div className="isolate relative flex min-h-svh flex-col bg-background">{children}</div>
-      </TooltipProvider>
-      </ToastProvider>
+      <div className="relative isolate flex min-h-svh flex-col bg-transparent">{children}</div>
+      <Toaster />
     </>
   );
 }

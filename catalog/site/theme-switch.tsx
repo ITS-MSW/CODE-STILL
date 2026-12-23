@@ -1,35 +1,28 @@
 "use client";
 
-import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react";
 import { useTheme } from "next-themes";
-import * as React from "react";
-import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
+import { Button } from "@/components/base/button";
+import { MoonIcon, SunIcon } from "@/components/base/icons";
+import { Kbd } from "@/components/base/kbd";
+import { useToggleTheme } from "@/components/providers/theme-provider";
+import { Hint } from "./hint";
 
-const OPTIONS = [
-  { icon: SunIcon, label: "Light theme", value: "light" },
-  { icon: MoonIcon, label: "Dark theme", value: "dark" },
-  { icon: MonitorIcon, label: "System theme", value: "system" },
-] as const;
-
-const subscribe = () => () => {};
-
-/** Light, dark or system. Renders neutral until mounted to avoid a mismatch. */
+/** Light or dark. The sun and moon cross over; the D key does the same. */
 export function ThemeSwitch() {
-  const { theme, setTheme } = useTheme();
-  const mounted = React.useSyncExternalStore(subscribe, () => true, () => false);
+  const { resolvedTheme } = useTheme();
+  const toggle = useToggleTheme();
+  const label = resolvedTheme === "dark" ? "Switch to light" : "Switch to dark";
   return (
-    <SegmentedControl aria-label="Theme" className="max-sm:hidden" size="sm">
-      {OPTIONS.map(({ icon: Icon, label, value }) => (
-        <SegmentedControlItem
-          aria-label={label}
-          data-pressed={mounted && theme === value ? "" : undefined}
-          key={value}
-          onClick={() => setTheme(value)}
-          title={label}
-        >
-          <Icon />
-        </SegmentedControlItem>
-      ))}
-    </SegmentedControl>
+    <Hint
+      label={label}
+      render={<Button aria-keyshortcuts="d" aria-label="Toggle theme" className="gap-2" onClick={toggle} size="sm" variant="ghost" />}
+      shortcut="D"
+    >
+      <span className="relative flex size-4">
+        <SunIcon className="absolute inset-0 transition-[opacity,rotate,scale] duration-(--duration-base) ease-out dark:rotate-90 dark:scale-50 dark:opacity-0 motion-reduce:transition-none" />
+        <MoonIcon className="absolute inset-0 -rotate-90 scale-50 opacity-0 transition-[opacity,rotate,scale] duration-(--duration-base) ease-out dark:rotate-0 dark:scale-100 dark:opacity-100 motion-reduce:transition-none" />
+      </span>
+      <Kbd className="max-sm:hidden">D</Kbd>
+    </Hint>
   );
 }

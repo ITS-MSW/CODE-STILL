@@ -37,7 +37,7 @@ export function SegmentedControl({
       <SegmentedControlIndicator
         className={cn(
           "absolute top-(--segmented-control-indicator-top) left-(--segmented-control-indicator-left) h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width)",
-          "rounded-md bg-background shadow-sm not-data-visible:opacity-0 dark:bg-input",
+          "rounded-md bg-card shadow-sm not-data-visible:opacity-0 dark:bg-popover",
           "transition-[left,width,opacity] duration-(--duration-base) ease-in-out motion-reduce:transition-none",
         )}
       />

@@ -30,11 +30,11 @@ export const buttonVariants = cva(
         default: "border-primary bg-primary text-primary-foreground shadow-xs hover:not-data-disabled:bg-primary/88",
         secondary: "border-transparent bg-secondary text-secondary-foreground hover:not-data-disabled:bg-secondary/80",
         outline:
-          "border-input bg-background text-foreground shadow-xs hover:not-data-disabled:bg-accent dark:bg-input/30 dark:hover:not-data-disabled:bg-input/60",
+          "border-input bg-card text-foreground shadow-xs hover:not-data-disabled:bg-accent",
         ghost: "border-transparent text-foreground hover:not-data-disabled:bg-accent data-open:bg-accent",
         destructive: "border-destructive bg-destructive text-white shadow-xs hover:not-data-disabled:bg-destructive/88",
         "destructive-outline":
-          "border-input bg-background text-destructive-foreground shadow-xs hover:not-data-disabled:border-destructive/40 hover:not-data-disabled:bg-destructive/6 dark:bg-input/30",
+          "border-input bg-card text-destructive-foreground shadow-xs hover:not-data-disabled:border-destructive/40 hover:not-data-disabled:bg-destructive/6",
         link: "h-auto border-transparent px-0 text-foreground underline-offset-4 hover:underline active:not-data-disabled:scale-100",
       },
     },

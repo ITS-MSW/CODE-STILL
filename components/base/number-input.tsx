@@ -19,7 +19,7 @@ const stepClass =
 export function NumberInput({ className, ...props }: React.ComponentProps<typeof NumberInputPrimitive>) {
   return (
     <NumberInputPrimitive className={cn("w-full", className)} {...props}>
-      <NumberInputGroup className="field-control flex h-7 items-stretch overflow-hidden dark:bg-input/30">
+      <NumberInputGroup className="field-control flex h-7 items-stretch overflow-hidden">
         <NumberInputDecrement aria-label="Decrease" className={cn(stepClass, "border-e")}>
           <MinusIcon variant="stroke" />
         </NumberInputDecrement>

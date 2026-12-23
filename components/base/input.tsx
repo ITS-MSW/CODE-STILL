@@ -5,7 +5,7 @@ import { XIcon } from "@/components/base/icons";
 import { cn } from "@/lib/utils";
 
 export const inputVariants = cva(
-  "field-control w-full min-w-0 px-2.5 text-foreground text-sm placeholder:text-muted-foreground dark:bg-input/30 [&::-webkit-search-cancel-button]:appearance-none",
+  "field-control w-full min-w-0 px-2.5 text-foreground text-sm placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none",
   {
     defaultVariants: { size: "default" },
     variants: {
@@ -29,7 +29,7 @@ export function InputGroup({ className, ...props }: React.ComponentProps<typeof 
   return (
     <InputGroupPrimitive
       className={cn(
-        "field-control flex h-7 w-full min-w-0 items-center gap-2 px-2.5 text-sm dark:bg-input/30",
+        "field-control flex h-7 w-full min-w-0 items-center gap-2 px-2.5 text-sm",
         "has-[textarea]:h-auto has-[textarea]:items-start has-[textarea]:py-2",
         "*:data-[slot=input]:h-full *:data-[slot=input]:border-0 *:data-[slot=input]:bg-transparent *:data-[slot=input]:px-0 *:data-[slot=input]:shadow-none *:data-[slot=input]:focus-visible:shadow-none",
         "[&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground",

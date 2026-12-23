@@ -21,7 +21,7 @@ export function OTPInputSlot({ className, ...props }: React.ComponentProps<typeo
   return (
     <OTPInputSlotPrimitive
       className={cn(
-        "relative flex size-9 items-center justify-center border-input border-y border-e bg-background font-medium text-base tabular-nums shadow-xs first:rounded-s-md first:border-s last:rounded-e-md dark:bg-input/30",
+        "relative flex size-9 items-center justify-center border-input border-y border-e bg-background font-medium text-base tabular-nums shadow-xs first:rounded-s-md first:border-s last:rounded-e-md",
         "transition-[box-shadow,border-color] duration-(--duration-fast) data-active:z-10 data-active:border-ring data-active:ring-3 data-active:ring-ring/22",
         "data-fake-caret:after:absolute data-fake-caret:after:h-4 data-fake-caret:after:w-px data-fake-caret:after:animate-caret-blink data-fake-caret:after:bg-foreground",
         className,

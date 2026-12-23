@@ -16,7 +16,7 @@ export function Checkbox({ className, ...props }: React.ComponentProps<typeof Ch
         "transition-[background-color,border-color,box-shadow] duration-(--duration-fast)",
         "data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground",
         "data-indeterminate:border-primary data-indeterminate:bg-primary data-indeterminate:text-primary-foreground",
-        "data-disabled:cursor-not-allowed data-disabled:opacity-50 dark:bg-input/30",
+        "data-disabled:cursor-not-allowed data-disabled:opacity-50",
         "pointer-coarse:after:absolute pointer-coarse:after:size-11",
         className,
       )}

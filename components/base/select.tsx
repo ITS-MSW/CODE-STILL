@@ -28,7 +28,7 @@ export function Select<T>(props: React.ComponentProps<typeof SelectPrimitive<T>>
 export { SelectGroup, SelectItemIcon, SelectList };
 
 export const selectTriggerVariants = cva(
-  "field-control inline-flex w-full min-w-36 cursor-pointer select-none items-center justify-between gap-2 px-2.5 text-start text-sm dark:bg-input/30 data-open:border-ring [&_svg]:size-4 [&_svg]:shrink-0",
+  "field-control inline-flex w-full min-w-36 cursor-pointer select-none items-center justify-between gap-2 px-2.5 text-start text-sm data-open:border-ring [&_svg]:size-4 [&_svg]:shrink-0",
   {
     defaultVariants: { size: "default" },
     variants: { size: { sm: "h-6 px-2 text-xs", default: "h-7", lg: "h-8 px-3" } },

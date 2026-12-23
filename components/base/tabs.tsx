@@ -42,7 +42,7 @@ export function TabsList({
           variant === "underline" &&
             "-bottom-px left-(--active-tab-left) h-0.5 w-(--active-tab-width) rounded-full bg-foreground data-[orientation=vertical]:top-(--active-tab-top) data-[orientation=vertical]:-right-px data-[orientation=vertical]:bottom-auto data-[orientation=vertical]:left-auto data-[orientation=vertical]:h-(--active-tab-height) data-[orientation=vertical]:w-0.5",
           variant === "pill" &&
-            "top-(--active-tab-top) left-(--active-tab-left) -z-0 h-(--active-tab-height) w-(--active-tab-width) rounded-md bg-background shadow-sm dark:bg-input",
+            "top-(--active-tab-top) left-(--active-tab-left) -z-0 h-(--active-tab-height) w-(--active-tab-width) rounded-md bg-card shadow-sm dark:bg-popover",
         )}
       />
     </TabsListPrimitive>

@@ -29,9 +29,13 @@ export default function ButtonPreview({ data }: PreviewProps) {
         </Button>
       </div>
       <div className="flex flex-wrap items-center justify-center gap-2">
-        <Button size="xs">Extra small</Button>
-        <Button size="sm">Small</Button>
-        <Button>Default</Button>
+        <Button size="xs" variant="outline">
+          Extra small
+        </Button>
+        <Button size="sm" variant="outline">
+          Small
+        </Button>
+        <Button variant="outline">Default</Button>
         <Button size="lg">
           Continue
           <ArrowRightIcon />

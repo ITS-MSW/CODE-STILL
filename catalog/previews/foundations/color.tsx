@@ -2,14 +2,24 @@ import { TokenValue } from "./token-value";
 
 const groups: { name: string; tokens: { token: string; label: string; ring?: boolean }[] }[] = [
   {
-    name: "Surfaces",
+    name: "Brand",
     tokens: [
-      { label: "Canvas", ring: true, token: "--canvas" },
+      { label: "Ink", ring: true, token: "--brand-ink" },
+      { label: "Ivory", ring: true, token: "--brand-ivory" },
+      { label: "Violet", token: "--brand-violet" },
+      { label: "Lavender", token: "--brand-lavender" },
+    ],
+  },
+  {
+    name: "Surfaces, back to front",
+    tokens: [
+      { label: "Stage", ring: true, token: "--stage" },
       { label: "Background", ring: true, token: "--background" },
+      { label: "Sunken", ring: true, token: "--sunken" },
       { label: "Card", ring: true, token: "--card" },
       { label: "Popover", ring: true, token: "--popover" },
-      { label: "Raised", token: "--raised" },
       { label: "Accent", token: "--accent" },
+      { label: "Selected", token: "--selected" },
     ],
   },
   {

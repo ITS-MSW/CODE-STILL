@@ -40,6 +40,17 @@ export function PreviewFrame({
   const [replay, setReplay] = React.useState(0);
   const frame = React.useRef<HTMLIFrameElement>(null);
   const frameTheme = theme ?? (resolvedTheme === "dark" ? "dark" : "light");
+  const [contentHeight, setContentHeight] = React.useState(0);
+
+  // The preview reports its own height; the frame grows to show all of it.
+  React.useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin || event.source !== frame.current?.contentWindow) return;
+      if (event.data?.type === "code-still:height") setContentHeight(event.data.height);
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
 
   // Push appearance into the iframe without reloading it.
   const sync = React.useCallback(() => {
@@ -124,7 +135,7 @@ export function PreviewFrame({
           <ExternalLinkIcon />
         </Hint>
       </div>
-      <div className="relative" style={{ height }}>
+      <div className="relative transition-[height] duration-(--duration-base) ease-out" style={{ height: Math.max(height, contentHeight) }}>
         <div className={cn("absolute inset-0 flex justify-center stage", view === "code" && "invisible")}>
           {/* Our own same-origin preview route; it reads the parent theme, so no sandbox. */}
           {/* oxlint-disable-next-line react/iframe-missing-sandbox */}

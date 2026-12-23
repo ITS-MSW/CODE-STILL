@@ -45,9 +45,9 @@ export default function IconsPreview() {
       <p className="text-muted-foreground text-sm">
         Keyline Icons on a 24px grid. Duotone by default, fill for active states, stroke for dense UI. 16px in buttons, 14px in rows, 12px in pills.
       </p>
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2">
         {icons.map(([label, Icon]) => (
-          <div className="flex flex-col items-center gap-2 rounded-lg border bg-background p-3 text-muted-foreground" key={label}>
+          <div className="flex flex-col items-center gap-2 rounded-lg border bg-card p-3 text-muted-foreground" key={label}>
             <Icon className="size-4 text-foreground" />
             <span className="truncate text-2xs">{label}</span>
           </div>

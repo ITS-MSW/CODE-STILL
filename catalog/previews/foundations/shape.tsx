@@ -6,7 +6,7 @@ export default function ShapePreview() {
     <div className="flex w-full max-w-4xl flex-col gap-10">
       <section>
         <h3 className="mb-4 font-mono text-muted-foreground text-xs uppercase tracking-wider">Radius</h3>
-        <div className="grid grid-cols-4 gap-4 sm:grid-cols-7">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-4">
           {radii.map((r) => (
             <div className="flex flex-col items-center gap-2" key={r}>
               <div className="size-16 border border-border-strong bg-raised" style={{ borderRadius: r === "full" ? "9999px" : `var(--radius-${r})` }} />
@@ -17,7 +17,7 @@ export default function ShapePreview() {
       </section>
       <section>
         <h3 className="mb-4 font-mono text-muted-foreground text-xs uppercase tracking-wider">Shadow</h3>
-        <div className="grid grid-cols-3 gap-6 sm:grid-cols-6">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-6">
           {shadows.map((s) => (
             <div className="flex flex-col items-center gap-3" key={s}>
               <div className="size-20 rounded-xl bg-card" style={{ boxShadow: `var(--shadow-${s})` }} />

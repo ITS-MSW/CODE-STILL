@@ -25,12 +25,19 @@ export interface Entry {
   aka?: string[];
   /** How the preview sits in its frame. */
   layout?: "center" | "padded" | "fill";
-  /** Preview height in the frame and on cards, in px. */
+  /**
+   * How much room the preview takes in a section's grid: sm is one column,
+   * md two, lg two and taller, full the whole row. Cards grow to fit.
+   */
+  size?: EntrySize;
+  /** Minimum preview height in px, for previews that need room to open. */
   height?: number;
   /** Set when the preview has no meaningful worst case (tokens, icons). */
   noWorstCase?: boolean;
   Preview: React.ComponentType<PreviewProps>;
 }
+
+export type EntrySize = "sm" | "md" | "lg" | "full";
 
 export interface SectionMeta {
   id: Section;

@@ -4,7 +4,6 @@ import { categoriesIn, entriesIn, isSection, slugify } from "@/catalog/registry"
 import { sectionMeta } from "@/catalog/sections";
 import { EntryCard } from "@/catalog/site/entry-card";
 import { SECTIONS } from "@/catalog/types";
-import { cn } from "@/lib/utils";
 
 export function generateStaticParams() {
   return SECTIONS.map((section) => ({ section }));
@@ -20,7 +19,6 @@ export default async function SectionPage({ params }: PageProps<"/[section]">) {
   if (!isSection(section)) notFound();
   const meta = sectionMeta[section];
   const categories = categoriesIn(section);
-  const wide = section === "blocks" || section === "charts";
 
   return (
     <div className="mx-auto max-w-[90rem] px-4 sm:px-6">
@@ -63,7 +61,7 @@ export default async function SectionPage({ params }: PageProps<"/[section]">) {
             <h2 className="mb-4 font-mono text-muted-foreground text-xs uppercase tracking-wider" id={slugify(c.name)}>
               {c.name} <span className="tabular-nums">{c.entries.length}</span>
             </h2>
-            <div className={cn("grid gap-x-5 gap-y-8 sm:grid-cols-2", wide ? "xl:grid-cols-2" : "lg:grid-cols-3")}>
+            <div className="grid grid-flow-dense grid-cols-1 gap-x-5 gap-y-8 md:grid-cols-2 xl:grid-cols-3">
               {c.entries.map((entry) => (
                 <EntryCard entry={entry} key={entry.slug} />
               ))}

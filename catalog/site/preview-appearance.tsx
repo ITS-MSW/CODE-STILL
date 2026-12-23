@@ -21,6 +21,19 @@ interface AppearanceMessage {
 
 /** Listens for appearance changes sent by the catalog's preview toolbar. */
 export function PreviewAppearance() {
+  // Tell the catalog how tall the preview is, so its frame can grow to fit.
+  React.useEffect(() => {
+    if (window.parent === window) return;
+    const report = () =>
+      window.parent.postMessage(
+        { height: document.documentElement.scrollHeight, type: "code-still:height" },
+        window.location.origin,
+      );
+    const observer = new ResizeObserver(report);
+    observer.observe(document.body);
+    return () => observer.disconnect();
+  }, []);
+
   React.useEffect(() => {
     const onMessage = (event: MessageEvent<AppearanceMessage>) => {
       if (event.origin !== window.location.origin || event.data?.type !== "code-still:appearance") return;

@@ -29,7 +29,7 @@ export default function TabsPreview() {
         ))}
       </Tabs>
       <Tabs defaultValue="open">
-        <TabsList>
+        <TabsList variant="pill">
           <TabsTab value="open">Open</TabsTab>
           <TabsTab value="due">Due now</TabsTab>
           <TabsTab value="done">Done</TabsTab>

@@ -648,6 +648,90 @@
   }
 }
 
+/* Toast stack. UI SDK measures the toasts and sets --toast-index,
+   --toast-height, --toast-front-height and --toast-offset; this places
+   them: stacked and scaled back at rest, spread out on hover. */
+@utility toast-region {
+  --toast-dir: -1;
+  --toast-gap: 0.625rem;
+  width: 22rem;
+  max-width: calc(100vw - 2rem);
+  height: var(--toast-front-height);
+  margin: 1rem;
+  padding: 0;
+  list-style: none;
+  outline: none;
+  &[data-side="top"] {
+    --toast-dir: 1;
+  }
+  &[data-expanded] {
+    height: calc(var(--toast-stack-height) + (var(--toast-count) - 1) * var(--toast-gap));
+  }
+}
+
+@utility toast-item {
+  --toast-y: calc(var(--toast-dir) * var(--toast-index) * var(--toast-gap));
+  position: absolute;
+  inset-inline: 0;
+  z-index: calc(100 - var(--toast-index));
+  height: var(--toast-height);
+  translate: calc(var(--toast-swipe-x, 0px) + var(--toast-exit-x, 0px))
+    calc(var(--toast-y) + var(--toast-swipe-y, 0px) + var(--toast-exit-y, 0px));
+  scale: calc(1 - var(--toast-index) * 0.05);
+  transition-property: translate, scale, opacity, height;
+  transition-duration: var(--duration-panel);
+  transition-timing-function: var(--ease-out);
+  user-select: none;
+  [data-side="bottom"] & {
+    bottom: 0;
+  }
+  [data-side="top"] & {
+    top: 0;
+  }
+  &:not([data-front], [data-expanded]) {
+    height: var(--toast-front-height);
+    & > * {
+      opacity: 0;
+    }
+  }
+  &[data-expanded] {
+    --toast-y: calc(var(--toast-dir) * (var(--toast-offset) + var(--toast-index) * var(--toast-gap)));
+    scale: 1;
+    transition-duration: var(--duration-base);
+  }
+  &[data-starting-style] {
+    transition: none;
+    &:not([data-front]) {
+      opacity: 0;
+    }
+    &[data-front] {
+      --toast-y: calc(var(--toast-dir) * -100%);
+    }
+  }
+  &[data-ending-style] {
+    opacity: 0;
+    transition-duration: var(--duration-base);
+    --toast-exit-y: calc(var(--toast-dir) * -100%);
+    &[data-swipe-direction="left"] {
+      --toast-exit-x: -100%;
+      --toast-exit-y: 0px;
+    }
+    &[data-swipe-direction="right"] {
+      --toast-exit-x: 100%;
+      --toast-exit-y: 0px;
+    }
+    &:not([data-front], [data-expanded]) {
+      --toast-exit-y: 0px;
+    }
+  }
+  &[data-swiping] {
+    transition: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition-property: opacity;
+  }
+}
+
 /* Text-like control shell: inputs, select triggers, textareas */
 @utility field-control {
   border: 1px solid var(--input);

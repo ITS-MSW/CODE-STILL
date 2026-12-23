@@ -11,11 +11,11 @@ CODE-STILL is the design system and component library. The client template
    colors, type, radius, shadows, motion, density, chart colors. Components
    use tokens through Tailwind utilities only. Nothing overrides the system.
 3. **Don't reinvent the wheel.** UI SDK behaviors for primitives (React Aria for gaps), charts
-   through bklit, rich text through Tiptap, animation through Motion.
+   through bklit, rich text through Tiptap, animation through Motion. See `docs/primitives.md`.
 4. **Light, smooth motion.** Strong ease-out curves, under 300ms for UI,
    transform and opacity only, reduced motion respected, nothing animates on
    high-frequency keyboard actions.
-5. **Many small commits.**
+5. **Focused commits.** One per coherent change: a component, a fix area, a doc set.
 
 ## Structure
 
@@ -26,11 +26,11 @@ app/
     page.tsx                 overview
     [section]/page.tsx       section index (foundations, components, charts, blocks)
     [section]/[slug]/page.tsx item page: preview, code, usage
-  preview/[slug]/page.tsx    isolated preview, rendered in an iframe
+  preview/[slug]/[data]/     isolated preview (demo or worst), rendered in an iframe
 components/
   base/                      primitives (UI SDK + our own)
   charts/                    bklit charts, themed from global.css
-  blocks/                    composed sections built from ui/ and charts/
+  blocks/                    composed sections built from base/ and charts/
   providers/                 theme, accent and density
 catalog/                     the library site's own code (never imported by components)
   entries/                   one file per section listing its items
@@ -39,7 +39,7 @@ catalog/                     the library site's own code (never imported by comp
 demo/                        demo data for a flexible workspace company + worst cases
 lib/                         small shared helpers (cn, format)
 hooks/                       shared hooks
-docs/                        this plan and decisions
+docs/                        this plan, specs, the motion and token guides, ADRs
 ```
 
 `components/` never imports from `catalog/` or `demo/`. Previews import demo
@@ -47,7 +47,7 @@ data and components; components receive everything through props.
 
 ## Tokens (app/global.css)
 
-- **Surfaces:** canvas, background, card, popover, raised
+- **Surfaces:** stage, background, sunken, card, popover, raised
 - **Text:** foreground, subtle-foreground, muted-foreground
 - **Actions:** primary, secondary, accent, highlight
 - **Lines:** border, border-strong, input, ring
@@ -58,7 +58,7 @@ data and components; components receive everything through props.
 - **Shadows:** xs, sm, md, lg, xl, float
 - **Motion:** ease-out, ease-in-out, ease-drawer; durations instant to panel
 - **Type:** Inter + Geist Mono, 13px UI text, 2xs to lg
-- **Themes:** light, dark (warm), 7 accents via `data-accent`, density via `data-density`
+- **Themes:** light, dark, the brand violet plus 5 accents via `data-accent`, density via `data-density`
 
 ## Build order
 

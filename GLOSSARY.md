@@ -1,0 +1,64 @@
+# Glossary
+
+The words this repo uses, so code, docs and conversations mean the same thing.
+
+## Language
+
+**Token**:
+A named design value (a color, radius, shadow, duration) defined as a CSS variable in `app/global.css`.
+_Avoid_: variable, theme value
+
+**Surface**:
+A background layer. From back to front: stage, background, sunken, card, popover, raised.
+_Avoid_: layer, panel color
+
+**Accent**:
+The single highlight color. Violet by default; `data-accent` can switch it.
+_Avoid_: brand color (the brand has four colors; violet is only one of them)
+
+**Primitive**:
+A component in `components/base/`: reusable, data-free, built on UI SDK or our own code.
+_Avoid_: atom, UI component
+
+**Chart**:
+A component in `components/charts/`, vendored from bklit.
+
+**Block**:
+A composed section in `components/blocks/`, built from primitives and charts, that takes app data through props. Examples: KPI strip, members table, kanban board.
+_Avoid_: pattern, widget, section
+
+**Catalog**:
+The library site in `app/(catalog)` and `catalog/` that shows every item.
+_Avoid_: docs site, storybook
+
+**Entry**:
+One item's line in `catalog/entries/<section>.ts`: its name, category, size, files and preview.
+
+**Preview**:
+The component in `catalog/previews/` that renders an entry, inside an iframe, with demo or worst-case data.
+
+**Worst case**:
+Preview data that stresses an item: long names, empty values, huge numbers.
+_Avoid_: edge case data
+
+**Sliding pill**:
+The indicator behind the picked item of Tabs and SegmentedControl. It stretches between items and can be dragged.
+_Avoid_: highlight, thumb
+
+**Meridian Works**:
+The fictional flexible workspace company the demo data describes, with member companies renting desks and offices.
+
+**Member**:
+A customer company of Meridian Works.
+_Avoid_: client, tenant
+
+## Relationships
+
+- A **Token** styles every **Primitive**, **Chart** and **Block**.
+- A **Block** is built from **Primitives** and **Charts**, never the other way round.
+- Each **Entry** has one **Preview**, which can render demo or **Worst case** data.
+
+## Flagged ambiguities
+
+- "Components" is both the folder `components/` and the catalog section named Components, which shows only primitives. In prose, say **primitive** for the base folder.
+- "Theme" can mean light or dark, or an **Accent**. Say mode for light and dark, and accent for the color.

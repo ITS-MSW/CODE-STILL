@@ -1,22 +1,44 @@
-# CODE-STILL: notes for agents
+# CODE-STILL
 
-Read `docs/PLAN.md` first. The short version:
+A design system and component library for back-office apps, shown in its own catalog site. Read this file first, then only the doc your task needs.
+
+## Stack
+
+Next.js 16 (App Router), React 19, Tailwind CSS 4, UI SDK for behavior, bklit for charts, Motion for animation, Keyline Icons. bun runs everything; oxlint lints.
+
+## Hard rules
 
 - **bun only.** `bun install`, `bun add`, `bun run <script>`. Never npm, pnpm or yarn.
-- **oxlint only.** No ESLint or its configs. Rules live in `.oxlintrc.json`.
-- **Design tokens live only in `app/global.css`.** Never hard-code a color,
-  shadow, radius or easing in a component. Add a token there instead.
-- **Folders:** `components/base` (primitives), `components/charts` (bklit),
-  `components/blocks` (composed sections), `catalog/` (the library site),
-  `demo/` (sample data). Components never import from `catalog/` or `demo/`.
-- **Primitives are built on UI SDK** (`@ui-sdk/react`); React Aria only where
-  UI SDK has no behavior. Never Base UI. Charts come from bklit. Icons only
-  through `components/base/icons.tsx` (Keyline Icons).
-- **Motion:** use the `ease-out`, `ease-in-out` and `ease-drawer` tokens,
-  transform and opacity only, `motion-reduce:` variants on anything that moves.
-- **Every catalog item** has a demo and a worst-case preview in `catalog/previews`.
-- Run `bun run lint` (oxlint), `bun run typecheck` and `bun run build` before committing.
-- One commit per coherent change (a component, a fix area, a doc set). Group related edits; keep each commit focused.
+- **oxlint only.** No ESLint. Rules live in `.oxlintrc.json`.
+- **Tokens live only in `app/global.css`.** Never hard-code a color, shadow, radius, duration or easing in a component. Add a token there. See [docs/tokens.md](docs/tokens.md).
+- **Primitives use UI SDK** (`@ui-sdk/react`). React Aria only where UI SDK has no behavior. Never Base UI. See [docs/primitives.md](docs/primitives.md).
+- **Icons only through `components/base/icons.tsx`** (Keyline Icons, duotone by default).
+- **`components/` never imports from `catalog/` or `demo/`.** Components take data through props.
+- **Motion:** transform and opacity, token curves, a reduced-motion path on anything that moves. See [docs/motion.md](docs/motion.md).
+- **Never use the Stillia mascot, or the MSW logo or wordmark,** unless the owner asks.
+- **Commits:** one per coherent change (a component, a fix area, a doc set), authored as the repo owner, no co-author lines.
+
+## Commands
+
+| Task | Command |
+| --- | --- |
+| Dev server | `bun run dev` |
+| Lint | `bun run lint` |
+| Types | `bun run typecheck` |
+| Build | `bun run build` |
+
+## Done means
+
+1. Lint, typecheck and build pass.
+2. The catalog page renders the item in light and dark (press D), with no console errors and nothing clipped.
+3. Keyboard works and focus is visible.
+4. The worst-case preview holds up (long names, empty, huge numbers).
+5. Docs touched by the change are current: [GLOSSARY.md](GLOSSARY.md), an ADR for any new decision, the spec for its category.
+
+## Where to read more
+
+- [docs/README.md](docs/README.md): the map of every doc.
+- [docs/adding-a-component.md](docs/adding-a-component.md): the steps to add a base component, chart or block.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

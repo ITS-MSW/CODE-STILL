@@ -16,7 +16,7 @@ Read `docs/PLAN.md` first. The short version:
   transform and opacity only, `motion-reduce:` variants on anything that moves.
 - **Every catalog item** has a demo and a worst-case preview in `catalog/previews`.
 - Run `bun run lint` (oxlint), `bun run typecheck` and `bun run build` before committing.
-- Small, focused commits.
+- One commit per coherent change (a component, a fix area, a doc set). Group related edits; keep each commit focused.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

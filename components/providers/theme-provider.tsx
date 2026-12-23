@@ -2,6 +2,7 @@
 
 import { ThemeProvider as NextThemesProvider, useTheme } from "next-themes";
 import * as React from "react";
+import { flushSync } from "react-dom";
 import { useThemeHotkey } from "@/hooks/use-theme-hotkey";
 
 /**
@@ -33,19 +34,19 @@ function ThemeHotkey() {
 }
 
 /**
- * Flips between light and dark with a short crossfade of colors. Under
- * reduced motion the switch is instant.
+ * Flips between light and dark. Where the browser has view transitions,
+ * the whole page crossfades in one piece, so no component animates on its
+ * own mid-switch. Under reduced motion, or without them, it's instant.
  */
 export function useToggleTheme() {
   const { resolvedTheme, setTheme } = useTheme();
   return () => {
     const next = resolvedTheme === "dark" ? "light" : "dark";
-    const root = document.documentElement;
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!calm) {
-      root.classList.add("theme-transition");
-      window.setTimeout(() => root.classList.remove("theme-transition"), 250);
+    if (calm || !document.startViewTransition) {
+      setTheme(next);
+      return;
     }
-    setTheme(next);
+    document.startViewTransition(() => flushSync(() => setTheme(next)));
   };
 }

@@ -20,7 +20,7 @@
 @import "@ui-sdk/core/layer.css";
 @import "tailwindcss";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:where(.dark, .dark *));
 
 /* ------------------------------------------------------------------ */
 /* 2. Theme mapping                                                    */
@@ -33,7 +33,6 @@
   --font-mono: var(--font-mono);
 
   /* Surfaces */
-  --color-stage: var(--stage);
   --color-sunken: var(--sunken);
   --color-selected: var(--selected);
   --color-brand-ink: var(--brand-ink);
@@ -246,12 +245,13 @@
        sunken   wells inside a panel: inputs, kbd keys, tracks
        card     raised panels, cards, tables
        popover  floating layers: menus, dialogs, toasts */
-  --stage: oklch(0.928 0.012 84.6);
+  --stage: color-mix(in oklab, var(--brand-ink) 3%, var(--brand-ivory));
+  --stage-glow: white;
   --background: var(--brand-ivory);
-  --sunken: oklch(0.943 0.011 84.6);
-  --card: oklch(0.992 0.004 84.6);
+  --sunken: color-mix(in oklab, var(--brand-ink) 3%, var(--brand-ivory));
+  --card: color-mix(in oklab, var(--brand-ivory) 30%, white);
   --card-foreground: var(--foreground);
-  --popover: oklch(0.997 0.002 84.6);
+  --popover: color-mix(in oklab, var(--brand-ivory) 15%, white);
   --popover-foreground: var(--foreground);
   --raised: var(--card);
   --overlay: oklch(0.187 0.012 300.4 / 0.32);
@@ -262,18 +262,18 @@
 
   --primary: var(--brand-violet);
   --primary-foreground: oklch(0.99 0.004 84.6);
-  --secondary: oklch(0.918 0.014 84.6);
+  --secondary: color-mix(in oklab, var(--brand-ink) 5%, transparent);
   --secondary-foreground: var(--foreground);
-  --muted: oklch(0.918 0.014 84.6);
-  --accent: oklch(0.928 0.022 299.8);
+  --muted: color-mix(in oklab, var(--brand-ink) 5%, transparent);
+  --accent: color-mix(in oklab, var(--brand-ink) 5%, transparent);
   --accent-foreground: var(--foreground);
   --highlight: var(--brand-violet);
-  --selected: oklch(0.935 0.04 299.8);
+  --selected: color-mix(in oklab, var(--brand-lavender) 40%, transparent);
   --selection: color-mix(in oklab, var(--brand-lavender) 75%, transparent);
 
-  --border: oklch(0.845 0.015 300);
-  --border-strong: oklch(0.78 0.018 300);
-  --input: oklch(0.785 0.018 300);
+  --border: color-mix(in oklab, var(--brand-ink) 10%, transparent);
+  --border-strong: color-mix(in oklab, var(--brand-ink) 18%, transparent);
+  --input: color-mix(in oklab, var(--brand-ink) 16%, transparent);
   --ring: var(--brand-violet);
 
   /* Duotone icons: the plate behind the line */
@@ -377,11 +377,12 @@
 /* ------------------------------------------------------------------ */
 
 .dark {
-  --stage: oklch(0.155 0.01 300.4);
-  --background: var(--brand-ink);
-  --sunken: oklch(0.165 0.011 300.4);
-  --card: oklch(0.222 0.014 300.4);
-  --popover: oklch(0.244 0.016 300.4);
+  --stage: color-mix(in oklab, var(--background) 97%, white);
+  --stage-glow: color-mix(in oklab, white 6%, transparent);
+  --background: oklch(0.205 0.005 300);
+  --sunken: color-mix(in oklab, var(--background) 92%, black);
+  --card: color-mix(in oklab, var(--background) 96%, white);
+  --popover: color-mix(in oklab, var(--background) 93%, white);
   --overlay: oklch(0.1 0.01 300 / 0.6);
 
   --foreground: var(--brand-ivory);
@@ -390,16 +391,16 @@
 
   --primary: oklch(0.585 0.25 290);
   --primary-foreground: oklch(0.99 0.004 84.6);
-  --secondary: oklch(0.27 0.016 300.4);
-  --muted: oklch(0.26 0.016 300.4);
-  --accent: oklch(0.29 0.03 299.8);
+  --secondary: color-mix(in oklab, var(--brand-ivory) 5%, transparent);
+  --muted: color-mix(in oklab, var(--brand-ivory) 5%, transparent);
+  --accent: color-mix(in oklab, var(--brand-ivory) 6%, transparent);
   --highlight: oklch(0.8 0.1 298);
-  --selected: oklch(0.3 0.06 295);
+  --selected: color-mix(in oklab, var(--brand-violet) 22%, transparent);
   --selection: color-mix(in oklab, var(--brand-violet) 50%, transparent);
 
-  --border: oklch(0.335 0.018 300);
-  --border-strong: oklch(0.44 0.02 300);
-  --input: oklch(0.41 0.02 300);
+  --border: color-mix(in oklab, var(--brand-ivory) 8%, transparent);
+  --border-strong: color-mix(in oklab, var(--brand-ivory) 14%, transparent);
+  --input: color-mix(in oklab, var(--brand-ivory) 12%, transparent);
   --ring: oklch(0.7 0.17 293);
 
   --destructive: oklch(0.64 0.2 22);
@@ -528,17 +529,6 @@
     fill-opacity: var(--icon-tone-opacity);
   }
 
-  /* Theme switch: a quick crossfade of colors, added for one moment by
-     useToggleTheme and skipped under reduced motion. */
-  html.theme-transition,
-  html.theme-transition *,
-  html.theme-transition *::before,
-  html.theme-transition *::after {
-    transition-property: color, background-color, border-color, fill, stroke, box-shadow !important;
-    transition-duration: var(--duration-base) !important;
-    transition-timing-function: var(--ease-out) !important;
-  }
-
   ::selection {
     background-color: var(--selection);
   }
@@ -560,10 +550,24 @@
 /* 7b. Surface patterns                                                */
 /* ------------------------------------------------------------------ */
 
-/* Dotted canvas behind previews, whiteboards and wizard panes */
+/* Dotted canvas behind whiteboards and wizard panes: texture, not pattern */
 @utility bg-dots {
-  background-image: radial-gradient(var(--border-strong) 1px, transparent 1px);
+  background-image: radial-gradient(color-mix(in oklab, var(--foreground) 11%, transparent) 1px, transparent 1px);
   background-size: 16px 16px;
+  background-position: center;
+}
+
+/* The preview stage: a calm surface with a soft light from above and a
+   faint dot grid, so the component is the brightest thing on it. */
+@utility stage {
+  background-color: var(--stage);
+  background-image:
+    radial-gradient(70% 60% at 50% 0%, var(--stage-glow), transparent 75%),
+    radial-gradient(color-mix(in oklab, var(--foreground) 10%, transparent) 1px, transparent 1px);
+  background-size:
+    100% 100%,
+    16px 16px;
+  background-position: center;
 }
 
 /* Soft pastel wash on wizard preview panes */
@@ -788,6 +792,14 @@
     cursor: not-allowed;
     opacity: 0.6;
   }
+}
+
+/* Theme switch: useToggleTheme wraps it in a view transition, so the old
+   and new page crossfade as two pictures. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--duration-base);
+  animation-timing-function: var(--ease-out);
 }
 
 /* ------------------------------------------------------------------ */

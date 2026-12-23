@@ -1,68 +1,64 @@
-"use client";
-
-import { Input as InputPrimitive } from "@base-ui/react/input";
+import { InputClear as InputClearPrimitive, InputGroup as InputGroupPrimitive, Input as InputPrimitive } from "@ui-sdk/react/input";
+import { cva, type VariantProps } from "class-variance-authority";
 import type * as React from "react";
+import { XIcon } from "@/components/base/icons";
 import { cn } from "@/lib/utils";
 
-export type InputProps = Omit<
-  InputPrimitive.Props & React.RefAttributes<HTMLInputElement>,
-  "size"
-> & {
-  size?: "sm" | "default" | "lg" | number;
-  unstyled?: boolean;
-  nativeInput?: boolean;
-};
+export const inputVariants = cva(
+  "field-control w-full min-w-0 px-2.5 text-foreground text-sm placeholder:text-muted-foreground dark:bg-input/30 [&::-webkit-search-cancel-button]:appearance-none",
+  {
+    defaultVariants: { size: "default" },
+    variants: {
+      size: { sm: "h-6 px-2 text-xs", default: "h-7", lg: "h-8 px-3" },
+    },
+  },
+);
 
-export function Input({
-  className,
-  size = "default",
-  unstyled = false,
-  nativeInput = false,
-  style,
-  ...props
-}: InputProps): React.ReactElement {
-  const inputClassName = cn(
-    "h-8.5 w-full min-w-0 rounded-[inherit] px-[calc(--spacing(3)-1px)] text-foreground leading-8.5 outline-none [transition:background-color_5000000s_ease-in-out_0s] placeholder:text-muted-foreground/72 sm:h-7.5 sm:leading-7.5 autofill:[-webkit-text-fill-color:var(--foreground)]",
-    size === "sm" &&
-      "h-7.5 px-[calc(--spacing(2.5)-1px)] leading-7.5 sm:h-6.5 sm:leading-6.5",
-    size === "lg" && "h-9.5 leading-9.5 sm:h-8.5 sm:leading-8.5",
-    props.type === "search" &&
-      "[&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none [&::-webkit-search-results-button]:appearance-none [&::-webkit-search-results-decoration]:appearance-none",
-    props.type === "file" &&
-      "text-muted-foreground file:me-3 file:bg-transparent file:font-medium file:text-foreground file:text-sm",
-  );
+export type InputProps = Omit<React.ComponentProps<typeof InputPrimitive>, "size"> & VariantProps<typeof inputVariants>;
 
+/** One line of text. Put it in a Field to give it a label and errors. */
+export function Input({ className, size, ...props }: InputProps) {
+  return <InputPrimitive className={cn(inputVariants({ size }), className)} {...props} />;
+}
+
+/**
+ * An input with things inside its border: an icon, a unit, a shortcut or
+ * a clear button. The group draws the border; the input inside is bare.
+ */
+export function InputGroup({ className, ...props }: React.ComponentProps<typeof InputGroupPrimitive>) {
   return (
-    <span
-      className={
-        cn(
-          !unstyled &&
-            "relative inline-flex w-full rounded-lg border border-input bg-background not-dark:bg-clip-padding text-base shadow-xs/5 ring-ring/24 transition-shadow before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] not-has-disabled:not-has-focus-visible:not-has-aria-invalid:before:shadow-[0_1px_--theme(--color-black/4%)] has-focus-visible:has-aria-invalid:border-destructive/64 has-focus-visible:has-aria-invalid:ring-destructive/16 has-aria-invalid:border-destructive/36 has-focus-visible:border-ring has-autofill:bg-foreground/4 has-disabled:opacity-64 has-[:disabled,:focus-visible,[aria-invalid]]:shadow-none has-focus-visible:ring-[3px] sm:text-sm dark:bg-input/32 dark:has-autofill:bg-foreground/8 dark:has-aria-invalid:ring-destructive/24 dark:not-has-disabled:not-has-focus-visible:not-has-aria-invalid:before:shadow-[0_-1px_--theme(--color-white/6%)]",
-          className,
-        ) || undefined
-      }
-      data-size={size}
-      data-slot="input-control"
-    >
-      {nativeInput ? (
-        <input
-          className={inputClassName}
-          data-slot="input"
-          size={typeof size === "number" ? size : undefined}
-          style={typeof style === "function" ? undefined : style}
-          {...props}
-        />
-      ) : (
-        <InputPrimitive
-          className={inputClassName}
-          data-slot="input"
-          size={typeof size === "number" ? size : undefined}
-          style={style}
-          {...props}
-        />
+    <InputGroupPrimitive
+      className={cn(
+        "field-control flex h-7 w-full min-w-0 items-center gap-2 px-2.5 text-sm dark:bg-input/30",
+        "has-[textarea]:h-auto has-[textarea]:items-start has-[textarea]:py-2",
+        "*:data-[slot=input]:h-full *:data-[slot=input]:border-0 *:data-[slot=input]:bg-transparent *:data-[slot=input]:px-0 *:data-[slot=input]:shadow-none *:data-[slot=input]:focus-visible:shadow-none",
+        "[&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground",
+        className,
       )}
-    </span>
+      {...props}
+    />
   );
 }
 
-export { InputPrimitive };
+/** Text or a Kbd beside the input, like a currency or a shortcut. */
+export function InputGroupText({ className, ...props }: React.ComponentProps<"span">) {
+  return (
+    <span className={cn("shrink-0 text-muted-foreground text-sm", className)} data-slot="input-group-text" {...props} />
+  );
+}
+
+/** Clears the input. Shows only while it holds text. */
+export function InputClear({ className, ...props }: React.ComponentProps<typeof InputClearPrimitive>) {
+  return (
+    <InputClearPrimitive
+      aria-label="Clear"
+      className={cn(
+        "focus-ring -me-1 flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-[opacity,color] duration-(--duration-fast) hover:text-foreground not-data-filled:pointer-events-none not-data-filled:opacity-0 [&_svg]:size-3.5",
+        className,
+      )}
+      {...props}
+    >
+      <XIcon />
+    </InputClearPrimitive>
+  );
+}

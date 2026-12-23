@@ -1,80 +1,54 @@
-"use client";
-
-import { Field as FieldPrimitive } from "@base-ui/react/field";
-import type React from "react";
+import {
+  FieldDescription as FieldDescriptionPrimitive,
+  FieldError as FieldErrorPrimitive,
+  FieldLabel as FieldLabelPrimitive,
+  FieldLegend as FieldLegendPrimitive,
+  Field as FieldPrimitive,
+  FieldSet as FieldSetPrimitive,
+} from "@ui-sdk/react/field";
+import type * as React from "react";
 import { cn } from "@/lib/utils";
 
-export function Field({
-  className,
-  ...props
-}: FieldPrimitive.Root.Props): React.ReactElement {
+/** Labels a control and shows its hint and errors. One control per field. */
+export function Field({ className, ...props }: React.ComponentProps<typeof FieldPrimitive>) {
   return (
-    <FieldPrimitive.Root
-      className={cn("flex flex-col items-start gap-2", className)}
-      data-slot="field"
-      {...props}
-    />
-  );
-}
-
-export function FieldLabel({
-  className,
-  ...props
-}: FieldPrimitive.Label.Props): React.ReactElement {
-  return (
-    <FieldPrimitive.Label
+    <FieldPrimitive
       className={cn(
-        "inline-flex items-center gap-2 font-medium text-base/4.5 text-foreground data-disabled:opacity-64 sm:text-sm/4",
+        "group/field flex flex-col gap-1.5 has-data-[slot=switch]:flex-row has-data-[slot=switch]:items-center has-data-[slot=checkbox]:flex-row has-data-[slot=checkbox]:items-center",
         className,
       )}
-      data-slot="field-label"
       {...props}
     />
   );
 }
 
-export function FieldItem({
-  className,
-  ...props
-}: FieldPrimitive.Item.Props): React.ReactElement {
+export function FieldLabel({ className, ...props }: React.ComponentProps<typeof FieldLabelPrimitive>) {
   return (
-    <FieldPrimitive.Item
-      className={cn("flex", className)}
-      data-slot="field-item"
+    <FieldLabelPrimitive
+      className={cn("font-medium text-sm leading-none data-disabled:opacity-50", className)}
       {...props}
     />
   );
 }
 
-export function FieldDescription({
-  className,
-  ...props
-}: FieldPrimitive.Description.Props): React.ReactElement {
+export function FieldDescription({ className, ...props }: React.ComponentProps<typeof FieldDescriptionPrimitive>) {
+  return <FieldDescriptionPrimitive className={cn("text-muted-foreground text-xs", className)} {...props} />;
+}
+
+export function FieldError({ className, ...props }: React.ComponentProps<typeof FieldErrorPrimitive>) {
   return (
-    <FieldPrimitive.Description
-      className={cn("text-muted-foreground text-xs", className)}
-      data-slot="field-description"
+    <FieldErrorPrimitive
+      className={cn("text-destructive-foreground text-xs motion-safe:animate-enter", className)}
       {...props}
     />
   );
 }
 
-export function FieldError({
-  className,
-  ...props
-}: FieldPrimitive.Error.Props): React.ReactElement {
-  return (
-    <FieldPrimitive.Error
-      className={cn("text-destructive-foreground text-xs", className)}
-      data-slot="field-error"
-      {...props}
-    />
-  );
+/** Groups related fields under one legend, like an address. */
+export function FieldSet({ className, ...props }: React.ComponentProps<typeof FieldSetPrimitive>) {
+  return <FieldSetPrimitive className={cn("flex flex-col gap-4", className)} {...props} />;
 }
 
-export const FieldControl: typeof FieldPrimitive.Control =
-  FieldPrimitive.Control;
-export const FieldValidity: typeof FieldPrimitive.Validity =
-  FieldPrimitive.Validity;
-
-export { FieldPrimitive };
+export function FieldLegend({ className, ...props }: React.ComponentProps<typeof FieldLegendPrimitive>) {
+  return <FieldLegendPrimitive className={cn("mb-1 font-semibold text-sm", className)} {...props} />;
+}

@@ -1,46 +1,59 @@
-"use client";
-
 import {
   Combobox,
+  ComboboxChips,
+  ComboboxContent,
   ComboboxEmpty,
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
-  ComboboxPopup,
 } from "@/components/base/combobox";
+import { Field, FieldLabel } from "@/components/base/field";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
 import type { PreviewProps } from "@/catalog/types";
 import { members } from "@/demo/members";
-import { worstCompany } from "@/demo/worst";
+import { worstCompany, worstTags } from "@/demo/worst";
 import { sample } from "../sample";
 
-interface Option {
-  label: string;
-  value: string;
-}
+const tags = ["Fintech", "Design", "Hardware", "Research", "Healthcare", "Logistics"];
 
 export default function ComboboxPreview({ data }: PreviewProps) {
-  const items: Option[] = sample(
-    data,
-    members.map((m) => ({ label: m.name, value: m.id })),
-    [{ label: worstCompany, value: "w" }, ...members.map((m) => ({ label: m.name, value: m.id }))],
-  );
+  const companies = sample(data, members.map((m) => m.name), [worstCompany, ...members.map((m) => m.name)]);
+  const tagOptions = sample(data, tags, [...worstTags, ...tags]);
   return (
-    <div className="w-72">
-      <Combobox items={items}>
-        <ComboboxInput aria-label="Customer" placeholder="Choose a customer…" />
-        <ComboboxPopup>
-          <ComboboxEmpty>No customer matches.</ComboboxEmpty>
-          <ComboboxList>
-            {(item: Option) => (
-              <ComboboxItem key={item.value} value={item}>
-                <GradientAvatar name={item.label} shape="square" size="sm" />
-                <span className="truncate">{item.label}</span>
-              </ComboboxItem>
-            )}
-          </ComboboxList>
-        </ComboboxPopup>
-      </Combobox>
+    <div className="flex w-72 flex-col gap-4">
+      <Field>
+        <FieldLabel>Customer</FieldLabel>
+        <Combobox>
+          <ComboboxInput placeholder="Choose a customer…" showClear />
+          <ComboboxContent>
+            <ComboboxEmpty>No customer matches.</ComboboxEmpty>
+            <ComboboxList>
+              {companies.map((name) => (
+                <ComboboxItem key={name} label={name} value={name}>
+                  <GradientAvatar name={name} shape="square" size="xs" />
+                  <span className="truncate">{name}</span>
+                </ComboboxItem>
+              ))}
+            </ComboboxList>
+          </ComboboxContent>
+        </Combobox>
+      </Field>
+      <Field>
+        <FieldLabel>Tags</FieldLabel>
+        <Combobox defaultValue={[tagOptions[0], tagOptions[1]]} multiple>
+          <ComboboxChips placeholder="Add a tag…" />
+          <ComboboxContent>
+            <ComboboxEmpty>No tag matches.</ComboboxEmpty>
+            <ComboboxList>
+              {tagOptions.map((tag) => (
+                <ComboboxItem key={tag} value={tag}>
+                  {tag}
+                </ComboboxItem>
+              ))}
+            </ComboboxList>
+          </ComboboxContent>
+        </Combobox>
+      </Field>
     </div>
   );
 }

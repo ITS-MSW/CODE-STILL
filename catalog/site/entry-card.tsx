@@ -1,4 +1,4 @@
-import { ArrowUpRightIcon } from "lucide-react";
+import { ArrowUpRightIcon } from "@/components/base/icons";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { entryNumber } from "../registry";

@@ -1,6 +1,5 @@
-import { AtSignIcon, SearchIcon } from "lucide-react";
-import { Input } from "@/components/base/input";
-import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/components/base/input-group";
+import { AtSignIcon, SearchIcon } from "@/components/base/icons";
+import { Input, InputClear, InputGroup, InputGroupText } from "@/components/base/input";
 import { Kbd, KbdGroup } from "@/components/base/kbd";
 import { Textarea } from "@/components/base/textarea";
 import type { PreviewProps } from "@/catalog/types";
@@ -11,31 +10,27 @@ export default function InputPreview({ data }: PreviewProps) {
   return (
     <div className="flex w-full max-w-sm flex-col gap-3">
       <InputGroup>
-        <InputGroupAddon>
-          <SearchIcon />
-        </InputGroupAddon>
-        <InputGroupInput aria-label="Search members" placeholder="Search members…" />
-        <InputGroupAddon align="inline-end">
-          <KbdGroup>
-            <Kbd>⌘</Kbd>
-            <Kbd>F</Kbd>
-          </KbdGroup>
-        </InputGroupAddon>
-      </InputGroup>
-      <Input aria-label="Company name" defaultValue={sample(data, "Northwind Analytics", "")} placeholder="e.g. Northwind Analytics" />
-      <InputGroup>
-        <InputGroupAddon>
-          <AtSignIcon />
-        </InputGroupAddon>
-        <InputGroupInput aria-label="Email" defaultValue={sample(data, "veronica@northwind.io", worstEmail)} />
+        <SearchIcon />
+        <Input aria-label="Search members" placeholder="Search members…" />
+        <KbdGroup>
+          <Kbd>⌘</Kbd>
+          <Kbd>F</Kbd>
+        </KbdGroup>
       </InputGroup>
       <InputGroup>
-        <InputGroupAddon>
-          <InputGroupText>https://</InputGroupText>
-        </InputGroupAddon>
-        <InputGroupInput aria-label="Website" placeholder="northwind.io" />
+        <Input aria-label="Company name" defaultValue={sample(data, "Northwind Analytics", "")} placeholder="e.g. Northwind Analytics" />
+        <InputClear />
       </InputGroup>
-      <Textarea aria-label="Agenda" placeholder="What do you want to cover?" />
+      <InputGroup>
+        <AtSignIcon />
+        <Input aria-label="Email" defaultValue={sample(data, "veronica@northwind.io", worstEmail)} />
+      </InputGroup>
+      <InputGroup>
+        <InputGroupText>https://</InputGroupText>
+        <Input aria-label="Website" placeholder="northwind.io" />
+      </InputGroup>
+      <Input aria-label="Disabled" disabled placeholder="Disabled" />
+      <Textarea aria-label="Agenda" autoResize placeholder="What do you want to cover?" />
     </div>
   );
 }

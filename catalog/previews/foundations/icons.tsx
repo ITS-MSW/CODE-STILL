@@ -16,10 +16,10 @@ import {
   SparklesIcon,
   UsersIcon,
   WorkflowIcon,
-  type LucideIcon,
-} from "lucide-react";
+  type Icon,
+} from "@/components/base/icons";
 
-const icons: [string, LucideIcon][] = [
+const icons: [string, Icon][] = [
   ["Dashboard", LayoutDashboardIcon],
   ["Inbox", InboxIcon],
   ["Messages", MessageSquareIcon],

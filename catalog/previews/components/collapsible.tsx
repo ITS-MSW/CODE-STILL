@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon } from "@/components/base/icons";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@/components/base/collapsible";
 
 export default function CollapsiblePreview() {

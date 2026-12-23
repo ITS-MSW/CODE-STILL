@@ -1,4 +1,4 @@
-import { BuildingIcon, CalendarIcon, HashIcon, LayersIcon, MailIcon, UserIcon } from "lucide-react";
+import { BuildingIcon, CalendarIcon, HashIcon, LayersIcon, MailIcon, UserIcon } from "@/components/base/icons";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
 import { Property, PropertyEmpty, PropertyList } from "@/components/base/property-list";
 import { StatusPill } from "@/components/base/status-pill";

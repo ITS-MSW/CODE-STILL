@@ -1,6 +1,6 @@
 "use client";
 
-import { PlayIcon } from "lucide-react";
+import { PlayIcon } from "@/components/base/icons";
 import * as React from "react";
 import { Button } from "@/components/base/button";
 

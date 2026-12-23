@@ -1,12 +1,10 @@
-"use client";
-
 import {
   AlertDialog,
   AlertDialogClose,
+  AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
-  AlertDialogPopup,
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/base/alert-dialog";
@@ -16,22 +14,24 @@ import { worstCompany } from "@/demo/worst";
 import { sample } from "../sample";
 
 export default function AlertDialogPreview({ data }: PreviewProps) {
-  const company = sample(data, "Fjord Robotics", worstCompany);
+  const company = sample(data, "Northwind Analytics", worstCompany);
   return (
     <AlertDialog>
       <AlertDialogTrigger render={<Button size="sm" variant="destructive-outline" />}>End contract</AlertDialogTrigger>
-      <AlertDialogPopup>
+      <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle className="[overflow-wrap:anywhere]">End the contract with {company}?</AlertDialogTitle>
+          <AlertDialogTitle className="break-words">End {company}’s contract?</AlertDialogTitle>
           <AlertDialogDescription>
-            Their 18 seats free up on Jan 31. Open invoices stay due, and this can’t be undone.
+            Their 24 seats are released on Jan 31 and the last invoice goes out the same day. You can’t undo this.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogClose render={<Button size="sm" variant="ghost" />}>Keep contract</AlertDialogClose>
-          <AlertDialogClose render={<Button size="sm" variant="destructive" />}>End contract</AlertDialogClose>
+          <AlertDialogClose render={<Button size="sm" variant="destructive" />} value="confirm">
+            End contract
+          </AlertDialogClose>
         </AlertDialogFooter>
-      </AlertDialogPopup>
+      </AlertDialogContent>
     </AlertDialog>
   );
 }

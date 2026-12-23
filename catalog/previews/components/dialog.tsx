@@ -1,14 +1,12 @@
-"use client";
-
 import { Button } from "@/components/base/button";
 import {
   Dialog,
+  DialogBody,
   DialogClose,
+  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
-  DialogPanel,
-  DialogPopup,
   DialogTitle,
   DialogTrigger,
 } from "@/components/base/dialog";
@@ -19,22 +17,24 @@ export default function DialogPreview() {
   return (
     <Dialog>
       <DialogTrigger render={<Button size="sm" variant="outline" />}>Rename room</DialogTrigger>
-      <DialogPopup className="max-w-sm">
+      <DialogContent className="w-[min(24rem,calc(100%-2rem))]">
         <DialogHeader>
           <DialogTitle>Rename meeting room</DialogTitle>
           <DialogDescription>Members see this name when they book.</DialogDescription>
         </DialogHeader>
-        <DialogPanel>
+        <DialogBody>
           <Field>
             <FieldLabel>Name</FieldLabel>
             <Input defaultValue="Atlas 2 · Boardroom" />
           </Field>
-        </DialogPanel>
+        </DialogBody>
         <DialogFooter>
           <DialogClose render={<Button size="sm" variant="ghost" />}>Cancel</DialogClose>
-          <DialogClose render={<Button size="sm" />}>Save</DialogClose>
+          <DialogClose render={<Button size="sm" />} value="save">
+            Save
+          </DialogClose>
         </DialogFooter>
-      </DialogPopup>
+      </DialogContent>
     </Dialog>
   );
 }

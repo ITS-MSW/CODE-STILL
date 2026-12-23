@@ -1,7 +1,4 @@
-"use client";
-
-import { Checkbox } from "@/components/base/checkbox";
-import { CheckboxGroup } from "@/components/base/checkbox-group";
+import { Checkbox, CheckboxGroup } from "@/components/base/checkbox";
 import { Label } from "@/components/base/label";
 import type { PreviewProps } from "@/catalog/types";
 import { worstLabel } from "@/demo/worst";

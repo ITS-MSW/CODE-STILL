@@ -1,38 +1,31 @@
-"use client";
-
 import {
   Autocomplete,
+  AutocompleteContent,
   AutocompleteEmpty,
   AutocompleteInput,
   AutocompleteItem,
   AutocompleteList,
-  AutocompletePopup,
 } from "@/components/base/autocomplete";
+import { Field, FieldLabel } from "@/components/base/field";
 import { team } from "@/demo/team";
-
-interface Option {
-  label: string;
-  value: string;
-}
-
-const items: Option[] = team.map((p) => ({ label: p.name, value: p.id }));
 
 export default function AutocompletePreview() {
   return (
-    <div className="w-72">
-      <Autocomplete items={items}>
-        <AutocompleteInput aria-label="Assign to" placeholder="Assign to…" />
-        <AutocompletePopup>
+    <Field className="w-72">
+      <FieldLabel>Assign to</FieldLabel>
+      <Autocomplete>
+        <AutocompleteInput placeholder="Type a name…" />
+        <AutocompleteContent>
           <AutocompleteEmpty>Nobody by that name.</AutocompleteEmpty>
           <AutocompleteList>
-            {(item: Option) => (
-              <AutocompleteItem key={item.value} value={item}>
-                {item.label}
+            {team.map((person) => (
+              <AutocompleteItem key={person.id} value={person.name}>
+                {person.name}
               </AutocompleteItem>
-            )}
+            ))}
           </AutocompleteList>
-        </AutocompletePopup>
+        </AutocompleteContent>
       </Autocomplete>
-    </div>
+    </Field>
   );
 }

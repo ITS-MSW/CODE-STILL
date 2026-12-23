@@ -1,4 +1,4 @@
-import { CircleAlertIcon, InfoIcon, TriangleAlertIcon } from "lucide-react";
+import { CircleAlertIcon, InfoIcon, TriangleAlertIcon } from "@/components/base/icons";
 import { Alert, AlertDescription, AlertTitle } from "@/components/base/alert";
 
 export default function AlertPreview() {

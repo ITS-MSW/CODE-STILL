@@ -1,16 +1,14 @@
 "use client";
 
 import { Button } from "@/components/base/button";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/base/field";
-import { Fieldset, FieldsetLegend } from "@/components/base/fieldset";
-import { Form } from "@/components/base/form";
+import { Field, FieldDescription, FieldError, FieldLabel, FieldLegend, FieldSet } from "@/components/base/field";
 import { Input } from "@/components/base/input";
 
 export default function FieldPreview() {
   return (
-    <Form className="flex w-full max-w-sm flex-col gap-5" onSubmit={(e) => e.preventDefault()}>
-      <Fieldset className="flex flex-col gap-4">
-        <FieldsetLegend>Billing details</FieldsetLegend>
+    <form className="flex w-full max-w-sm flex-col gap-5" noValidate onSubmit={(event) => event.preventDefault()}>
+      <FieldSet>
+        <FieldLegend>Billing details</FieldLegend>
         <Field name="company">
           <FieldLabel>Legal name</FieldLabel>
           <Input placeholder="Northwind Analytics SARL" required />
@@ -22,10 +20,10 @@ export default function FieldPreview() {
           <Input placeholder="finance@northwind.io" required type="email" />
           <FieldError>That email doesn’t look right.</FieldError>
         </Field>
-      </Fieldset>
+      </FieldSet>
       <Button className="self-start" size="sm" type="submit">
         Save details
       </Button>
-    </Form>
+    </form>
   );
 }

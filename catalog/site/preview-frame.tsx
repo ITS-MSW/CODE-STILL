@@ -126,6 +126,8 @@ export function PreviewFrame({
       </div>
       <div className="relative" style={{ height }}>
         <div className={cn("absolute inset-0 flex justify-center bg-stage bg-dots", view === "code" && "invisible")}>
+          {/* Our own same-origin preview route; it reads the parent theme, so no sandbox. */}
+          {/* oxlint-disable-next-line react/iframe-missing-sandbox */}
           <iframe
             className="h-full border-x border-transparent bg-transparent data-[width=desktop]:border-0 data-[width=phone]:border-border data-[width=tablet]:border-border"
             data-width={width}

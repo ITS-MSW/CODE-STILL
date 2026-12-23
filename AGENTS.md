@@ -3,6 +3,7 @@
 Read `docs/PLAN.md` first. The short version:
 
 - **bun only.** `bun install`, `bun add`, `bun run <script>`. Never npm, pnpm or yarn.
+- **oxlint only.** No ESLint or its configs. Rules live in `.oxlintrc.json`.
 - **Design tokens live only in `app/global.css`.** Never hard-code a color,
   shadow, radius or easing in a component. Add a token there instead.
 - **Folders:** `components/base` (primitives), `components/charts` (bklit),
@@ -13,7 +14,7 @@ Read `docs/PLAN.md` first. The short version:
 - **Motion:** use the `ease-out`, `ease-in-out` and `ease-drawer` tokens,
   transform and opacity only, `motion-reduce:` variants on anything that moves.
 - **Every catalog item** has a demo and a worst-case preview in `catalog/previews`.
-- Run `bun run lint`, `bun run typecheck` and `bun run build` before committing.
+- Run `bun run lint` (oxlint), `bun run typecheck` and `bun run build` before committing.
 - Small, focused commits.
 
 <!-- BEGIN:nextjs-agent-rules -->

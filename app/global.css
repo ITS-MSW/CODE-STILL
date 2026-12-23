@@ -12,10 +12,12 @@
  *   4. Dark theme
  *   5. Accent themes (data-accent)
  *   6. Density (data-density)
- *   7. Base layer and surface patterns
+ *   7. Base layer, surface patterns and component recipes
  *   8. Motion preferences
  */
 
+/* UI SDK declares its cascade layer first, so everything below wins. */
+@import "@ui-sdk/core/layer.css";
 @import "tailwindcss";
 
 @custom-variant dark (&:is(.dark *));
@@ -548,6 +550,117 @@
   scrollbar-width: none;
   &::-webkit-scrollbar {
     display: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 7c. Component recipes: shared by every primitive in components/base */
+/* ------------------------------------------------------------------ */
+
+/* Keyboard focus ring. Pointer focus shows nothing. */
+@utility focus-ring {
+  outline: none;
+  &:focus-visible {
+    box-shadow:
+      0 0 0 1px var(--background),
+      0 0 0 3px color-mix(in oklab, var(--ring) 60%, transparent);
+  }
+}
+
+/* Floating surface: menus, selects, popovers, tooltips' bigger cousins */
+@utility surface-popup {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background-color: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--shadow-lg);
+}
+
+/* Enter and exit for anything that pops from an anchor. Scale never
+   starts from 0, and it grows from the anchor's side. */
+@utility motion-popup {
+  transform-origin: var(--transform-origin, center);
+  transition-property: opacity, scale;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-out);
+  &[data-starting-style],
+  &[data-ending-style] {
+    opacity: 0;
+    scale: 0.96;
+  }
+  &[data-ending-style] {
+    transition-duration: var(--duration-instant);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &[data-starting-style],
+    &[data-ending-style] {
+      scale: 1;
+    }
+  }
+}
+
+/* Backdrop behind dialogs and sheets */
+@utility motion-backdrop {
+  background-color: var(--overlay);
+  transition: opacity var(--duration-base) var(--ease-out);
+  &[data-starting-style],
+  &[data-ending-style] {
+    opacity: 0;
+  }
+}
+
+/* A row inside a menu, select, combobox or command list */
+@utility item-row {
+  display: flex;
+  min-height: 1.75rem;
+  cursor: default;
+  user-select: none;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: var(--radius-sm);
+  padding-inline: 0.5rem;
+  font-size: var(--text-sm);
+  outline: none;
+  &[data-highlighted] {
+    background-color: var(--accent);
+    color: var(--accent-foreground);
+  }
+  &[data-disabled] {
+    pointer-events: none;
+    opacity: 0.5;
+  }
+  & svg {
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+    color: var(--muted-foreground);
+  }
+}
+
+/* Text-like control shell: inputs, select triggers, textareas */
+@utility field-control {
+  border: 1px solid var(--input);
+  border-radius: var(--radius-md);
+  background-color: var(--background);
+  box-shadow: var(--shadow-xs);
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+  &:hover:not([data-disabled], :disabled) {
+    border-color: var(--border-strong);
+  }
+  &:focus-within,
+  &:focus-visible {
+    outline: none;
+    border-color: var(--ring);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 22%, transparent);
+  }
+  &:is([data-invalid], [aria-invalid="true"]) {
+    border-color: var(--destructive);
+  }
+  &:is([data-disabled], :disabled) {
+    cursor: not-allowed;
+    opacity: 0.6;
   }
 }
 

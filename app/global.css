@@ -427,6 +427,7 @@
 }
 
 .dark[data-accent],
+.dark [data-accent],
 [data-accent] .dark {
   --accent-l: 0.71;
   --primary-foreground: oklch(0.2 0.02 var(--accent-h));

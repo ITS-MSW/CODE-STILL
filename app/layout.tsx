@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Geist_Mono, Inter } from "next/font/google";
 import { AppearanceScript } from "@/components/providers/appearance";
-import { ThemeProvider } from "@/components/providers/theme-provider";
 import "./global.css";
 
 const fontSans = Inter({ subsets: ["latin"], variable: "--font-sans" });
@@ -18,11 +17,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <AppearanceScript />
       </head>
-      <body>
-        <ThemeProvider>
-          <div className="isolate relative flex min-h-svh flex-col">{children}</div>
-        </ThemeProvider>
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

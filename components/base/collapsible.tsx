@@ -1,42 +1,28 @@
-"use client";
-
-import { Collapsible as CollapsiblePrimitive } from "@base-ui/react/collapsible";
-import type React from "react";
+import {
+  CollapsiblePanel as CollapsiblePanelPrimitive,
+  Collapsible as CollapsiblePrimitive,
+  CollapsibleTrigger as CollapsibleTriggerPrimitive,
+} from "@ui-sdk/react/collapsible";
+import type * as React from "react";
 import { cn } from "@/lib/utils";
 
-export function Collapsible({
-  ...props
-}: CollapsiblePrimitive.Root.Props): React.ReactElement {
-  return <CollapsiblePrimitive.Root data-slot="collapsible" {...props} />;
+/** Shows and hides one section. For several, use Accordion. */
+export function Collapsible(props: React.ComponentProps<typeof CollapsiblePrimitive>) {
+  return <CollapsiblePrimitive {...props} />;
 }
 
-export function CollapsibleTrigger({
-  className,
-  ...props
-}: CollapsiblePrimitive.Trigger.Props): React.ReactElement {
-  return (
-    <CollapsiblePrimitive.Trigger
-      className={className}
-      data-slot="collapsible-trigger"
-      {...props}
-    />
-  );
+export function CollapsibleTrigger({ className, ...props }: React.ComponentProps<typeof CollapsibleTriggerPrimitive>) {
+  return <CollapsibleTriggerPrimitive className={cn("focus-ring cursor-pointer rounded-md", className)} {...props} />;
 }
 
-export function CollapsiblePanel({
-  className,
-  ...props
-}: CollapsiblePrimitive.Panel.Props): React.ReactElement {
+export function CollapsiblePanel({ className, ...props }: React.ComponentProps<typeof CollapsiblePanelPrimitive>) {
   return (
-    <CollapsiblePrimitive.Panel
+    <CollapsiblePanelPrimitive
       className={cn(
-        "h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 data-ending-style:h-0 data-starting-style:h-0",
+        "h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-(--duration-base) ease-out data-ending-style:h-0 data-starting-style:h-0 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none",
         className,
       )}
-      data-slot="collapsible-panel"
       {...props}
     />
   );
 }
-
-export { CollapsiblePrimitive, CollapsiblePanel as CollapsibleContent };

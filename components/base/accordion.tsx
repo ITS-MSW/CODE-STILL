@@ -1,51 +1,45 @@
-"use client";
-
-import { Accordion as AccordionPrimitive } from "@base-ui/react/accordion";
-import { ChevronDownIcon } from "lucide-react";
-import type React from "react";
+import {
+  AccordionHeader,
+  AccordionItem as AccordionItemPrimitive,
+  AccordionPanel as AccordionPanelPrimitive,
+  Accordion as AccordionPrimitive,
+  AccordionTrigger as AccordionTriggerPrimitive,
+} from "@ui-sdk/react/accordion";
+import type * as React from "react";
+import { ChevronDownIcon } from "@/components/base/icons";
+import type { WithChildren } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-export function Accordion(
-  props: AccordionPrimitive.Root.Props,
-): React.ReactElement {
-  return <AccordionPrimitive.Root data-slot="accordion" {...props} />;
+/** Stacked sections that open and close, like an FAQ or settings groups. */
+export function Accordion({ className, ...props }: React.ComponentProps<typeof AccordionPrimitive>) {
+  return <AccordionPrimitive className={cn("flex w-full flex-col", className)} {...props} />;
 }
 
-export function AccordionItem({
-  className,
-  ...props
-}: AccordionPrimitive.Item.Props): React.ReactElement {
-  return (
-    <AccordionPrimitive.Item
-      className={cn("border-b last:border-b-0", className)}
-      data-slot="accordion-item"
-      {...props}
-    />
-  );
+export function AccordionItem({ className, ...props }: React.ComponentProps<typeof AccordionItemPrimitive>) {
+  return <AccordionItemPrimitive className={cn("border-b last:border-b-0", className)} {...props} />;
 }
 
 export function AccordionTrigger({
   className,
   children,
   ...props
-}: AccordionPrimitive.Trigger.Props): React.ReactElement {
+}: WithChildren<typeof AccordionTriggerPrimitive>) {
   return (
-    <AccordionPrimitive.Header className="flex">
-      <AccordionPrimitive.Trigger
+    <AccordionHeader className="flex">
+      <AccordionTriggerPrimitive
         className={cn(
-          "flex flex-1 cursor-pointer items-start justify-between gap-4 rounded-md py-4 text-left font-medium text-sm outline-none transition-[color,box-shadow] focus-visible:ring-[3px] focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-64 data-panel-open:*:data-[slot=accordion-indicator]:rotate-180",
+          "focus-ring group/accordion-trigger flex flex-1 cursor-pointer items-center justify-between gap-3 rounded-md py-3 text-start font-medium text-sm transition-colors duration-(--duration-fast) hover:text-foreground/80 data-disabled:cursor-not-allowed data-disabled:opacity-50",
           className,
         )}
-        data-slot="accordion-trigger"
         {...props}
       >
         {children}
         <ChevronDownIcon
-          className="pointer-events-none size-4 shrink-0 translate-y-0.5 opacity-80 transition-transform duration-(--duration-base) ease-out"
-          data-slot="accordion-indicator"
+          className="size-4 shrink-0 text-muted-foreground transition-transform duration-(--duration-base) ease-out group-data-open/accordion-trigger:rotate-180 motion-reduce:transition-none"
+          variant="stroke"
         />
-      </AccordionPrimitive.Trigger>
-    </AccordionPrimitive.Header>
+      </AccordionTriggerPrimitive>
+    </AccordionHeader>
   );
 }
 
@@ -53,16 +47,13 @@ export function AccordionPanel({
   className,
   children,
   ...props
-}: AccordionPrimitive.Panel.Props): React.ReactElement {
+}: WithChildren<typeof AccordionPanelPrimitive>) {
   return (
-    <AccordionPrimitive.Panel
-      className="h-(--accordion-panel-height) overflow-hidden text-muted-foreground text-sm transition-[height] duration-(--duration-base) ease-out data-ending-style:h-0 data-starting-style:h-0"
-      data-slot="accordion-panel"
+    <AccordionPanelPrimitive
+      className="h-(--accordion-panel-height) overflow-hidden text-muted-foreground text-sm transition-[height,opacity] duration-(--duration-base) ease-out data-ending-style:h-0 data-starting-style:h-0 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none"
       {...props}
     >
-      <div className={cn("pt-0 pb-4", className)}>{children}</div>
-    </AccordionPrimitive.Panel>
+      <div className={cn("pb-3", className)}>{children}</div>
+    </AccordionPanelPrimitive>
   );
 }
-
-export { AccordionPrimitive, AccordionPanel as AccordionContent };

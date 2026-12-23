@@ -61,6 +61,12 @@ import {
   Users as UsersDuotone,
   Workflow as WorkflowDuotone,
   X as XDuotone,
+  CloudUpload as CloudUploadDuotone,
+  DoubleCheck as DoubleCheckDuotone,
+  Image as ImageDuotone,
+  Pause as PauseDuotone,
+  RotateCcw as RotateCcwDuotone,
+  Undo as UndoDuotone,
 } from "@keyline-icons/react/duotone";
 import {
   Archive as ArchiveFill,
@@ -124,6 +130,12 @@ import {
   Users as UsersFill,
   Workflow as WorkflowFill,
   X as XFill,
+  CloudUpload as CloudUploadFill,
+  DoubleCheck as DoubleCheckFill,
+  Image as ImageFill,
+  Pause as PauseFill,
+  RotateCcw as RotateCcwFill,
+  Undo as UndoFill,
 } from "@keyline-icons/react/fill";
 import {
   Archive as ArchiveStroke,
@@ -187,6 +199,12 @@ import {
   Users as UsersStroke,
   Workflow as WorkflowStroke,
   X as XStroke,
+  CloudUpload as CloudUploadStroke,
+  DoubleCheck as DoubleCheckStroke,
+  Image as ImageStroke,
+  Pause as PauseStroke,
+  RotateCcw as RotateCcwStroke,
+  Undo as UndoStroke,
 } from "@keyline-icons/react";
 
 /**
@@ -278,3 +296,9 @@ export const UserIcon = icon("UserIcon", { duotone: UserDuotone, fill: UserFill,
 export const UsersIcon = icon("UsersIcon", { duotone: UsersDuotone, fill: UsersFill, stroke: UsersStroke });
 export const WorkflowIcon = icon("WorkflowIcon", { duotone: WorkflowDuotone, fill: WorkflowFill, stroke: WorkflowStroke });
 export const XIcon = icon("XIcon", { duotone: XDuotone, fill: XFill, stroke: XStroke });
+export const CloudUploadIcon = icon("CloudUploadIcon", { duotone: CloudUploadDuotone, fill: CloudUploadFill, stroke: CloudUploadStroke });
+export const CheckCheckIcon = icon("CheckCheckIcon", { duotone: DoubleCheckDuotone, fill: DoubleCheckFill, stroke: DoubleCheckStroke });
+export const ImageIcon = icon("ImageIcon", { duotone: ImageDuotone, fill: ImageFill, stroke: ImageStroke });
+export const PauseIcon = icon("PauseIcon", { duotone: PauseDuotone, fill: PauseFill, stroke: PauseStroke });
+export const RotateCcwIcon = icon("RotateCcwIcon", { duotone: RotateCcwDuotone, fill: RotateCcwFill, stroke: RotateCcwStroke });
+export const UndoIcon = icon("UndoIcon", { duotone: UndoDuotone, fill: UndoFill, stroke: UndoStroke });

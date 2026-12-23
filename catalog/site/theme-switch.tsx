@@ -1,6 +1,5 @@
 "use client";
 
-import { useTheme } from "next-themes";
 import { Button } from "@/components/base/button";
 import { MoonIcon, SunIcon } from "@/components/base/icons";
 import { Kbd } from "@/components/base/kbd";
@@ -9,12 +8,12 @@ import { Hint } from "./hint";
 
 /** Light or dark. The sun and moon cross over; the D key does the same. */
 export function ThemeSwitch() {
-  const { resolvedTheme } = useTheme();
   const toggle = useToggleTheme();
-  const label = resolvedTheme === "dark" ? "Switch to light" : "Switch to dark";
+  // The label can't name the next theme: the server doesn't know the
+  // current one, and the tooltip's text is in the first HTML.
   return (
     <Hint
-      label={label}
+      label="Toggle light and dark"
       render={<Button aria-keyshortcuts="d" aria-label="Toggle theme" className="gap-2" onClick={toggle} size="sm" variant="ghost" />}
       shortcut="D"
     >

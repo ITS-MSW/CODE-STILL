@@ -87,4 +87,4 @@ data and components; components receive everything through props.
 - Keyboard and focus rings
 - Reduced motion
 - Worst-case data (break-ui): long names, emails, zero, one, huge counts
-- `pnpm lint`, `pnpm typecheck`, `pnpm build` pass
+- `bun run lint`, `bun run typecheck`, `bun run build` pass

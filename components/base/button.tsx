@@ -1,3 +1,5 @@
+"use client";
+
 import { Button as ButtonPrimitive } from "@ui-sdk/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
 import { Loader2Icon } from "@/components/base/icons";

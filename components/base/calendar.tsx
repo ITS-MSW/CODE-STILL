@@ -17,7 +17,7 @@ import { ChevronLeftIcon, ChevronRightIcon } from "@/components/base/icons";
 import { cn } from "@/lib/utils";
 
 const dayClass = cn(
-  "focus-ring relative flex size-8 cursor-pointer items-center justify-center rounded-md text-sm tabular-nums transition-colors duration-(--duration-fast)",
+  "focus-ring relative size-8 cursor-pointer rounded-md p-0 text-center align-middle text-sm tabular-nums transition-colors duration-(--duration-fast)",
   "hover:bg-accent data-outside:text-subtle-foreground data-today:font-semibold data-today:text-highlight",
   "data-selected:bg-primary data-selected:text-primary-foreground data-selected:hover:bg-primary",
   "data-range-middle:rounded-none data-range-middle:bg-accent data-range-middle:text-foreground",

@@ -1,3 +1,5 @@
+"use client";
+
 import {
   ToolbarButton as ToolbarButtonPrimitive,
   ToolbarGroup,

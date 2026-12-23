@@ -1,3 +1,5 @@
+"use client";
+
 import {
   ComboboxChip as ComboboxChipPrimitive,
   ComboboxChipRemove,

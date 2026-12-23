@@ -1,6 +1,6 @@
 import { PreviewAppearance, PreviewAppearanceScript } from "@/catalog/site/preview-appearance";
-import { ToastProvider } from "@/components/ui/toast";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { ToastProvider } from "@/components/base/toast";
+import { TooltipProvider } from "@/components/base/tooltip";
 
 /** Bare layout for previews rendered inside the catalog's iframe. */
 export default function PreviewLayout({ children }: LayoutProps<"/preview">) {

@@ -1,7 +1,7 @@
 import { SiteHeader } from "@/catalog/site/site-header";
 import { ThemeProvider } from "@/components/providers/theme-provider";
-import { ToastProvider } from "@/components/ui/toast";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { ToastProvider } from "@/components/base/toast";
+import { TooltipProvider } from "@/components/base/tooltip";
 
 export default function CatalogLayout({ children }: { children: React.ReactNode }) {
   return (

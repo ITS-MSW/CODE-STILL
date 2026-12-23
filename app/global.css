@@ -12,7 +12,7 @@
  *   4. Dark theme
  *   5. Accent themes (data-accent)
  *   6. Density (data-density)
- *   7. Base layer
+ *   7. Base layer and surface patterns
  *   8. Motion preferences
  */
 
@@ -501,6 +501,45 @@
   .dark .shiki,
   .dark .shiki span {
     color: var(--shiki-dark);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 7b. Surface patterns                                                */
+/* ------------------------------------------------------------------ */
+
+/* Dotted canvas behind previews, whiteboards and wizard panes */
+@utility bg-dots {
+  background-image: radial-gradient(var(--border-strong) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+/* Soft pastel wash on wizard preview panes */
+@utility bg-aurora {
+  background-color: var(--raised);
+  background-image:
+    radial-gradient(60% 50% at 0% 0%, color-mix(in oklab, var(--status-pink) 18%, transparent), transparent),
+    radial-gradient(50% 50% at 60% 10%, color-mix(in oklab, var(--status-orange) 12%, transparent), transparent),
+    radial-gradient(60% 60% at 100% 100%, color-mix(in oklab, var(--status-violet) 10%, transparent), transparent);
+}
+
+/* Gradient avatars and logos. The element sets --h1, --h2, --h3 (hues
+   from the name); lightness and chroma come from the theme. */
+@utility bg-gradient-avatar {
+  --avatar-a: oklch(calc(var(--avatar-lightness) + 0.1) var(--avatar-chroma) var(--h1));
+  --avatar-b: oklch(var(--avatar-lightness) var(--avatar-chroma) var(--h2));
+  --avatar-c: oklch(calc(var(--avatar-lightness) - 0.06) calc(var(--avatar-chroma) + 0.02) var(--h3));
+  background-image:
+    radial-gradient(circle at 24% 22%, var(--avatar-a), transparent 58%),
+    radial-gradient(circle at 82% 86%, var(--avatar-c), transparent 62%),
+    linear-gradient(135deg, var(--avatar-b), var(--avatar-c));
+}
+
+/* Hides the scrollbar but keeps scrolling (tab rows, chip rows) */
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
   }
 }
 

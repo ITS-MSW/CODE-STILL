@@ -13,7 +13,7 @@ export function EntryCard({ entry, className }: { entry: Entry; className?: stri
   return (
     <article className={cn("group flex min-w-0 flex-col gap-2.5", className)}>
       <div
-        className="relative flex overflow-hidden rounded-xl border bg-dots bg-canvas transition-[border-color,box-shadow] duration-(--duration-fast) group-hover:border-border-strong group-hover:shadow-sm"
+        className="relative flex overflow-hidden rounded-xl border bg-dots bg-stage transition-[border-color,box-shadow] duration-(--duration-fast) group-hover:border-border-strong group-hover:shadow-sm"
         style={{ height }}
       >
         {scaled ? (

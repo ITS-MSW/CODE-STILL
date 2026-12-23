@@ -48,7 +48,7 @@ export default function OverviewPage() {
               href={`/${id}`}
               key={id}
             >
-              <div className="pointer-events-none relative flex h-48 overflow-hidden border-b bg-dots bg-canvas" inert>
+              <div className="pointer-events-none relative flex h-48 overflow-hidden border-b bg-dots bg-stage" inert>
                 {first && (
                   <PreviewCanvas layout="center">
                     <first.Preview data="demo" />

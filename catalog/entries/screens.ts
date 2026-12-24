@@ -22,6 +22,7 @@ import AccountSetupPreview from "../previews/screens/account-setup";
 import OpsDashboardPreview from "../previews/screens/ops-dashboard";
 import FinanceDashboardPreview from "../previews/screens/finance-dashboard";
 import AgentApprovalsPreview from "../previews/screens/agent-approvals";
+import AgentSetupPreview from "../previews/screens/agent-setup";
 import type { Entry } from "../types";
 
 const screen = (n: string) => [`components/screens/${n}.tsx`, `demo/screens/${n}.ts`];
@@ -51,4 +52,5 @@ export const screens: Entry[] = [
   { Preview: OpsDashboardPreview, aka: ["dashboard", "analytics", "kpi", "compare", "overview"], category: "Dashboards", dependencies: ["motion"], description: "Occupancy, check-ins, rooms and issues for one location or all. Compare splits every figure into one bar and one line per location.", files: screen("ops-dashboard"), layout: "fill", name: "Operations Dashboard", noWorstCase: true, section: "screens", size: "full", slug: "ops-dashboard" },
   { Preview: FinanceDashboardPreview, aka: ["revenue", "mrr", "bridge", "waterfall", "runway", "finance"], category: "Dashboards", dependencies: ["motion"], description: "Recurring revenue as a bridge from start to end of the month. Click a step to see the members behind it, and step through months.", files: screen("finance-dashboard"), layout: "fill", name: "Finance Dashboard", noWorstCase: true, section: "screens", size: "full", slug: "finance-dashboard" },
   { Preview: AgentApprovalsPreview, aka: ["approvals", "human in the loop", "review queue", "agents"], category: "AI", dependencies: ["motion"], description: "The queue of things agents are waiting on a person for: A approves, R rejects, E edits the draft, and similar actions can be approved together.", files: screen("agent-approvals"), layout: "fill", name: "Agent Approvals", noWorstCase: true, section: "screens", size: "full", slug: "agent-approvals" },
+  { Preview: AgentSetupPreview, aka: ["agent builder", "permissions", "tools", "dry run", "agents"], category: "AI", dependencies: ["motion"], description: "Set up an agent and see what it would do first: give each tool Off, Ask or Auto and the dry run rewrites itself.", files: screen("agent-setup"), layout: "fill", name: "Agent Setup", noWorstCase: true, section: "screens", size: "full", slug: "agent-setup" },
 ];

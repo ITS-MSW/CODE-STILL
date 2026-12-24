@@ -26,7 +26,7 @@ export function NotchBar({ workspace, user, children, className }: NotchBarProps
         <header className="relative flex h-12 items-center justify-between border-b px-4">
           <span className="font-medium text-sm">{workspace}</span>
           <GradientAvatar name={user} size="md" />
-          <Notch position="absolute" />
+          <Notch className="-top-px" position="absolute" />
         </header>
         <div className="flex-1">{children}</div>
       </div>

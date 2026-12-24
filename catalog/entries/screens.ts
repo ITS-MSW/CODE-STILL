@@ -17,6 +17,7 @@ import TeamChatPreview from "../previews/screens/team-chat";
 import DocEditorPreview from "../previews/screens/doc-editor";
 import MediaLibraryPreview from "../previews/screens/media-library";
 import SettingsPreview from "../previews/screens/settings";
+import SearchResultsPreview from "../previews/screens/search-results";
 import type { Entry } from "../types";
 
 const screen = (n: string) => [`components/screens/${n}.tsx`, `demo/screens/${n}.ts`];
@@ -41,4 +42,5 @@ export const screens: Entry[] = [
   { Preview: DocEditorPreview, aka: ["editor", "rich text", "document", "slash menu", "tiptap", "wiki"], category: "Work", dependencies: ["motion"], description: "A document editor on Tiptap: type / on an empty line to pick a block, and the outline follows your headings.", files: screen("doc-editor"), layout: "fill", name: "Doc Editor", noWorstCase: true, section: "screens", size: "full", slug: "doc-editor" },
   { Preview: MediaLibraryPreview, aka: ["files", "assets", "gallery", "photos", "drive"], category: "Work", dependencies: ["motion"], description: "Photos, plans and clips: Shift-click for a range, Cmd-click to add, arrows to move, and a slider for thumbnail size.", files: screen("media-library"), layout: "fill", name: "Media Library", noWorstCase: true, section: "screens", size: "full", slug: "media-library" },
   { Preview: SettingsPreview, aka: ["preferences", "profile", "account", "notifications", "security", "sessions"], category: "Account", dependencies: ["motion"], description: "Account and workspace settings that hold every change until you save: per-field reset, marked sections and a save bar. Cmd S saves.", files: screen("settings"), layout: "fill", name: "Settings", noWorstCase: true, section: "screens", size: "full", slug: "settings" },
+  { Preview: SearchResultsPreview, aka: ["search", "find", "facets", "filters", "results"], category: "Work", dependencies: ["motion"], description: "Search across members, bookings, invoices and docs: facets count live, matches are marked, and arrow keys walk the results with a preview.", files: screen("search-results"), layout: "fill", name: "Search Results", noWorstCase: true, section: "screens", size: "full", slug: "search-results" },
 ];

@@ -21,6 +21,7 @@ import InviteAcceptPreview from "../previews/blocks/invite-accept";
 import PasswordResetPreview from "../previews/blocks/password-reset";
 import NotFoundPreview from "../previews/blocks/not-found";
 import OfflineQueuePreview from "../previews/blocks/offline-queue";
+import LimitReachedPreview from "../previews/blocks/limit-reached";
 import type { Entry } from "../types";
 
 const block = (...names: string[]) => names.map((n) => `components/blocks/${n}.tsx`);
@@ -55,4 +56,5 @@ export const blocks: Entry[] = [
   { Preview: ErrorPagePreview, aka: ["403", "500", "503", "maintenance", "forbidden"], category: "Status", dependencies: ["motion"], description: "403, 500 and maintenance pages: the way out first, a reference to copy, progress while you wait.", files: ["components/blocks/error-page.tsx"], name: "Error Page", noWorstCase: true, section: "blocks", size: "md", slug: "error-page" },
   { Preview: NotFoundPreview, aka: ["404", "missing page"], category: "Status", dependencies: [], description: "A 404 that marks the exact part of the address that broke, with the closest real pages one click away.", files: block("not-found"), name: "Not Found", noWorstCase: true, section: "blocks", size: "md", slug: "not-found" },
   { Preview: OfflineQueuePreview, aka: ["offline", "no connection", "sync"], category: "Status", dependencies: ["motion"], description: "Changes made offline wait in line, with a backing-off check timer; when you reconnect they send themselves in order.", files: block("offline-queue"), name: "Offline Queue", noWorstCase: true, section: "blocks", size: "sm", slug: "offline-queue" },
+  { Preview: LimitReachedPreview, aka: ["quota", "usage limit", "upgrade"], category: "Status", dependencies: [], description: "An allowance that ran out. Drag to top up and the bar grows past its end, priced as you go, or see when it refills.", files: block("limit-reached"), name: "Limit Reached", noWorstCase: true, section: "blocks", size: "md", slug: "limit-reached" },
 ];

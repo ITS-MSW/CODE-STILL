@@ -76,6 +76,30 @@ import {
   OctagonAlert as OctagonAlertDuotone,
   ArrowUp as ArrowUpDuotone,
   ArrowDown as ArrowDownDuotone,
+  ClipboardPaste as ClipboardPasteDuotone,
+  Eye as EyeDuotone,
+  EyeOff as EyeOffDuotone,
+  FastForward as FastForwardDuotone,
+  FileCode as FileCodeDuotone,
+  FileCog as FileCogDuotone,
+  FileImage as FileImageDuotone,
+  FileLock as FileLockDuotone,
+  FileTerminal as FileTerminalDuotone,
+  FileType as FileTypeDuotone,
+  FlaskConical as FlaskConicalDuotone,
+  Folder as FolderDuotone,
+  FolderOpen as FolderOpenDuotone,
+  GitBranch as GitBranchDuotone,
+  GitCompareArrows as GitCompareArrowsDuotone,
+  GitMerge as GitMergeDuotone,
+  Globe as GlobeDuotone,
+  Hammer as HammerDuotone,
+  Lock as LockDuotone,
+  Package as PackageDuotone,
+  Rocket as RocketDuotone,
+  Tag as TagDuotone,
+  Webhook as WebhookDuotone,
+  TextWrap as TextWrapDuotone,
 } from "@keyline-icons/react/duotone";
 import {
   Archive as ArchiveFill,
@@ -154,6 +178,30 @@ import {
   OctagonAlert as OctagonAlertFill,
   ArrowUp as ArrowUpFill,
   ArrowDown as ArrowDownFill,
+  ClipboardPaste as ClipboardPasteFill,
+  Eye as EyeFill,
+  EyeOff as EyeOffFill,
+  FastForward as FastForwardFill,
+  FileCode as FileCodeFill,
+  FileCog as FileCogFill,
+  FileImage as FileImageFill,
+  FileLock as FileLockFill,
+  FileTerminal as FileTerminalFill,
+  FileType as FileTypeFill,
+  FlaskConical as FlaskConicalFill,
+  Folder as FolderFill,
+  FolderOpen as FolderOpenFill,
+  GitBranch as GitBranchFill,
+  GitCompareArrows as GitCompareArrowsFill,
+  GitMerge as GitMergeFill,
+  Globe as GlobeFill,
+  Hammer as HammerFill,
+  Lock as LockFill,
+  Package as PackageFill,
+  Rocket as RocketFill,
+  Tag as TagFill,
+  Webhook as WebhookFill,
+  TextWrap as TextWrapFill,
 } from "@keyline-icons/react/fill";
 import {
   Archive as ArchiveStroke,
@@ -217,6 +265,31 @@ import {
   Users as UsersStroke,
   Workflow as WorkflowStroke,
   X as XStroke,
+  ClipboardPaste as ClipboardPasteStroke,
+  Eye as EyeStroke,
+  EyeOff as EyeOffStroke,
+  FastForward as FastForwardStroke,
+  FileCode as FileCodeStroke,
+  FileCog as FileCogStroke,
+  FileImage as FileImageStroke,
+  FileLock as FileLockStroke,
+  FileTerminal as FileTerminalStroke,
+  FileType as FileTypeStroke,
+  FlaskConical as FlaskConicalStroke,
+  Folder as FolderStroke,
+  FolderOpen as FolderOpenStroke,
+  GitBranch as GitBranchStroke,
+  GitCompareArrows as GitCompareArrowsStroke,
+  GitMerge as GitMergeStroke,
+  Globe as GlobeStroke,
+  Hammer as HammerStroke,
+  Lock as LockStroke,
+  Package as PackageStroke,
+  Rocket as RocketStroke,
+  Tag as TagStroke,
+  Undo as UndoStroke,
+  Webhook as WebhookStroke,
+  TextWrap as TextWrapStroke,
   Flame as FlameStroke,
   Trophy as TrophyStroke,
   Send as SendStroke,
@@ -231,7 +304,6 @@ import {
   Image as ImageStroke,
   Pause as PauseStroke,
   RotateCcw as RotateCcwStroke,
-  Undo as UndoStroke,
 } from "@keyline-icons/react";
 
 /**
@@ -338,3 +410,29 @@ export const SendIcon = icon("SendIcon", { duotone: SendDuotone, fill: SendFill,
 export const OctagonAlertIcon = icon("OctagonAlertIcon", { duotone: OctagonAlertDuotone, fill: OctagonAlertFill, stroke: OctagonAlertStroke });
 export const ArrowUpIcon = icon("ArrowUpIcon", { duotone: ArrowUpDuotone, fill: ArrowUpFill, stroke: ArrowUpStroke });
 export const ArrowDownIcon = icon("ArrowDownIcon", { duotone: ArrowDownDuotone, fill: ArrowDownFill, stroke: ArrowDownStroke });
+export const ClipboardPasteIcon = icon("ClipboardPasteIcon", { duotone: ClipboardPasteDuotone, fill: ClipboardPasteFill, stroke: ClipboardPasteStroke });
+export const EyeIcon = icon("EyeIcon", { duotone: EyeDuotone, fill: EyeFill, stroke: EyeStroke });
+export const EyeOffIcon = icon("EyeOffIcon", { duotone: EyeOffDuotone, fill: EyeOffFill, stroke: EyeOffStroke });
+export const FastForwardIcon = icon("FastForwardIcon", { duotone: FastForwardDuotone, fill: FastForwardFill, stroke: FastForwardStroke });
+export const FileBracesIcon = icon("FileBracesIcon", { duotone: FileCodeDuotone, fill: FileCodeFill, stroke: FileCodeStroke });
+export const FileCodeIcon = icon("FileCodeIcon", { duotone: FileCodeDuotone, fill: FileCodeFill, stroke: FileCodeStroke });
+export const FileCogIcon = icon("FileCogIcon", { duotone: FileCogDuotone, fill: FileCogFill, stroke: FileCogStroke });
+export const FileImageIcon = icon("FileImageIcon", { duotone: FileImageDuotone, fill: FileImageFill, stroke: FileImageStroke });
+export const FileLockIcon = icon("FileLockIcon", { duotone: FileLockDuotone, fill: FileLockFill, stroke: FileLockStroke });
+export const FileTerminalIcon = icon("FileTerminalIcon", { duotone: FileTerminalDuotone, fill: FileTerminalFill, stroke: FileTerminalStroke });
+export const FileTypeIcon = icon("FileTypeIcon", { duotone: FileTypeDuotone, fill: FileTypeFill, stroke: FileTypeStroke });
+export const FlaskConicalIcon = icon("FlaskConicalIcon", { duotone: FlaskConicalDuotone, fill: FlaskConicalFill, stroke: FlaskConicalStroke });
+export const FolderIcon = icon("FolderIcon", { duotone: FolderDuotone, fill: FolderFill, stroke: FolderStroke });
+export const FolderOpenIcon = icon("FolderOpenIcon", { duotone: FolderOpenDuotone, fill: FolderOpenFill, stroke: FolderOpenStroke });
+export const GitBranchIcon = icon("GitBranchIcon", { duotone: GitBranchDuotone, fill: GitBranchFill, stroke: GitBranchStroke });
+export const GitCompareArrowsIcon = icon("GitCompareArrowsIcon", { duotone: GitCompareArrowsDuotone, fill: GitCompareArrowsFill, stroke: GitCompareArrowsStroke });
+export const GitMergeIcon = icon("GitMergeIcon", { duotone: GitMergeDuotone, fill: GitMergeFill, stroke: GitMergeStroke });
+export const GlobeIcon = icon("GlobeIcon", { duotone: GlobeDuotone, fill: GlobeFill, stroke: GlobeStroke });
+export const HammerIcon = icon("HammerIcon", { duotone: HammerDuotone, fill: HammerFill, stroke: HammerStroke });
+export const LockIcon = icon("LockIcon", { duotone: LockDuotone, fill: LockFill, stroke: LockStroke });
+export const PackageIcon = icon("PackageIcon", { duotone: PackageDuotone, fill: PackageFill, stroke: PackageStroke });
+export const RocketIcon = icon("RocketIcon", { duotone: RocketDuotone, fill: RocketFill, stroke: RocketStroke });
+export const TagIcon = icon("TagIcon", { duotone: TagDuotone, fill: TagFill, stroke: TagStroke });
+export const Undo2Icon = icon("Undo2Icon", { duotone: UndoDuotone, fill: UndoFill, stroke: UndoStroke });
+export const WebhookIcon = icon("WebhookIcon", { duotone: WebhookDuotone, fill: WebhookFill, stroke: WebhookStroke });
+export const WrapTextIcon = icon("WrapTextIcon", { duotone: TextWrapDuotone, fill: TextWrapFill, stroke: TextWrapStroke });

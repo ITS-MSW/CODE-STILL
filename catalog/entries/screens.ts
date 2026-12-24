@@ -14,6 +14,7 @@ import AgentCrewPreview from "../previews/screens/agent-crew";
 import AppShellPreview from "../previews/screens/app-shell";
 import IssueTrackerPreview from "../previews/screens/issue-tracker";
 import TeamChatPreview from "../previews/screens/team-chat";
+import DocEditorPreview from "../previews/screens/doc-editor";
 import type { Entry } from "../types";
 
 const screen = (n: string) => [`components/screens/${n}.tsx`, `demo/screens/${n}.ts`];
@@ -35,4 +36,5 @@ export const screens: Entry[] = [
   { Preview: AppShellPreview, aka: ["layout", "sidebar", "top bar", "split view", "navigation", "rail"], category: "Shells", dependencies: ["motion"], description: "One app in three shells: sidebar, top bar or split view. The regions move to their new places, and the sidebar folds to a rail with Cmd B.", files: screen("app-shell"), layout: "fill", name: "App Shell", noWorstCase: true, section: "screens", size: "full", slug: "app-shell" },
   { Preview: IssueTrackerPreview, aka: ["issues", "tickets", "bugs", "maintenance", "backlog"], category: "Work", dependencies: ["motion"], description: "Building issues run from the keyboard: arrows move, 1 to 4 set priority, S moves to the next status and C adds one in place.", files: screen("issue-tracker"), layout: "fill", name: "Issue Tracker", noWorstCase: true, section: "screens", size: "full", slug: "issue-tracker" },
   { Preview: TeamChatPreview, aka: ["chat", "messages", "channels", "threads", "slack"], category: "Work", dependencies: ["motion"], description: "The team's chat: threads slide in beside the channel, reactions take one tap, and @ picks a teammate as you type.", files: screen("team-chat"), layout: "fill", name: "Team Chat", noWorstCase: true, section: "screens", size: "full", slug: "team-chat" },
+  { Preview: DocEditorPreview, aka: ["editor", "rich text", "document", "slash menu", "tiptap", "wiki"], category: "Work", dependencies: ["motion"], description: "A document editor on Tiptap: type / on an empty line to pick a block, and the outline follows your headings.", files: screen("doc-editor"), layout: "fill", name: "Doc Editor", noWorstCase: true, section: "screens", size: "full", slug: "doc-editor" },
 ];

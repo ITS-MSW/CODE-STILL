@@ -12,15 +12,19 @@ export interface ChatComposerProps {
   /** People who can be mentioned with @. */
   people: string[];
   onSend: (text: string) => void;
+  /** Up arrow in an empty box, the usual way to edit your last message. */
+  onEditLast?: () => void;
+  /** Sits under the box, left of the hint: an option like "Also send to the channel". */
+  footer?: React.ReactNode;
   className?: string;
 }
 
 /**
  * Where a message gets written. Enter sends and Shift Enter adds a line.
  * Type @ and the people who match appear above the box: arrows pick, Enter
- * or Tab puts their first name in.
+ * or Tab puts their first name in. Up in an empty box edits your last message.
  */
-export function ChatComposer({ label, people, onSend, className }: ChatComposerProps) {
+export function ChatComposer({ label, people, onSend, onEditLast, footer, className }: ChatComposerProps) {
   const [text, setText] = React.useState("");
   const [pick, setPick] = React.useState(0);
   const mention = /@(\w*)$/.exec(text);
@@ -61,6 +65,9 @@ export function ChatComposer({ label, people, onSend, className }: ChatComposerP
             } else if (matches.length && (event.key === "Enter" || event.key === "Tab")) {
               event.preventDefault();
               choose(matches[pick] ?? matches[0] ?? "");
+            } else if (event.key === "ArrowUp" && !text && onEditLast) {
+              event.preventDefault();
+              onEditLast();
             } else if (event.key === "Enter" && !event.shiftKey) {
               event.preventDefault();
               event.currentTarget.form?.requestSubmit();
@@ -74,6 +81,7 @@ export function ChatComposer({ label, people, onSend, className }: ChatComposerP
           <ArrowUpIcon variant="stroke" />
         </Button>
       </form>
+      {footer && <div className="mt-1.5 flex items-center gap-2 px-1 text-muted-foreground text-xs">{footer}</div>}
     </div>
   );
 }

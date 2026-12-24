@@ -1,0 +1,47 @@
+import type { AdminUser } from "@/components/screens/admin-users";
+
+/** The Meridian Works team, for the admin users screen. */
+export const users: AdminUser[] = [
+  {
+    id: "u1",
+    name: "Maya Lindgren",
+    email: "maya@meridianworks.co",
+    role: "owner",
+    status: "active",
+    twoFactor: true,
+    teams: ["Leadership", "Community"],
+    minutesSinceActive: 3,
+    joined: "Mar 2, 2024",
+    location: "Stockholm, SE",
+  },
+  {
+    id: "u2",
+    name: "Owen Adeyemi",
+    email: "owen@meridianworks.co",
+    role: "admin",
+    status: "active",
+    twoFactor: true,
+    teams: ["Operations", "Facilities"],
+    minutesSinceActive: 42,
+    joined: "Mar 9, 2024",
+    location: "Lagos, NG",
+    activity: [
+      { kind: "signin", text: "Signed in from Lagos, NG on Chrome", when: "42 min ago" },
+      { kind: "key", text: "Created API key “Door sync”", when: "Oct 21" },
+      { kind: "role", text: "Role changed from Member to Admin by Maya Lindgren", when: "Oct 2" },
+      { kind: "2fa", text: "Turned on two-factor authentication", when: "Mar 10, 2024" },
+      { kind: "join", text: "Joined from an invite by Maya Lindgren", when: "Mar 9, 2024" },
+    ],
+  },
+  { id: "u3", name: "Priya Natarajan", email: "priya@meridianworks.co", role: "admin", status: "active", twoFactor: true, teams: ["Community"], minutesSinceActive: 180, joined: "Apr 14, 2024", location: "Bengaluru, IN" },
+  { id: "u4", name: "Jonas Weber", email: "jonas@meridianworks.co", role: "member", status: "active", twoFactor: false, teams: ["Operations"], minutesSinceActive: 1440, joined: "May 3, 2024", location: "Berlin, DE" },
+  { id: "u5", name: "Camila Reyes", email: "camila@meridianworks.co", role: "member", status: "active", twoFactor: true, teams: ["Sales", "Membership", "Events"], minutesSinceActive: 300, joined: "Jun 20, 2024", location: "Mexico City, MX" },
+  { id: "u6", name: "Theo Laurent", email: "theo@meridianworks.co", role: "billing", status: "active", twoFactor: true, teams: ["Finance"], minutesSinceActive: 4320, joined: "Jul 1, 2024", location: "Lyon, FR" },
+  { id: "u7", name: "Hana Sato", email: "hana@meridianworks.co", role: "member", status: "active", twoFactor: true, teams: ["Operations", "Facilities"], minutesSinceActive: 15, joined: "Aug 12, 2024", location: "Osaka, JP" },
+  { id: "u8", name: "Dev Malhotra", email: "dev@meridianworks.co", role: "member", status: "suspended", twoFactor: false, teams: ["Operations"], minutesSinceActive: 64800, joined: "Sep 5, 2024", location: "Toronto, CA" },
+  { id: "u9", name: "Rosa Ferreira", email: "rosa.ferreira@gmail.com", role: "viewer", status: "active", twoFactor: false, teams: ["Partners"], minutesSinceActive: 10080, joined: "Jan 18, 2025", location: "Porto, PT" },
+  { id: "u10", name: "Sam Okoro", email: "sam@meridianworks.co", role: "member", status: "invited", twoFactor: false, teams: ["Community"], minutesSinceActive: null, joined: "Invited Oct 22" },
+  { id: "u11", name: "", email: "lena@northpine.co", role: "viewer", status: "invited", twoFactor: false, teams: [], minutesSinceActive: null, joined: "Invited Oct 15" },
+  { id: "u12", name: "Felix Brandt", email: "felix@meridianworks.co", role: "member", status: "active", twoFactor: true, teams: ["Front desk"], minutesSinceActive: 95, joined: "Feb 7, 2025", location: "Hamburg, DE" },
+  { id: "u13", name: "Ama Mensah", email: "ama@meridianworks.co", role: "member", status: "active", twoFactor: false, teams: ["Membership"], minutesSinceActive: 2880, joined: "Apr 30, 2025", location: "Accra, GH" },
+];

@@ -18,7 +18,7 @@ export function PreviewCanvas({
         "flex min-h-0 w-full flex-1",
         layout === "center" && "items-center justify-center p-6 sm:p-10",
         layout === "padded" && "items-start justify-center p-4 sm:p-8",
-        layout === "fill" && "items-stretch",
+        layout === "fill" && "items-stretch overflow-hidden rounded-[inherit]",
         className,
       )}
     >

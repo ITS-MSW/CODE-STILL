@@ -9,7 +9,7 @@ Read only what your task needs.
 | Choosing colors, spacing, radius or shadows | [tokens.md](tokens.md) |
 | Animating anything | [motion.md](motion.md) |
 | Picking a primitive library for a behavior | [primitives.md](primitives.md) |
-| Working inside one category | [specs/base.md](specs/base.md), [specs/charts.md](specs/charts.md), [specs/blocks.md](specs/blocks.md), [specs/catalog.md](specs/catalog.md) |
+| Working inside one category | [specs/base.md](specs/base.md), [specs/charts.md](specs/charts.md), [specs/blocks.md](specs/blocks.md), [specs/screens.md](specs/screens.md), [specs/catalog.md](specs/catalog.md) |
 | Wondering why something is the way it is | [adr/](adr/) |
 
 ## Decisions

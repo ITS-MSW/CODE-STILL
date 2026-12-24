@@ -27,6 +27,10 @@ A component in `components/charts/`: bklit primitives in `bklit/`, our chart car
 A composed section in `components/blocks/`, built from primitives and charts, that takes app data through props. Examples: KPI strip, members table, kanban board.
 _Avoid_: pattern, widget, section
 
+**Screen**:
+A whole app screen in `components/screens/`, built from primitives, charts and blocks, with every piece of content passed in as props. Examples: issue tracker, revenue overview, run replay.
+_Avoid_: page, template, view
+
 **Catalog**:
 The library site in `app/(catalog)` and `catalog/` that shows every item.
 _Avoid_: docs site, storybook
@@ -56,6 +60,7 @@ _Avoid_: client, tenant
 
 - A **Token** styles every **Primitive**, **Chart** and **Block**.
 - A **Block** is built from **Primitives** and **Charts**, never the other way round.
+- A **Screen** is built from **Primitives**, **Charts** and **Blocks**; nothing imports a **Screen**.
 - Each **Entry** has one **Preview**, which can render demo or **Worst case** data.
 
 ## Flagged ambiguities

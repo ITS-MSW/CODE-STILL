@@ -18,18 +18,23 @@ type View = "preview" | "code";
 
 /**
  * The item preview: an isolated iframe with real breakpoints, plus a toolbar
- * for code, data (demo or worst case), theme, width and replay.
+ * for code, data (demo or worst case), theme, width, replay.
+ * Screens get an app-sized canvas, 16:10 of the page width, so they read as
+ * a real app.
  */
 export function PreviewFrame({
   slug,
   height,
   files,
   noWorstCase,
+  app,
 }: {
   slug: string;
   height: number;
   files: HighlightedFile[];
   noWorstCase?: boolean;
+  /** A whole screen: sized like a laptop window instead of to its content. */
+  app?: boolean;
 }) {
   const { resolvedTheme } = useTheme();
   const { accent, density } = useAppearance();
@@ -41,6 +46,20 @@ export function PreviewFrame({
   const frame = React.useRef<HTMLIFrameElement>(null);
   const frameTheme = theme ?? (resolvedTheme === "dark" ? "dark" : "light");
   const [contentHeight, setContentHeight] = React.useState(0);
+  const [appHeight, setAppHeight] = React.useState(app ? 720 : 0);
+  const box = React.useRef<HTMLElement>(null);
+
+  // A screen's canvas follows the page width at 16:10, within laptop-like bounds.
+  React.useEffect(() => {
+    if (!app || !box.current) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const w = entry?.contentRect.width ?? 0;
+      setAppHeight(Math.round(Math.min(940, Math.max(620, w * 0.625))));
+    });
+    observer.observe(box.current);
+    return () => observer.disconnect();
+  }, [app]);
+
 
   // The preview reports its own height; the frame grows to show all of it.
   React.useEffect(() => {
@@ -65,7 +84,11 @@ export function PreviewFrame({
   const fullScreen = `${src}?theme=${frameTheme}&accent=${accent}&density=${density}`;
 
   return (
-    <section aria-label="Live preview" className="overflow-hidden rounded-xl border bg-card shadow-sm">
+    <section
+      aria-label="Live preview"
+      className="flex flex-col overflow-hidden rounded-xl border bg-card shadow-sm"
+      ref={box}
+    >
       <div className="flex flex-wrap items-center gap-2 border-b bg-card px-2 py-1.5">
         <SegmentedControl aria-label="View" onValueChange={(v) => v && setView(v as View)} value={view}>
           <SegmentedControlItem size="sm" value="preview">
@@ -122,10 +145,10 @@ export function PreviewFrame({
           <RotateCwIcon />
         </Hint>
         <Hint
-          label="Open full screen"
+          label="Open in a new tab"
           render={
             <Button
-              aria-label="Open full screen"
+              aria-label="Open in a new tab"
               render={<a href={fullScreen} rel="noreferrer" target="_blank" />}
               size="icon-sm"
               variant="ghost"
@@ -135,7 +158,10 @@ export function PreviewFrame({
           <ExternalLinkIcon />
         </Hint>
       </div>
-      <div className="relative transition-[height] duration-(--duration-base) ease-out" style={{ height: Math.max(height, contentHeight) }}>
+      <div
+        className="relative transition-[height] duration-(--duration-base) ease-out"
+        style={{ height: app ? Math.max(appHeight, contentHeight) : Math.max(height, contentHeight) }}
+      >
         <div className={cn("absolute inset-0 flex justify-center stage", view === "code" && "invisible")}>
           {/* Our own same-origin preview route; it reads the parent theme, so no sandbox. */}
           {/* oxlint-disable-next-line react/iframe-missing-sandbox */}

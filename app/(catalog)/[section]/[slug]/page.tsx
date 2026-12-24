@@ -35,7 +35,7 @@ export default async function EntryPage({ params }: PageProps<"/[section]/[slug]
         <p className="max-w-2xl text-muted-foreground">{purpose(entry.description)}</p>
       </header>
 
-      <PreviewFrame files={files} height={entry.height ?? 420} noWorstCase={entry.noWorstCase} slug={entry.slug} />
+      <PreviewFrame app={entry.section === "screens"} files={files} height={entry.height ?? (entry.section === "blocks" ? 560 : 420)} noWorstCase={entry.noWorstCase} slug={entry.slug} />
 
       <p className="flex flex-wrap gap-x-4 gap-y-1 py-6 font-mono text-muted-foreground text-xs">
         {entry.files.map((f) => (

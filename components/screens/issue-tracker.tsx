@@ -578,7 +578,7 @@ export function IssueTracker({ project, prefix, issues: initial, people, me, cla
         </AnimatePresence>
       </div>
 
-      <div className="pointer-events-none absolute inset-x-3 bottom-3 z-30 flex flex-col gap-2">
+      <div className={cn("pointer-events-none absolute inset-x-3 bottom-3 z-30 flex flex-col gap-2", current && "sm:right-[calc(24rem+0.75rem)]")}>
         <AnimatePresence>
           {notice && picked.length === 0 && (
             <motion.div

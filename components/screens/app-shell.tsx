@@ -76,7 +76,7 @@ export function AppShell({ workspace, user, places, records, className }: AppShe
 
       {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- ⌘B folds the sidebar while focus is in the app */}
       <div
-        className={cn("grid h-[28rem] overflow-hidden rounded-2xl border bg-background", side ? "grid-cols-[auto_1fr]" : "grid-rows-[auto_1fr]")}
+        className={cn("grid min-h-[28rem] flex-1 overflow-hidden rounded-2xl border bg-background", side ? "grid-cols-[auto_1fr]" : "grid-rows-[auto_1fr]")}
         onKeyDown={(event) => {
           if (event.key.toLowerCase() === "b" && (event.metaKey || event.ctrlKey)) {
             event.preventDefault();

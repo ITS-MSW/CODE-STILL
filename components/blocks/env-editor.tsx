@@ -230,7 +230,7 @@ export function EnvEditor({ environments, variables, project, onSave, className 
             </p>
           </div>
           <IconButton label={allRevealed ? "Hide all values" : "Reveal all values"} onClick={() => setRevealed(allRevealed ? new Set() : new Set(rows.map((r) => r.uid)))}>
-            {allRevealed ? <EyeOffIcon className="size-4" /> : <EyeIcon className="size-4" />}
+            {allRevealed ? <EyeOffIcon variant="stroke" className="size-4" /> : <EyeIcon variant="stroke" className="size-4" />}
           </IconButton>
           <Button aria-expanded={importOpen} onClick={() => setImportOpen((o) => !o)} size="sm" variant="outline">
             <ClipboardPasteIcon />
@@ -355,7 +355,7 @@ export function EnvEditor({ environments, variables, project, onSave, className 
                             })
                           }
                         >
-                          {shown ? <EyeOffIcon className="size-3.5" /> : <EyeIcon className="size-3.5" />}
+                          {shown ? <EyeOffIcon variant="stroke" className="size-3.5" /> : <EyeIcon variant="stroke" className="size-3.5" />}
                         </IconButton>
                       )}
                     </div>

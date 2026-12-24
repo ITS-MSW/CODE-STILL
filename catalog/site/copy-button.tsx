@@ -28,7 +28,7 @@ export function CopyButton({ value, label = "Copy", className }: { value: string
           />
       }
     >
-        <CopyIcon
+        <CopyIcon variant="stroke"
           className={cn(
             "transition-[opacity,scale,filter] duration-(--duration-fast) ease-out",
             copied && "scale-50 opacity-0 blur-[2px]",

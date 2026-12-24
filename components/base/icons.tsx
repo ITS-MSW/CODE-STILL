@@ -100,6 +100,31 @@ import {
   Tag as TagDuotone,
   Webhook as WebhookDuotone,
   TextWrap as TextWrapDuotone,
+  BookOpen as BookOpenDuotone,
+  CirclePause as CirclePauseDuotone,
+  Clock as ClockDuotone,
+  CloudOff as CloudOffDuotone,
+  CornerDownLeft as CornerDownLeftDuotone,
+  CreditCard as CreditCardDuotone,
+  FileSpreadsheet as FileSpreadsheetDuotone,
+  Flag as FlagDuotone,
+  Gauge as GaugeDuotone,
+  House as HouseDuotone,
+  KeyRound as KeyRoundDuotone,
+  ListFilter as ListFilterDuotone,
+  LogIn as LogInDuotone,
+  MailCheck as MailCheckDuotone,
+  MailOpen as MailOpenDuotone,
+  PartyPopper as PartyPopperDuotone,
+  PencilRuler as PencilRulerDuotone,
+  Rss as RssDuotone,
+  SearchX as SearchXDuotone,
+  ShieldCheck as ShieldCheckDuotone,
+  TrendingUp as TrendingUpDuotone,
+  Wrench as WrenchDuotone,
+  FingerprintPattern as FingerprintPatternDuotone,
+  MountainSnow as MountainSnowDuotone,
+  WifiExclamation as WifiExclamationDuotone,
 } from "@keyline-icons/react/duotone";
 import {
   Archive as ArchiveFill,
@@ -202,6 +227,31 @@ import {
   Tag as TagFill,
   Webhook as WebhookFill,
   TextWrap as TextWrapFill,
+  BookOpen as BookOpenFill,
+  CirclePause as CirclePauseFill,
+  Clock as ClockFill,
+  CloudOff as CloudOffFill,
+  CornerDownLeft as CornerDownLeftFill,
+  CreditCard as CreditCardFill,
+  FileSpreadsheet as FileSpreadsheetFill,
+  Flag as FlagFill,
+  Gauge as GaugeFill,
+  House as HouseFill,
+  KeyRound as KeyRoundFill,
+  ListFilter as ListFilterFill,
+  LogIn as LogInFill,
+  MailCheck as MailCheckFill,
+  MailOpen as MailOpenFill,
+  PartyPopper as PartyPopperFill,
+  PencilRuler as PencilRulerFill,
+  Rss as RssFill,
+  SearchX as SearchXFill,
+  ShieldCheck as ShieldCheckFill,
+  TrendingUp as TrendingUpFill,
+  Wrench as WrenchFill,
+  FingerprintPattern as FingerprintPatternFill,
+  MountainSnow as MountainSnowFill,
+  WifiExclamation as WifiExclamationFill,
 } from "@keyline-icons/react/fill";
 import {
   Archive as ArchiveStroke,
@@ -265,6 +315,31 @@ import {
   Users as UsersStroke,
   Workflow as WorkflowStroke,
   X as XStroke,
+  WifiExclamation as WifiExclamationStroke,
+  FingerprintPattern as FingerprintPatternStroke,
+  MountainSnow as MountainSnowStroke,
+  BookOpen as BookOpenStroke,
+  CirclePause as CirclePauseStroke,
+  Clock as ClockStroke,
+  CloudOff as CloudOffStroke,
+  CornerDownLeft as CornerDownLeftStroke,
+  CreditCard as CreditCardStroke,
+  FileSpreadsheet as FileSpreadsheetStroke,
+  Flag as FlagStroke,
+  Gauge as GaugeStroke,
+  House as HouseStroke,
+  KeyRound as KeyRoundStroke,
+  ListFilter as ListFilterStroke,
+  LogIn as LogInStroke,
+  MailCheck as MailCheckStroke,
+  MailOpen as MailOpenStroke,
+  PartyPopper as PartyPopperStroke,
+  PencilRuler as PencilRulerStroke,
+  Rss as RssStroke,
+  SearchX as SearchXStroke,
+  ShieldCheck as ShieldCheckStroke,
+  TrendingUp as TrendingUpStroke,
+  Wrench as WrenchStroke,
   ClipboardPaste as ClipboardPasteStroke,
   Eye as EyeStroke,
   EyeOff as EyeOffStroke,
@@ -436,3 +511,29 @@ export const TagIcon = icon("TagIcon", { duotone: TagDuotone, fill: TagFill, str
 export const Undo2Icon = icon("Undo2Icon", { duotone: UndoDuotone, fill: UndoFill, stroke: UndoStroke });
 export const WebhookIcon = icon("WebhookIcon", { duotone: WebhookDuotone, fill: WebhookFill, stroke: WebhookStroke });
 export const WrapTextIcon = icon("WrapTextIcon", { duotone: TextWrapDuotone, fill: TextWrapFill, stroke: TextWrapStroke });
+export const BookOpenIcon = icon("BookOpenIcon", { duotone: BookOpenDuotone, fill: BookOpenFill, stroke: BookOpenStroke });
+export const Building2Icon = icon("Building2Icon", { duotone: BuildingDuotone, fill: BuildingFill, stroke: BuildingStroke });
+export const CirclePauseIcon = icon("CirclePauseIcon", { duotone: CirclePauseDuotone, fill: CirclePauseFill, stroke: CirclePauseStroke });
+export const ClockIcon = icon("ClockIcon", { duotone: ClockDuotone, fill: ClockFill, stroke: ClockStroke });
+export const CloudOffIcon = icon("CloudOffIcon", { duotone: CloudOffDuotone, fill: CloudOffFill, stroke: CloudOffStroke });
+export const CornerDownLeftIcon = icon("CornerDownLeftIcon", { duotone: CornerDownLeftDuotone, fill: CornerDownLeftFill, stroke: CornerDownLeftStroke });
+export const CreditCardIcon = icon("CreditCardIcon", { duotone: CreditCardDuotone, fill: CreditCardFill, stroke: CreditCardStroke });
+export const FileSpreadsheetIcon = icon("FileSpreadsheetIcon", { duotone: FileSpreadsheetDuotone, fill: FileSpreadsheetFill, stroke: FileSpreadsheetStroke });
+export const FlagIcon = icon("FlagIcon", { duotone: FlagDuotone, fill: FlagFill, stroke: FlagStroke });
+export const GaugeIcon = icon("GaugeIcon", { duotone: GaugeDuotone, fill: GaugeFill, stroke: GaugeStroke });
+export const HouseIcon = icon("HouseIcon", { duotone: HouseDuotone, fill: HouseFill, stroke: HouseStroke });
+export const KeyRoundIcon = icon("KeyRoundIcon", { duotone: KeyRoundDuotone, fill: KeyRoundFill, stroke: KeyRoundStroke });
+export const ListFilterIcon = icon("ListFilterIcon", { duotone: ListFilterDuotone, fill: ListFilterFill, stroke: ListFilterStroke });
+export const LogInIcon = icon("LogInIcon", { duotone: LogInDuotone, fill: LogInFill, stroke: LogInStroke });
+export const MailCheckIcon = icon("MailCheckIcon", { duotone: MailCheckDuotone, fill: MailCheckFill, stroke: MailCheckStroke });
+export const MailOpenIcon = icon("MailOpenIcon", { duotone: MailOpenDuotone, fill: MailOpenFill, stroke: MailOpenStroke });
+export const PartyPopperIcon = icon("PartyPopperIcon", { duotone: PartyPopperDuotone, fill: PartyPopperFill, stroke: PartyPopperStroke });
+export const PencilRulerIcon = icon("PencilRulerIcon", { duotone: PencilRulerDuotone, fill: PencilRulerFill, stroke: PencilRulerStroke });
+export const RssIcon = icon("RssIcon", { duotone: RssDuotone, fill: RssFill, stroke: RssStroke });
+export const SearchXIcon = icon("SearchXIcon", { duotone: SearchXDuotone, fill: SearchXFill, stroke: SearchXStroke });
+export const ShieldCheckIcon = icon("ShieldCheckIcon", { duotone: ShieldCheckDuotone, fill: ShieldCheckFill, stroke: ShieldCheckStroke });
+export const TrendingUpIcon = icon("TrendingUpIcon", { duotone: TrendingUpDuotone, fill: TrendingUpFill, stroke: TrendingUpStroke });
+export const WrenchIcon = icon("WrenchIcon", { duotone: WrenchDuotone, fill: WrenchFill, stroke: WrenchStroke });
+export const FingerprintIcon = icon("FingerprintIcon", { duotone: FingerprintPatternDuotone, fill: FingerprintPatternFill, stroke: FingerprintPatternStroke });
+export const MountainIcon = icon("MountainIcon", { duotone: MountainSnowDuotone, fill: MountainSnowFill, stroke: MountainSnowStroke });
+export const WifiOffIcon = icon("WifiOffIcon", { duotone: WifiExclamationDuotone, fill: WifiExclamationFill, stroke: WifiExclamationStroke });

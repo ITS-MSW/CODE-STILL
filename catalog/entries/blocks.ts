@@ -27,6 +27,7 @@ import PaymentFailedPreview from "../previews/blocks/payment-failed";
 import IncidentBannerPreview from "../previews/blocks/incident-banner";
 import RequestAccessPreview from "../previews/blocks/request-access";
 import StatusPagePreview from "../previews/blocks/status-page";
+import NotchBarPreview from "../previews/blocks/notch-bar";
 import type { Entry } from "../types";
 
 const block = (...names: string[]) => names.map((n) => `components/blocks/${n}.tsx`);
@@ -36,6 +37,7 @@ export const blocks: Entry[] = [
   { Preview: KpiStripPreview, aka: ["metrics", "stats"], category: "Dashboards", dependencies: ["motion"], description: "Headline numbers with hints and small trends, the top row of an overview.", files: block("kpi-strip"), name: "KPI Strip", noWorstCase: true, section: "blocks", size: "full", slug: "kpi-strip" },
   { Preview: RevenueCardPreview, aka: ["chart card", "mrr"], category: "Dashboards", dependencies: ["motion", "d3-shape"], description: "One number, its change and its trend, with a range switch.", files: block("revenue-card"), name: "Revenue Card", noWorstCase: true, section: "blocks", size: "md", slug: "revenue-card" },
   { Preview: ActivityFeedPreview, aka: ["timeline", "history"], category: "Dashboards", description: "A record's history on a quiet timeline, with notes inline.", files: block("activity-feed"), name: "Activity Feed", noWorstCase: true, section: "blocks", size: "sm", slug: "activity-feed" },
+  { Preview: NotchBarPreview, aka: ["top bar", "app header", "notch"], category: "Dashboards", dependencies: ["motion"], description: "An app top bar with the Notch in the middle: saves, undo and an agent at work all report there, never in a corner.", files: block("notch-bar"), name: "Notch Bar", noWorstCase: true, section: "blocks", size: "full", slug: "notch-bar" },
   // Records
   { Preview: RecordHeaderPreview, aka: ["record page", "profile"], category: "Records", description: "The top of a record: identity, status, actions, pipeline stage and tabs.", files: block("record-header"), name: "Record Header", section: "blocks", size: "full", slug: "record-header" },
   { Preview: MembersTablePreview, aka: ["data table", "list page"], category: "Records", description: "Search, view switch and bulk actions over a selectable table with paging.", files: block("members-table"), name: "Members Table", noWorstCase: true, section: "blocks", size: "full", slug: "members-table" },

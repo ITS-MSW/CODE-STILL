@@ -17,6 +17,7 @@ import DeployPipelinePreview from "../previews/blocks/deploy-pipeline";
 import WebhookInspectorPreview from "../previews/blocks/webhook-inspector";
 import EnvEditorPreview from "../previews/blocks/env-editor";
 import SignInFlowPreview from "../previews/blocks/sign-in-flow";
+import InviteAcceptPreview from "../previews/blocks/invite-accept";
 import type { Entry } from "../types";
 
 const block = (...names: string[]) => names.map((n) => `components/blocks/${n}.tsx`);
@@ -45,6 +46,7 @@ export const blocks: Entry[] = [
   { Preview: EnvEditorPreview, aka: ["environment variables", "secrets", "config"], category: "Developer", dependencies: ["motion"], description: "Variables by environment. Hold the eye to peek at a secret; paste a .env file to see what would change first.", files: block("env-editor"), name: "Env Editor", noWorstCase: true, section: "blocks", size: "full", slug: "env-editor" },
   // Sign-in
   { Preview: SignInFlowPreview, aka: ["login", "sign in", "sso", "auth", "two-factor"], category: "Sign-in", dependencies: ["motion"], description: "One card that changes shape: it spots single sign-on from the email domain as you type, fixes likely typos, then code and an optional second step.", files: block("sign-in-flow"), name: "Sign-in Flow", noWorstCase: true, section: "blocks", size: "md", slug: "sign-in-flow" },
+  { Preview: InviteAcceptPreview, aka: ["invitation", "join team", "onboarding"], category: "Sign-in", dependencies: ["motion"], description: "An invite that shows who you'd join. Accept and your avatar slides into the row beside them.", files: block("invite-accept"), name: "Invite Accept", noWorstCase: true, section: "blocks", size: "sm", slug: "invite-accept" },
   // Status
   { Preview: ErrorPagePreview, aka: ["403", "500", "503", "maintenance", "forbidden"], category: "Status", dependencies: ["motion"], description: "403, 500 and maintenance pages: the way out first, a reference to copy, progress while you wait.", files: ["components/blocks/error-page.tsx"], name: "Error Page", noWorstCase: true, section: "blocks", size: "md", slug: "error-page" },
 ];

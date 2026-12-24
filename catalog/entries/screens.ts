@@ -11,6 +11,7 @@ import QuoteComposerPreview from "../previews/screens/quote-composer";
 import WorkflowReplayPreview from "../previews/screens/workflow-replay";
 import AgentChatPreview from "../previews/screens/agent-chat";
 import AgentCrewPreview from "../previews/screens/agent-crew";
+import AppShellPreview from "../previews/screens/app-shell";
 import type { Entry } from "../types";
 
 const screen = (n: string) => [`components/screens/${n}.tsx`, `demo/screens/${n}.ts`];
@@ -29,4 +30,5 @@ export const screens: Entry[] = [
   { Preview: WorkflowReplayPreview, aka: ["workflows", "automation", "flow", "runs", "rules"], category: "AI", dependencies: ["motion"], description: "A workflow you understand by watching it run. Pick a recent run and it replays step by step: what each step did, the branch it took, where it stopped.", files: screen("workflow-replay"), layout: "fill", name: "Workflow Replay", noWorstCase: true, section: "screens", size: "full", slug: "workflow-replay" },
   { Preview: AgentChatPreview, aka: ["chat", "assistant", "tool calls", "copilot", "agentic"], category: "AI", dependencies: ["motion"], description: "Talk to an agent and watch it work: tool calls settle into their results, and anything that leaves the building waits for your approval.", files: screen("agent-chat"), layout: "fill", name: "Agent Chat", noWorstCase: true, section: "screens", size: "full", slug: "agent-chat" },
   { Preview: AgentCrewPreview, aka: ["multi-agent", "orchestration", "agents", "trace", "timeline"], category: "AI", dependencies: ["motion"], description: "Several agents on one task, lane by lane in time, with their hand-offs. Scrub or play the run to see what each was doing at any moment.", files: screen("agent-crew"), layout: "fill", name: "Agent Crew", noWorstCase: true, section: "screens", size: "full", slug: "agent-crew" },
+  { Preview: AppShellPreview, aka: ["layout", "sidebar", "top bar", "split view", "navigation", "rail"], category: "Shells", dependencies: ["motion"], description: "One app in three shells: sidebar, top bar or split view. The regions move to their new places, and the sidebar folds to a rail with Cmd B.", files: screen("app-shell"), layout: "fill", name: "App Shell", noWorstCase: true, section: "screens", size: "full", slug: "app-shell" },
 ];

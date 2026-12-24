@@ -5,13 +5,12 @@ import * as React from "react";
 import { Button } from "@/components/base/button";
 import { Field, FieldLabel } from "@/components/base/field";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
-import { BellIcon, BuildingIcon, CheckIcon, LockIcon, RotateCcwIcon, UserIcon } from "@/components/base/icons";
+import { BellIcon, BuildingIcon, LockIcon, RotateCcwIcon, UserIcon } from "@/components/base/icons";
 import { Input } from "@/components/base/input";
-import { Kbd } from "@/components/base/kbd";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
-import { Spinner } from "@/components/base/spinner";
 import { Switch } from "@/components/base/switch";
 import { Textarea } from "@/components/base/textarea";
+import { SaveBar } from "@/components/blocks/save-bar";
 import { spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -56,29 +55,18 @@ const SECTIONS: { id: Section; name: string; Icon: typeof UserIcon; keys: (keyof
 /**
  * Account and workspace settings. Every change is held until you save:
  * changed fields get a dot and their own reset, sections with changes are
- * marked, and a bar rises with the count. ⌘S saves, Escape discards.
+ * marked, and the save bar rises with the count. Escape discards.
  */
 export function Settings({ values: initial, locations, sessions: initialSessions, className }: SettingsProps) {
   const [saved, setSaved] = React.useState(initial);
   const [values, setValues] = React.useState(initial);
   const [section, setSection] = React.useState<Section>("profile");
-  const [saving, setSaving] = React.useState<"idle" | "saving" | "done">("idle");
   const [sessions, setSessions] = React.useState(initialSessions);
   const reduce = useReducedMotion();
   const changed = (Object.keys(values) as (keyof SettingsValues)[]).filter((k) => values[k] !== saved[k]);
 
   const set = <K extends keyof SettingsValues>(key: K, value: SettingsValues[K]) => setValues((v) => ({ ...v, [key]: value }));
   const reset = (key: keyof SettingsValues) => setValues((v) => ({ ...v, [key]: saved[key] }));
-  const save = () => {
-    if (changed.length === 0) return;
-    setSaving("saving");
-    setTimeout(() => {
-      setSaved(values);
-      setSaving("done");
-      setTimeout(() => setSaving("idle"), 1400);
-    }, 700);
-  };
-
   const field = (key: keyof SettingsValues, label: string, control: React.ReactNode) => (
     <Field className="flex flex-col gap-1.5">
       <div className="flex items-center gap-2">
@@ -122,14 +110,11 @@ export function Settings({ values: initial, locations, sessions: initialSessions
   );
 
   return (
-    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- ⌘S saves and Escape discards anywhere in the form
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Escape discards anywhere in the form
     <div
       className={cn("relative grid h-[34rem] overflow-hidden rounded-2xl border bg-background md:grid-cols-[12rem_1fr]", className)}
       onKeyDown={(event) => {
-        if ((event.metaKey || event.ctrlKey) && event.key === "s") {
-          event.preventDefault();
-          save();
-        } else if (event.key === "Escape" && changed.length) setValues(saved);
+        if (event.key === "Escape" && changed.length) setValues(saved);
       }}
     >
       <nav aria-label="Settings" className="flex flex-col gap-0.5 border-r bg-sunken p-2 max-md:hidden">
@@ -219,38 +204,15 @@ export function Settings({ values: initial, locations, sessions: initialSessions
         </AnimatePresence>
       </div>
 
-      <AnimatePresence>
-        {(changed.length > 0 || saving === "done") && (
-          <motion.div
-            animate={{ opacity: 1, y: 0 }}
-            className="absolute inset-x-4 bottom-4 flex items-center gap-3 rounded-xl border bg-popover px-4 py-2.5 shadow-lg md:left-[calc(12rem+1rem)]"
-            exit={{ opacity: 0, y: 16 }}
-            initial={reduce ? false : { opacity: 0, y: 16 }}
-            role="status"
-            transition={spring.snappy}
-          >
-            {saving === "done" ? (
-              <span className="flex items-center gap-2 text-sm">
-                <CheckIcon className="size-4 text-success" variant="stroke" /> Saved
-              </span>
-            ) : (
-              <>
-                <span className="text-sm">
-                  {changed.length} unsaved {changed.length === 1 ? "change" : "changes"}
-                </span>
-                <span className="ml-auto flex items-center gap-2">
-                  <Button onClick={() => setValues(saved)} size="sm" variant="ghost">
-                    Discard
-                  </Button>
-                  <Button disabled={saving === "saving"} onClick={save} size="sm">
-                    {saving === "saving" ? <Spinner className="size-3.5" /> : null} Save <Kbd className="max-sm:hidden">⌘S</Kbd>
-                  </Button>
-                </span>
-              </>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <SaveBar
+        changes={changed.length}
+        className="md:left-[calc(12rem+1rem)]"
+        onDiscard={() => setValues(saved)}
+        onSave={async () => {
+          await new Promise((r) => setTimeout(r, 700));
+          setSaved(values);
+        }}
+      />
     </div>
   );
 }

@@ -30,6 +30,7 @@ import StatusPagePreview from "../previews/blocks/status-page";
 import NotchBarPreview from "../previews/blocks/notch-bar";
 import SaveBarPreview from "../previews/blocks/save-bar";
 import ChatComposerPreview from "../previews/blocks/chat-composer";
+import SelectionBarPreview from "../previews/blocks/selection-bar";
 import type { Entry } from "../types";
 
 const block = (...names: string[]) => names.map((n) => `components/blocks/${n}.tsx`);
@@ -73,4 +74,5 @@ export const blocks: Entry[] = [
   { Preview: StatusPagePreview, aka: ["uptime", "system status"], category: "Status", dependencies: [], description: "Pick your location and the headline speaks for it alone, with the services you rely on first and 60 days of each.", files: block("status-page"), name: "Status Page", noWorstCase: true, section: "blocks", size: "full", slug: "status-page" },
   { Preview: SaveBarPreview, aka: ["unsaved changes", "dirty form", "form footer"], category: "Forms", dependencies: ["motion"], description: "Rises when a form has unsaved changes and counts them. Cmd S saves from anywhere while it shows.", files: block("save-bar"), name: "Save Bar", noWorstCase: true, section: "blocks", size: "md", slug: "save-bar" },
   { Preview: ChatComposerPreview, aka: ["message box", "mentions", "reply box"], category: "Work", description: "Where a message gets written: Enter sends, and @ offers the people who match.", files: block("chat-composer"), name: "Chat Composer", noWorstCase: true, section: "blocks", size: "md", slug: "chat-composer" },
+  { Preview: SelectionBarPreview, aka: ["bulk actions", "batch", "multi-select"], category: "Records", dependencies: ["motion"], description: "Rises once something is picked, counts the selection and holds the bulk actions. Escape clears.", files: block("selection-bar"), name: "Selection Bar", noWorstCase: true, section: "blocks", size: "md", slug: "selection-bar" },
 ];

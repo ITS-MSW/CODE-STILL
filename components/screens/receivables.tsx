@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { CaesuraButton } from "@/components/base/caesura-button";
 import { Checkbox } from "@/components/base/checkbox";
+import { SelectionBar } from "@/components/blocks/selection-bar";
 import { spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -179,37 +180,18 @@ export function Receivables({ currency, invoices, className }: ReceivablesProps)
         </ul>
       </div>
 
-      <AnimatePresence>
-        {picked.length > 0 && (
-          <motion.div
-            animate={{ opacity: 1, y: 0 }}
-            className="sticky bottom-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-popover px-4 py-2.5 shadow-lg"
-            exit={{ opacity: 0, y: 8 }}
-            initial={reduce ? false : { opacity: 0, y: 8 }}
-            transition={spring.snappy}
-          >
-            <p aria-live="polite" className="text-sm">
-              <span className="font-medium">{picked.length} chosen</span>{" "}
-              <span className="text-muted-foreground tabular-nums">· {money(picked.reduce((n, i) => n + i.amount, 0))}</span>
-            </p>
-            <div className="flex items-center gap-2">
-              <button className="focus-ring rounded-md px-2 py-1 text-muted-foreground text-sm hover:text-foreground" onClick={() => setChosen(new Set())} type="button">
-                Clear
-              </button>
-              <CaesuraButton
-                done={`${picked.length} reminders sent`}
-                key={picked.length}
-                onAct={send}
-                onUndo={undo}
-                pending={`Sending ${picked.length} ${picked.length === 1 ? "reminder" : "reminders"}`}
-                size="sm"
-              >
-                Send {picked.length} {picked.length === 1 ? "reminder" : "reminders"}
-              </CaesuraButton>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <SelectionBar count={picked.length} noun="invoice" onClear={() => setChosen(new Set())} summary={money(picked.reduce((n, i) => n + i.amount, 0))}>
+        <CaesuraButton
+          done={`${picked.length} reminders sent`}
+          key={picked.length}
+          onAct={send}
+          onUndo={undo}
+          pending={`Sending ${picked.length} ${picked.length === 1 ? "reminder" : "reminders"}`}
+          size="sm"
+        >
+          Send {picked.length} {picked.length === 1 ? "reminder" : "reminders"}
+        </CaesuraButton>
+      </SelectionBar>
     </div>
   );
 }

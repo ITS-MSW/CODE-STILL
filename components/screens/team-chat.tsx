@@ -4,7 +4,8 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Button } from "@/components/base/button";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
-import { ArrowUpIcon, HashIcon, MessageCircleIcon, XIcon } from "@/components/base/icons";
+import { HashIcon, MessageCircleIcon, XIcon } from "@/components/base/icons";
+import { ChatComposer } from "@/components/blocks/chat-composer";
 import { spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -137,7 +138,7 @@ export function TeamChat({ me, team, channels: initial, className }: TeamChatPro
             );
           })}
         </ul>
-        <Composer label={`Message #${current?.name}`} onSend={send} team={team} />
+        <ChatComposer label={`Message #${current?.name}`} onSend={send} people={team} />
       </section>
 
       <AnimatePresence initial={false}>
@@ -171,69 +172,11 @@ export function TeamChat({ me, team, channels: initial, className }: TeamChatPro
               ))}
             </ul>
             <div className="w-[300px]">
-              <Composer label="Reply in thread" onSend={reply} team={team} />
+              <ChatComposer label="Reply in thread" onSend={reply} people={team} />
             </div>
           </motion.aside>
         )}
       </AnimatePresence>
-    </div>
-  );
-}
-
-function Composer({ label, onSend, team }: { label: string; onSend: (text: string) => void; team: string[] }) {
-  const [text, setText] = React.useState("");
-  const [pick, setPick] = React.useState(0);
-  const mention = /@(\w*)$/.exec(text);
-  const matches = mention ? team.filter((n) => n.toLowerCase().startsWith(mention[1]?.toLowerCase() ?? "")).slice(0, 4) : [];
-  const choose = (name: string) => {
-    setText((t) => t.replace(/@(\w*)$/, `@${name.split(" ")[0]} `));
-    setPick(0);
-  };
-  return (
-    <div className="relative p-3 pt-0">
-      {matches.length > 0 && (
-        <ul className="absolute right-3 bottom-full left-3 mb-1 rounded-lg border bg-popover p-1 shadow-lg">
-          {matches.map((n, i) => (
-            <li key={n}>
-              <button className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-sm", i === pick ? "bg-accent" : "hover:bg-accent/60")} aria-current={i === pick ? "true" : undefined} onClick={() => choose(n)} onMouseDown={(e) => e.preventDefault()} type="button">
-                <GradientAvatar name={n} size="sm" /> {n}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <form
-        className="flex items-end gap-2 rounded-xl border bg-card px-3 py-1.5 focus-within:ring-2 focus-within:ring-ring/30"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (text.trim()) onSend(text.trim());
-          setText("");
-        }}
-      >
-        <textarea
-          aria-label={label}
-          className="max-h-24 min-h-8 flex-1 resize-none bg-transparent py-1.5 text-sm outline-none placeholder:text-muted-foreground"
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (matches.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
-              event.preventDefault();
-              setPick((p) => (p + (event.key === "ArrowDown" ? 1 : matches.length - 1)) % matches.length);
-            } else if (matches.length && (event.key === "Enter" || event.key === "Tab")) {
-              event.preventDefault();
-              choose(matches[pick] ?? matches[0] ?? "");
-            } else if (event.key === "Enter" && !event.shiftKey) {
-              event.preventDefault();
-              event.currentTarget.form?.requestSubmit();
-            }
-          }}
-          placeholder={`${label}, @ to mention`}
-          rows={1}
-          value={text}
-        />
-        <Button aria-label="Send" disabled={!text.trim()} size="icon-sm" type="submit">
-          <ArrowUpIcon variant="stroke" />
-        </Button>
-      </form>
     </div>
   );
 }

@@ -15,9 +15,7 @@ export function neighborsIn(items: Item[], item: Item): { previous?: Item; next?
 }
 
 const SKETCHES = [
-  { href: "/concepts/index", name: "The Index" },
   { href: "/concepts/desk", name: "The Working Desk" },
-  { href: "/concepts/board", name: "The Still Board" },
 ];
 
 /** A small capsule to hop between the three sketches and back to the library. */

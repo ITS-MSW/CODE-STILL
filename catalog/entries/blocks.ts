@@ -26,6 +26,7 @@ import NoResultsPreview from "../previews/blocks/no-results";
 import PaymentFailedPreview from "../previews/blocks/payment-failed";
 import IncidentBannerPreview from "../previews/blocks/incident-banner";
 import RequestAccessPreview from "../previews/blocks/request-access";
+import StatusPagePreview from "../previews/blocks/status-page";
 import type { Entry } from "../types";
 
 const block = (...names: string[]) => names.map((n) => `components/blocks/${n}.tsx`);
@@ -65,4 +66,5 @@ export const blocks: Entry[] = [
   { Preview: PaymentFailedPreview, aka: ["declined", "dunning", "billing"], category: "Status", dependencies: [], description: "A declined payment with the retries so far, the next one and the day access stops, all on one line.", files: block("payment-failed"), name: "Payment Failed", noWorstCase: true, section: "blocks", size: "sm", slug: "payment-failed" },
   { Preview: IncidentBannerPreview, aka: ["outage", "alert", "status"], category: "Status", dependencies: ["motion"], description: "A live incident banner. Close it and it shrinks into a pill with the clock still running, and a dot for new updates.", files: block("incident-banner"), name: "Incident Banner", noWorstCase: true, section: "blocks", size: "md", slug: "incident-banner" },
   { Preview: RequestAccessPreview, aka: ["permission", "locked", "share"], category: "Status", dependencies: [], description: "A locked page that shows who can let you in and how fast each usually answers, with anyone away moved down.", files: block("request-access"), name: "Request Access", noWorstCase: true, section: "blocks", size: "sm", slug: "request-access" },
+  { Preview: StatusPagePreview, aka: ["uptime", "system status"], category: "Status", dependencies: [], description: "Pick your location and the headline speaks for it alone, with the services you rely on first and 60 days of each.", files: block("status-page"), name: "Status Page", noWorstCase: true, section: "blocks", size: "full", slug: "status-page" },
 ];

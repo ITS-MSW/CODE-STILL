@@ -135,3 +135,12 @@ export function doorCount(minute: number) {
   const changeover = minute % 60 < 6 || minute % 60 > 56 ? 1.8 : 1;
   return Math.round((4 + rand() * 9) * changeover);
 }
+
+/** Sixty days for a service, with the given days marked. Ends Dec 23, 2026. */
+export function uptimeDays(incidents: Record<number, { status: DayStatus; minutes: number; note: string }>) {
+  const end = Date.UTC(2026, 11, 23);
+  return Array.from({ length: 60 }, (_, i) => {
+    const label = new Date(end - (59 - i) * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+    return incidents[i] ? { date: label, ...incidents[i] } : { date: label, minutes: 0, note: "", status: "up" as DayStatus };
+  });
+}

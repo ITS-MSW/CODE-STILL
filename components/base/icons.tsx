@@ -178,6 +178,13 @@ import {
   TextQuote as TextQuoteDuotone,
   UserCheck as UserCheckDuotone,
   UserX as UserXDuotone,
+  AlarmClock as AlarmClockDuotone,
+  CalendarClock as CalendarClockDuotone,
+  Eraser as EraserDuotone,
+  GitCommitHorizontal as GitCommitHorizontalDuotone,
+  PenLine as PenLineDuotone,
+  Timer as TimerDuotone,
+  ZapOff as ZapOffDuotone,
 } from "@keyline-icons/react/duotone";
 import {
   Archive as ArchiveFill,
@@ -358,6 +365,13 @@ import {
   TextQuote as TextQuoteFill,
   UserCheck as UserCheckFill,
   UserX as UserXFill,
+  AlarmClock as AlarmClockFill,
+  CalendarClock as CalendarClockFill,
+  Eraser as EraserFill,
+  GitCommitHorizontal as GitCommitHorizontalFill,
+  PenLine as PenLineFill,
+  Timer as TimerFill,
+  ZapOff as ZapOffFill,
 } from "@keyline-icons/react/fill";
 import {
   Archive as ArchiveStroke,
@@ -421,6 +435,13 @@ import {
   Users as UsersStroke,
   Workflow as WorkflowStroke,
   X as XStroke,
+  AlarmClock as AlarmClockStroke,
+  CalendarClock as CalendarClockStroke,
+  Eraser as EraserStroke,
+  GitCommitHorizontal as GitCommitHorizontalStroke,
+  PenLine as PenLineStroke,
+  Timer as TimerStroke,
+  ZapOff as ZapOffStroke,
   HandOpen as HandOpenStroke,
   HeartHandshake as HeartHandshakeStroke,
   LayoutColumns as LayoutColumnsStroke,
@@ -749,3 +770,11 @@ export const HandIcon = icon("HandIcon", { duotone: HandOpenDuotone, fill: HandO
 export const MessageSquareQuoteIcon = icon("MessageSquareQuoteIcon", { duotone: TextQuoteDuotone, fill: TextQuoteFill, stroke: TextQuoteStroke });
 export const MessageCircleIcon = icon("MessageCircleIcon", { duotone: MessageDuotone, fill: MessageFill, stroke: MessageStroke });
 export const HandshakeIcon = icon("HandshakeIcon", { duotone: HeartHandshakeDuotone, fill: HeartHandshakeFill, stroke: HeartHandshakeStroke });
+export const AlarmClockIcon = icon("AlarmClockIcon", { duotone: AlarmClockDuotone, fill: AlarmClockFill, stroke: AlarmClockStroke });
+export const CalendarClockIcon = icon("CalendarClockIcon", { duotone: CalendarClockDuotone, fill: CalendarClockFill, stroke: CalendarClockStroke });
+export const EraserIcon = icon("EraserIcon", { duotone: EraserDuotone, fill: EraserFill, stroke: EraserStroke });
+export const GitCommitHorizontalIcon = icon("GitCommitHorizontalIcon", { duotone: GitCommitHorizontalDuotone, fill: GitCommitHorizontalFill, stroke: GitCommitHorizontalStroke });
+export const PenLineIcon = icon("PenLineIcon", { duotone: PenLineDuotone, fill: PenLineFill, stroke: PenLineStroke });
+export const TimerIcon = icon("TimerIcon", { duotone: TimerDuotone, fill: TimerFill, stroke: TimerStroke });
+export const ZapOffIcon = icon("ZapOffIcon", { duotone: ZapOffDuotone, fill: ZapOffFill, stroke: ZapOffStroke });
+export const PenSquareIcon = icon("PenSquareIcon", { duotone: SquarePenDuotone, fill: SquarePenFill, stroke: SquarePenStroke });

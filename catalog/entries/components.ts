@@ -17,6 +17,7 @@ import DrawerPreview from "../previews/components/drawer";
 import EmptyPreview from "../previews/components/empty";
 import FieldPreview from "../previews/components/field";
 import FileIconPreview from "../previews/components/file-icon";
+import FilterChipsPreview from "../previews/components/filter-chips";
 import GradientAvatarPreview from "../previews/components/gradient-avatar";
 import ButtonGroupPreview from "../previews/components/button-group";
 import InputPreview from "../previews/components/input";
@@ -131,6 +132,7 @@ export const components: Entry[] = [
   { Preview: ProgressPreview, aka: ["meter", "spinner"], category: "Feedback", dependencies: base, description: "Progress, meters and spinners.", files: ui("progress", "meter", "spinner"), name: "Progress & Meter", section: "components", slug: "progress", size: "sm", noWorstCase: true },
   { Preview: SegmentedProgressPreview, aka: ["wizard steps"], category: "Feedback", description: "Wizard progress as segments that fill in.", files: ui("segmented-progress"), name: "Segmented Progress", section: "components", slug: "segmented-progress", noWorstCase: true },
   { Preview: StagePreview, aka: ["pipeline"], category: "Feedback", description: "A pipeline of stages. Click one to move the record there.", files: ui("stage-stepper"), name: "Stage Stepper", section: "components", slug: "stage-stepper", size: "md" },
+  { Preview: FilterChipsPreview, aka: ["filters", "chips", "toggle group"], category: "Forms", dependencies: ["motion"], description: "Filters switched with one click, one at a time or several. Empty filters dim.", files: ui("filter-chips"), name: "Filter Chips", noWorstCase: true, section: "components", size: "sm", slug: "filter-chips" },
   { Preview: TagInputPreview, aka: ["chips", "recipients", "guests"], category: "Forms", dependencies: ["motion"], description: "Turns typed or pasted text into tags. Pasting a list checks each entry, and bad ones stay editable.", files: ui("tag-input"), name: "Tag Input", noWorstCase: true, section: "components", size: "sm", slug: "tag-input" },
   { Preview: MoneyInputPreview, aka: ["currency", "amount", "price"], category: "Forms", dependencies: ["motion"], description: "An amount that groups digits as you type, with a line that splits it per seat and per month.", files: ui("money-input"), name: "Money Input", noWorstCase: true, section: "components", size: "sm", slug: "money-input" },
   { Preview: CodeEntryPreview, aka: ["otp", "one-time code", "verification"], category: "Forms", dependencies: ["motion"], description: "A one-time code that is checked when full. A pasted code lands digit by digit; a right one turns green left to right.", files: ui("code-entry"), name: "Code Entry", noWorstCase: true, section: "components", size: "sm", slug: "code-entry" },

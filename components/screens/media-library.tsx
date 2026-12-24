@@ -5,6 +5,7 @@ import * as React from "react";
 import { Button } from "@/components/base/button";
 import { Field, FieldLabel } from "@/components/base/field";
 import { FileIcon } from "@/components/base/file-icon";
+import { FilterChips } from "@/components/base/filter-chips";
 import { Kbd } from "@/components/base/kbd";
 import { Slider } from "@/components/base/slider";
 import { spring } from "@/lib/motion";
@@ -87,19 +88,13 @@ export function MediaLibrary({ files, className }: MediaLibraryProps) {
     <div className={cn("grid h-[34rem] overflow-hidden rounded-2xl border bg-background md:grid-cols-[1fr_16rem]", className)}>
       <div className="flex min-h-0 flex-col">
         <header className="flex flex-wrap items-center gap-3 border-b px-4 py-2.5">
-          <div className="flex gap-1">
-            {KINDS.map((k) => (
-              <button
-                aria-pressed={kind === k.id}
-                className={cn("focus-ring rounded-full border px-2.5 py-0.5 text-xs transition-colors", kind === k.id ? "border-foreground/30 bg-card shadow-xs" : "border-transparent text-muted-foreground hover:text-foreground")}
-                key={k.id}
-                onClick={() => setKind(k.id)}
-                type="button"
-              >
-                {k.name}
-              </button>
-            ))}
-          </div>
+          <FilterChips
+            all="All"
+            aria-label="Type"
+            onValueChange={(v) => setKind(v ?? "all")}
+            options={KINDS.filter((k) => k.id !== "all").map((k) => ({ count: files.filter((f) => f.kind === k.id).length, label: k.name, value: k.id as MediaKind }))}
+            value={kind === "all" ? null : kind}
+          />
           <Field className="ml-auto w-32 max-sm:hidden">
             <FieldLabel className="sr-only">Thumbnail size</FieldLabel>
             <Slider max={6} min={2} onValueChange={(v) => setCols(8 - (Array.isArray(v) ? (v[0] ?? 4) : v))} step={1} value={8 - cols} />

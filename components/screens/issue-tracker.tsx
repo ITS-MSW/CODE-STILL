@@ -2,6 +2,7 @@
 
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
+import { FilterChips } from "@/components/base/filter-chips";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
 import { CircleDashedIcon, CircleDotIcon, CircleCheckIcon, CirclePauseIcon, PlusIcon } from "@/components/base/icons";
 import { Kbd } from "@/components/base/kbd";
@@ -92,19 +93,7 @@ export function IssueTracker({ project, prefix, issues: initial, me, className }
     <div className={cn("flex flex-col overflow-hidden rounded-2xl border bg-background", className)} onKeyDown={onKey}>
       <header className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
         <h1 className="font-semibold text-base tracking-tight">{project}</h1>
-        <div className="flex flex-wrap gap-1">
-          {[null, ...places].map((p) => (
-            <button
-              aria-pressed={place === p}
-              className={cn("focus-ring rounded-full border px-2.5 py-0.5 text-xs transition-colors", place === p ? "border-foreground/30 bg-card shadow-xs" : "border-transparent text-muted-foreground hover:text-foreground")}
-              key={p ?? "all"}
-              onClick={() => setPlace(p)}
-              type="button"
-            >
-              {p ?? "All"}
-            </button>
-          ))}
-        </div>
+        <FilterChips all="All" aria-label="Location" onValueChange={setPlace} options={places.map((p) => ({ count: issues.filter((i) => i.location === p && i.status !== "done").length, label: p, value: p }))} value={place} />
         <p className="ml-auto flex items-center gap-1 text-muted-foreground text-xs max-sm:hidden">
           <Kbd>C</Kbd> new <Kbd>1–4</Kbd> priority <Kbd>S</Kbd> status
         </p>

@@ -62,7 +62,6 @@ import PhoneFieldPreview from "../previews/components/phone-field";
 import SignaturePadPreview from "../previews/components/signature-pad";
 import ShortcutHintsPreview from "../previews/components/shortcut-hints";
 import NotchPreview from "../previews/components/notch";
-import StillDitherPreview from "../previews/components/still-dither";
 import type { Entry } from "../types";
 
 const ui = (...names: string[]) => names.map((n) => `components/base/${n}.tsx`);
@@ -144,5 +143,4 @@ export const components: Entry[] = [
   { Preview: SignaturePadPreview, aka: ["sign", "e-signature", "agreement"], category: "Forms", dependencies: ["motion"], description: "Draw with a finger, mouse or pen: slow strokes pool ink. On Sign, the signature draws itself once more.", files: ui("signature-pad"), name: "Signature Pad", noWorstCase: true, section: "components", size: "md", slug: "signature-pad" },
   { Preview: ShortcutHintsPreview, aka: ["keyboard shortcuts", "hotkeys", "key tips"], category: "Overlays", dependencies: ["@ui-sdk/react"], description: "Hold Option and every control with a shortcut shows its key in place; press the letter to use it.", files: ui("shortcut-hints"), name: "Shortcut Hints", noWorstCase: true, section: "components", size: "md", slug: "shortcut-hints" },
   { Preview: NotchPreview, aka: ["toast", "notification", "status", "dynamic island"], category: "Feedback", dependencies: ["motion"], description: "One home at the top centre for saves, uploads, agent status and messages. It grows out to speak and folds back when done.", files: ui("notch"), name: "Notch", noWorstCase: true, section: "components", size: "md", slug: "notch" },
-  { Preview: StillDitherPreview, aka: ["dither", "skeleton", "loading", "texture", "empty state"], category: "Feedback", description: "A quiet ordered-dot texture, allowed in two places only: an area that is loading, which thins away into the content, and an empty state.", files: ui("still-dither"), name: "Still Dither", noWorstCase: true, section: "components", size: "md", slug: "still-dither" },
 ];

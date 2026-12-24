@@ -2,6 +2,12 @@ import type { ContractBuilderProps } from "@/components/screens/contract-builder
 
 /** Saffron Foods moving into Riverside from January 2027. */
 export const contractBuilder: Omit<ContractBuilderProps, "className"> = {
+  addons: [
+    { id: "lockers", name: "Lockers", price: 15, unit: "locker" },
+    { id: "parking", name: "Parking", price: 120, unit: "space" },
+    { id: "rooms", name: "Meeting room hours", price: 25, unit: "hour" },
+  ],
+  approver: "Salma Idrissi",
   currency: "€",
   customer: "Saffron Foods",
   location: "Riverside",
@@ -16,6 +22,7 @@ export const contractBuilder: Omit<ContractBuilderProps, "className"> = {
     { name: "Noah Berger", role: "Meridian, Riverside" },
     { name: "Amara Okafor", role: "Saffron Foods, founder" },
   ],
+  start: "January 1, 2027",
   terms: [
     { discount: 0, months: 12 },
     { discount: 0.08, months: 24 },

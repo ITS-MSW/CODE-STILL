@@ -1,13 +1,16 @@
 "use client";
 
-import { motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Button } from "@/components/base/button";
 import { CaesuraButton } from "@/components/base/caesura-button";
+import { ContentSwap } from "@/components/base/content-swap";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
-import { CheckIcon, MinusIcon, PlusIcon } from "@/components/base/icons";
+import { CheckIcon, CircleAlertIcon, ClockIcon, EyeIcon, MinusIcon, PlusIcon, SendIcon, ShieldCheckIcon, XIcon } from "@/components/base/icons";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
-import { spring } from "@/lib/motion";
+import { Spinner } from "@/components/base/spinner";
+import { Switch } from "@/components/base/switch";
+import { duration, ease, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export interface ContractPlan {
@@ -28,71 +31,153 @@ export interface ContractSigner {
   role: string;
 }
 
+export interface ContractAddon {
+  id: string;
+  name: string;
+  /** Per unit, per month. */
+  price: number;
+  unit: string;
+}
+
 export interface ContractBuilderProps {
   currency: string;
   customer: string;
   location: string;
+  /** In words, as the contract states it. */
+  start: string;
   /** Month names in order, starting with the contract's first month. Repeats as needed. */
   months: string[];
   plans: ContractPlan[];
   terms: ContractTerm[];
+  addons: ContractAddon[];
   seats: number;
   signers: ContractSigner[];
+  /** Who signs off on a deep discount or a free month. */
+  approver: string;
   className?: string;
 }
 
+type Ramp = { id: number; at: number; seats: number };
+type Tab = "billing" | "contract" | "signing";
+type Event = { at: string; text: string; who?: string };
+
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+
+/** A value in the contract text that flashes when it changes. */
+function V({ children }: { children: React.ReactNode }) {
+  const reduce = useReducedMotion();
+  return (
+    <motion.mark
+      animate={{ backgroundColor: "color-mix(in oklab, var(--primary) 10%, transparent)" }}
+      className="rounded px-0.5 text-foreground"
+      initial={reduce ? false : { backgroundColor: "color-mix(in oklab, var(--primary) 35%, transparent)" }}
+      key={String(children)}
+      transition={{ duration: 0.9, ease: "easeOut" }}
+    >
+      {children}
+    </motion.mark>
+  );
+}
+
 /**
- * A membership contract you shape by moving its billing. Pick a plan, the
- * seats and the term, and every month's invoice is drawn below. Drag the
- * marker to the month the team grows and add the seats they'll need then:
- * the months after it rise and the totals follow. Send it for signature
- * with a breath you can stop.
+ * A membership contract you shape by moving its billing. Pick a plan,
+ * seats, term and extras, set the clauses (a free first month, yearly
+ * increases, notice, a break clause), and drag growth markers to the
+ * months the team gets bigger. Every month's invoice is drawn, the
+ * contract text updates with the changes flashing, and deep discounts
+ * wait for approval before it goes out for signature.
  */
-export function ContractBuilder({ currency, customer, location, months, plans, terms, seats: initialSeats, signers, className }: ContractBuilderProps) {
+export function ContractBuilder({ currency, customer, location, start, months, plans, terms, addons, seats: initialSeats, signers, approver, className }: ContractBuilderProps) {
+  const reduce = useReducedMotion();
   const [plan, setPlan] = React.useState(plans[1]?.id ?? plans[0]?.id);
   const [term, setTerm] = React.useState(terms[1]?.months ?? terms[0]?.months ?? 12);
   const [seats, setSeats] = React.useState(initialSeats);
-  const [rampAt, setRampAt] = React.useState(6);
-  const [rampSeats, setRampSeats] = React.useState(4);
-  const [sent, setSent] = React.useState(false);
+  const [ramps, setRamps] = React.useState<Ramp[]>([{ at: 6, id: 0, seats: 4 }]);
+  const [extras, setExtras] = React.useState<Record<string, number>>({ lockers: 4 });
+  const [freeMonth, setFreeMonth] = React.useState(false);
+  const [rise, setRise] = React.useState<"locked" | "3">("3");
+  const [notice, setNotice] = React.useState("2");
+  const [breakClause, setBreakClause] = React.useState(false);
+  const [tab, setTab] = React.useState<Tab>("billing");
+  const [hover, setHover] = React.useState<number | null>(null);
+  const [approval, setApproval] = React.useState<"none" | "asked" | "approved">("none");
+  const [approvedFor, setApprovedFor] = React.useState("");
+  const [events, setEvents] = React.useState<Event[]>([]);
+  const [drag, setDrag] = React.useState<number | null>(null);
   const track = React.useRef<HTMLDivElement>(null);
-  const reduce = useReducedMotion();
-  const money = (n: number) => `${currency}${Math.round(n).toLocaleString("en-US")}`;
+  const timers = React.useRef<ReturnType<typeof setTimeout>[]>([]);
+  const nextId = React.useRef(1);
+  React.useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
+  const money = (n: number) => `${currency}${Math.round(n).toLocaleString("en-US")}`;
   const chosen = plans.find((p) => p.id === plan) ?? plans[0];
   const discount = terms.find((t) => t.months === term)?.discount ?? 0;
-  const at = Math.min(rampAt, term - 1);
-  const monthly = (i: number) => (seats + (i >= at ? rampSeats : 0)) * (chosen?.perSeat ?? 0) * (1 - discount);
-  const bills = Array.from({ length: term }, (_, i) => monthly(i));
+  const live = ramps.filter((r) => r.at < term).toSorted((a, b) => a.at - b.at);
+  const seatsAt = (i: number) => seats + live.filter((r) => r.at <= i).reduce((n, r) => n + r.seats, 0);
+  const extrasMonthly = addons.reduce((n, a) => n + (extras[a.id] ?? 0) * a.price, 0);
+  const desks = (i: number) => seatsAt(i) * (chosen?.perSeat ?? 0) * (1 - discount) * (rise === "3" ? 1.03 ** Math.floor(i / 12) : 1);
+  const bill = (i: number) => (freeMonth && i === 0 ? 0 : desks(i)) + extrasMonthly;
+  const bills = Array.from({ length: term }, (_, i) => bill(i));
   const total = bills.reduce((n, b) => n + b, 0);
   const peak = Math.max(...bills, 1);
-  const saved = bills.reduce((n, _, i) => n + (seats + (i >= at ? rampSeats : 0)) * (chosen?.perSeat ?? 0), 0) - total;
+  const listPrice = Array.from({ length: term }, (_, i) => seatsAt(i) * (chosen?.perSeat ?? 0) + extrasMonthly).reduce((n, b) => n + b, 0);
+  const saved = listPrice - total;
+  // Deep discounts and free months need a second pair of eyes.
+  const gated = [discount >= 0.15 && `${Math.round(discount * 100)}% off for ${term / 12} years`, freeMonth && "a free first month", rise === "locked" && term > 24 && "no increase for 3 years"].filter(Boolean) as string[];
+  const gateKey = gated.join("|");
+  const needsApproval = gated.length > 0 && !(approval === "approved" && approvedFor === gateKey);
+  const sent = events.length > 0;
+  const signed = events.filter((e) => e.text === "Signed").length;
+  const firstYear = Number(start.match(/\d{4}/)?.[0] ?? 0);
+  const month = (i: number) => `${months[i % months.length]}${firstYear ? ` ${firstYear + Math.floor(i / 12)}` : ""}`;
 
+  const later = (ms: number, fn: () => void) => timers.current.push(setTimeout(fn, reduce ? 0 : ms));
+  const ask = () => {
+    setApproval("asked");
+    later(2400, () => {
+      setApproval("approved");
+      setApprovedFor(gateKey);
+    });
+  };
+  const send = () => {
+    setEvents([{ at: "Now", text: "Sent for signature" }]);
+    later(1800, () => setEvents((e) => [...e, { at: "Now", text: "Opened", who: signers[1]?.name }]));
+    later(3200, () => setEvents((e) => [...e, { at: "Now", text: "Signed", who: signers[0]?.name }]));
+    later(5200, () => setEvents((e) => [...e, { at: "Now", text: "Signed", who: signers[1]?.name }]));
+  };
+  const unsend = () => {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+    setEvents([]);
+  };
   const monthFromX = (clientX: number) => {
     const box = track.current?.getBoundingClientRect();
-    if (!box) return at;
+    if (!box) return 1;
     return Math.min(term - 1, Math.max(1, Math.floor(((clientX - box.left) / box.width) * term)));
   };
+  const setRamp = (id: number, p: Partial<Ramp>) => setRamps((all) => all.map((r) => (r.id === id ? { ...r, ...p } : r)));
 
   return (
-    <div className={cn("grid items-start gap-5 rounded-2xl border bg-background p-5 lg:grid-cols-[19rem_1fr]", className)}>
+    <div className={cn("relative grid items-start gap-5 rounded-2xl border bg-background p-5 lg:grid-cols-[20rem_1fr]", className)}>
       <section className="flex flex-col gap-5">
         <header>
           <h1 className="font-semibold text-lg tracking-tight">{customer}</h1>
-          <p className="text-muted-foreground text-sm">New membership at {location}</p>
+          <p className="text-muted-foreground text-sm">
+            New membership at {location} · {sent ? (signed === signers.length ? "Signed" : "Out for signature") : "Draft"}
+          </p>
         </header>
 
-        <div aria-label="Plan" className="flex flex-col gap-2" role="radiogroup">
+        <fieldset className="flex flex-col gap-2" disabled={sent}>
+          <legend className="mb-2 text-muted-foreground text-xs">Plan</legend>
           {plans.map((p) => (
             <button
-              aria-checked={plan === p.id}
+              aria-pressed={plan === p.id}
               className={cn(
-                "focus-ring flex items-start justify-between gap-3 rounded-xl border bg-card p-3 text-left transition-[border-color,box-shadow] duration-(--duration-fast)",
+                "focus-ring flex items-start justify-between gap-3 rounded-xl border bg-card p-3 text-left transition-[border-color,box-shadow] duration-(--duration-fast) disabled:opacity-60",
                 plan === p.id ? "border-primary shadow-xs ring-2 ring-primary/15" : "hover:border-border-strong",
               )}
               key={p.id}
               onClick={() => setPlan(p.id)}
-              role="radio"
               type="button"
             >
               <span className="flex flex-col">
@@ -105,114 +190,346 @@ export function ContractBuilder({ currency, customer, location, months, plans, t
               </span>
             </button>
           ))}
-        </div>
+        </fieldset>
 
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-sm">Seats from the start</span>
-          <Stepper label="seats" onChange={setSeats} value={seats} min={1} />
-        </div>
+        <fieldset className="flex flex-col gap-3" disabled={sent}>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm">Seats from the start</span>
+            <Stepper label="seats" min={1} onChange={setSeats} value={seats} />
+          </div>
+          <div className="flex flex-col gap-2">
+            <span className="text-sm">Term</span>
+            <SegmentedControl aria-label="Term" onValueChange={(v) => v && setTerm(Number(v))} value={String(term)}>
+              {terms.map((t) => (
+                <SegmentedControlItem key={t.months} value={String(t.months)}>
+                  {t.months / 12} {t.months === 12 ? "year" : "years"}
+                  {t.discount > 0 && <span className="text-muted-foreground text-xs">−{Math.round(t.discount * 100)}%</span>}
+                </SegmentedControlItem>
+              ))}
+            </SegmentedControl>
+          </div>
+        </fieldset>
 
-        <div className="flex flex-col gap-2">
-          <span className="text-sm">Term</span>
-          <SegmentedControl aria-label="Term" onValueChange={(v) => v && setTerm(Number(v))} value={String(term)}>
-            {terms.map((t) => (
-              <SegmentedControlItem key={t.months} value={String(t.months)}>
-                {t.months / 12} {t.months === 12 ? "year" : "years"}{t.discount > 0 && <span className="text-muted-foreground text-xs">−{Math.round(t.discount * 100)}%</span>}
+        <fieldset className="flex flex-col gap-2" disabled={sent}>
+          <legend className="mb-2 text-muted-foreground text-xs">Extras each month</legend>
+          {addons.map((a) => (
+            <div className="flex items-center justify-between gap-3" key={a.id}>
+              <span className="text-sm">
+                {a.name} <span className="text-muted-foreground text-xs">{money(a.price)} a {a.unit}</span>
+              </span>
+              <Stepper label={a.name.toLowerCase()} min={0} onChange={(n) => setExtras((e) => ({ ...e, [a.id]: n }))} value={extras[a.id] ?? 0} />
+            </div>
+          ))}
+        </fieldset>
+
+        <fieldset className="flex flex-col gap-3" disabled={sent}>
+          <legend className="mb-2 text-muted-foreground text-xs">Clauses</legend>
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <span>First month free</span>
+            <Switch aria-label="First month free" checked={freeMonth} onCheckedChange={setFreeMonth} />
+          </div>
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <span>Yearly price</span>
+            <SegmentedControl aria-label="Yearly price" onValueChange={(v) => v && setRise(v as "locked" | "3")} value={rise}>
+              <SegmentedControlItem size="sm" value="3">
+                +3% a year
               </SegmentedControlItem>
-            ))}
-          </SegmentedControl>
-        </div>
+              <SegmentedControlItem size="sm" value="locked">
+                Locked
+              </SegmentedControlItem>
+            </SegmentedControl>
+          </div>
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <span>Notice</span>
+            <SegmentedControl aria-label="Notice" onValueChange={(v) => v && setNotice(v)} value={notice}>
+              {["1", "2", "3"].map((n) => (
+                <SegmentedControlItem key={n} size="sm" value={n}>
+                  {n} mo
+                </SegmentedControlItem>
+              ))}
+            </SegmentedControl>
+          </div>
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <span>Break after year 1</span>
+            <Switch aria-label="Break after year 1" checked={breakClause} disabled={term === 12} onCheckedChange={setBreakClause} />
+          </div>
+        </fieldset>
       </section>
 
-      <section className="flex flex-col gap-4 rounded-xl border bg-card p-4">
+      <section className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-4">
         <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           <Fact label="First month" value={money(bills[0] ?? 0)} />
-          <Fact label={`From ${months[at % months.length]}`} value={money(bills[at] ?? 0)} />
+          <Fact label="Peak month" value={money(peak)} />
           <Fact label="Contract value" value={money(total)} />
-          <Fact label="Saved by the term" tone={saved > 0 ? "text-success" : undefined} value={money(saved)} />
+          <Fact label="Off the list price" tone={saved > 0 ? "text-success" : undefined} value={money(saved)} />
         </dl>
 
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-3">
-            <p className="font-medium text-sm">Billing, month by month</p>
-            <div className="flex items-center gap-2 text-sm">
-              <span className="text-muted-foreground">Add from {months[at % months.length]}</span>
-              <Stepper label="seats added later" onChange={setRampSeats} value={rampSeats} min={0} />
-            </div>
-          </div>
-          {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- dragging is a pointer extra; the marker is a keyboard slider */}
-          <div
-            className="relative flex h-44 cursor-ew-resize touch-none select-none items-end gap-px pt-8"
-            onPointerDown={(event) => {
-              event.currentTarget.setPointerCapture(event.pointerId);
-              setRampAt(monthFromX(event.clientX));
-            }}
-            onPointerMove={(event) => {
-              if (event.buttons) setRampAt(monthFromX(event.clientX));
-            }}
-            ref={track}
-          >
-            {bills.map((b, i) => (
-              <motion.div
-                animate={{ height: `${(b / peak) * 100}%` }}
-                className={cn("flex-1 rounded-t-[3px]", i >= at && rampSeats > 0 ? "bg-chart-1" : "bg-chart-1/45")}
-                initial={false}
-                // oxlint-disable-next-line react/no-array-index-key -- a month's place is its identity
-                key={i}
-                title={`${months[i % months.length]}: ${money(b)}`}
-                transition={reduce ? { duration: 0 } : spring.snappy}
-              />
-            ))}
-            <motion.div
-              animate={{ left: `${(at / term) * 100}%` }}
-              aria-label="Month the extra seats start"
-              aria-valuemax={term - 1}
-              aria-valuemin={1}
-              aria-valuenow={at}
-              aria-valuetext={months[at % months.length]}
-              className="focus-ring absolute inset-y-0 z-10 -ml-px w-0.5 cursor-ew-resize rounded-full bg-foreground"
-              initial={false}
-              onKeyDown={(event) => {
-                if (event.key === "ArrowRight") setRampAt(Math.min(term - 1, at + 1));
-                if (event.key === "ArrowLeft") setRampAt(Math.max(1, at - 1));
-              }}
-              role="slider"
-              tabIndex={0}
-              transition={reduce ? { duration: 0 } : spring.snappy}
-            >
-              <span className="absolute -top-0.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-foreground px-2 py-0.5 font-medium text-2xs text-background">
-                +{rampSeats} in {months[at % months.length]}
-              </span>
-            </motion.div>
-          </div>
-          <div className="flex justify-between font-mono text-2xs text-muted-foreground">
-            <span>{months[0]} · month 1</span>
-            <span>
-              {months[(term - 1) % months.length]} · month {term}
-            </span>
-          </div>
-        </div>
+        <SegmentedControl aria-label="View" className="self-start" onValueChange={(v) => v && setTab(v as Tab)} value={tab}>
+          <SegmentedControlItem size="sm" value="billing">
+            Billing
+          </SegmentedControlItem>
+          <SegmentedControlItem size="sm" value="contract">
+            Contract
+          </SegmentedControlItem>
+          <SegmentedControlItem size="sm" value="signing">
+            Signing {needsApproval && <span className="size-1.5 rounded-full bg-warning" />}
+          </SegmentedControlItem>
+        </SegmentedControl>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-          <ul className="flex flex-col gap-1.5">
-            {signers.map((s, i) => (
-              <li className="flex items-center gap-2 text-sm" key={s.name}>
-                <GradientAvatar name={s.name} size="sm" />
-                <span>{s.name}</span>
-                <span className="text-muted-foreground text-xs">{s.role}</span>
-                {sent && (
-                  <span className={cn("flex items-center gap-1 text-xs", i === 0 ? "text-success" : "text-muted-foreground")}>
-                    {i === 0 ? <CheckIcon className="size-3" variant="stroke" /> : null}
-                    {i === 0 ? "Signed" : "Waiting"}
-                  </span>
+        <ContentSwap className="flex flex-col gap-3" id={tab}>
+          {tab === "billing" && (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-medium text-sm">Billing, month by month</p>
+                <Button
+                  disabled={sent || live.length >= 3}
+                  onClick={() => {
+                    const used = new Set(live.map((r) => r.at));
+                    const at = [3, 9, 12, 18, 24, 30].find((m) => m < term && !used.has(m)) ?? 1;
+                    setRamps((all) => [...all, { at, id: nextId.current++, seats: 2 }]);
+                  }}
+                  size="sm"
+                  variant="outline"
+                >
+                  <PlusIcon className="size-3.5" variant="stroke" /> Add growth step
+                </Button>
+              </div>
+              {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- bars show their month on hover; the markers are keyboard sliders */}
+              <div className="relative flex h-48 select-none items-end gap-px pt-10" onPointerLeave={() => setHover(null)} ref={track}>
+                {bills.map((b, i) => (
+                  <motion.div
+                    animate={{ height: `${(b / peak) * 100}%` }}
+                    className={cn("relative flex-1 rounded-t-[3px] transition-colors", hover === i ? "bg-primary" : live.some((r) => r.at <= i) ? "bg-chart-1" : "bg-chart-1/45", b === extrasMonthly && freeMonth && i === 0 && "bg-success/50")}
+                    initial={false}
+                    // oxlint-disable-next-line react/no-array-index-key -- a month's place is its identity
+                    key={i}
+                    onPointerEnter={() => setHover(i)}
+                    transition={reduce ? { duration: 0 } : spring.snappy}
+                  />
+                ))}
+                {live.map((r) => (
+                  <motion.div
+                    animate={{ left: `${(r.at / term) * 100}%` }}
+                    aria-label={`Month ${r.seats} more seats start`}
+                    aria-valuemax={term - 1}
+                    aria-valuemin={1}
+                    aria-valuenow={r.at}
+                    aria-valuetext={month(r.at)}
+                    className={cn("focus-ring absolute inset-y-0 z-10 -ml-px w-0.5 touch-none rounded-full bg-foreground", sent ? "cursor-default" : "cursor-ew-resize")}
+                    initial={false}
+                    key={r.id}
+                    onKeyDown={(event) => {
+                      if (sent) return;
+                      if (event.key === "ArrowRight") setRamp(r.id, { at: Math.min(term - 1, r.at + 1) });
+                      else if (event.key === "ArrowLeft") setRamp(r.id, { at: Math.max(1, r.at - 1) });
+                      else if (event.key === "ArrowUp") setRamp(r.id, { seats: r.seats + 1 });
+                      else if (event.key === "ArrowDown") setRamp(r.id, { seats: Math.max(1, r.seats - 1) });
+                      else return;
+                      event.preventDefault();
+                    }}
+                    onPointerDown={(event) => {
+                      if (sent) return;
+                      event.currentTarget.setPointerCapture(event.pointerId);
+                      setDrag(r.id);
+                    }}
+                    onPointerMove={(event) => {
+                      if (drag === r.id) setRamp(r.id, { at: monthFromX(event.clientX) });
+                    }}
+                    onPointerUp={() => setDrag(null)}
+                    role="slider"
+                    tabIndex={0}
+                    transition={reduce || drag === r.id ? { duration: 0 } : spring.snappy}
+                  >
+                    <span className="absolute -top-0.5 left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-foreground py-0.5 pr-1 pl-2 font-medium text-2xs text-background">
+                      +{r.seats} in {month(r.at)}
+                      {!sent && (
+                        <button aria-label="Remove this growth step" className="rounded-full p-0.5 hover:bg-background/20" onClick={() => setRamps((all) => all.filter((x) => x.id !== r.id))} onPointerDown={(e) => e.stopPropagation()} type="button">
+                          <XIcon className="size-2.5" variant="stroke" />
+                        </button>
+                      )}
+                    </span>
+                  </motion.div>
+                ))}
+                <AnimatePresence>
+                  {hover !== null && (
+                    <motion.div
+                      animate={{ opacity: 1 }}
+                      className="pointer-events-none absolute top-0 z-20 -translate-x-1/2 rounded-lg border bg-popover px-2.5 py-1.5 text-xs shadow-md"
+                      exit={{ opacity: 0 }}
+                      initial={reduce ? false : { opacity: 0 }}
+                      style={{ left: `clamp(4rem, ${((hover + 0.5) / term) * 100}%, calc(100% - 4rem))` }}
+                      transition={{ duration: duration.fast }}
+                    >
+                      <span className="font-medium">
+                        {month(hover)}: {money(bills[hover] ?? 0)}
+                      </span>
+                      <span className="block text-muted-foreground tabular-nums">
+                        {plural(seatsAt(hover), "seat")}
+                        {extrasMonthly ? ` + ${money(extrasMonthly)} extras` : ""}
+                        {freeMonth && hover === 0 ? ", desks free" : ""}
+                      </span>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+              <div className="flex justify-between font-mono text-2xs text-muted-foreground">
+                <span>{months[0]} · month 1</span>
+                {term > 12 && <span>Year 2{rise === "3" ? " +3%" : ""}</span>}
+                {term > 24 && <span>Year 3{rise === "3" ? " +3%" : ""}</span>}
+                <span>month {term}</span>
+              </div>
+              <p className="text-muted-foreground text-xs">Drag a marker, or focus it and use ← → for the month and ↑ ↓ for the seats.</p>
+            </>
+          )}
+
+          {tab === "contract" && (
+            <article className="flex flex-col gap-3 rounded-lg border bg-background p-5 text-sm leading-relaxed">
+              <h2 className="font-semibold">Membership agreement</h2>
+              <p>
+                Between Meridian Works and <V>{customer}</V>, for space at <V>{location}</V> starting <V>{start}</V>.
+              </p>
+              <h3 className="font-medium text-muted-foreground text-xs uppercase tracking-wide">Space and fees</h3>
+              <p>
+                <V>{plural(seats, "seat")}</V> on the <V>{chosen?.name}</V> plan at <V>{money((chosen?.perSeat ?? 0) * (1 - discount))}</V> per seat each month
+                {discount > 0 && (
+                  <>
+                    , which includes <V>{Math.round(discount * 100)}% off</V> for a {term / 12}-year term
+                  </>
                 )}
-              </li>
-            ))}
-          </ul>
-          <CaesuraButton done="Sent for signature" onAct={() => setSent(true)} onUndo={() => setSent(false)} pending="Sending">
-            Send for signature
-          </CaesuraButton>
-        </div>
+                .{freeMonth && (
+                  <>
+                    {" "}
+                    The first month's desks are <V>free</V>.
+                  </>
+                )}{" "}
+                {rise === "3" ? (
+                  <>
+                    Desk fees rise <V>3% each year</V>.
+                  </>
+                ) : (
+                  <>
+                    Desk fees are <V>locked</V> for the whole term.
+                  </>
+                )}
+              </p>
+              {extrasMonthly > 0 && (
+                <p>
+                  Extras each month:{" "}
+                  {addons
+                    .filter((a) => extras[a.id])
+                    .map((a, i, arr) => (
+                      <React.Fragment key={a.id}>
+                        <V>
+                          {extras[a.id]} {a.name.toLowerCase()}
+                        </V>
+                        {i < arr.length - 1 ? ", " : ""}
+                      </React.Fragment>
+                    ))}{" "}
+                  for <V>{money(extrasMonthly)}</V>.
+                </p>
+              )}
+              {live.length > 0 && (
+                <>
+                  <h3 className="font-medium text-muted-foreground text-xs uppercase tracking-wide">Growth</h3>
+                  <ul className="list-disc pl-5">
+                    {live.map((r) => (
+                      <li key={r.id}>
+                        <V>{plural(r.seats, "more seat")}</V> from <V>{month(r.at)}</V>, at the same price per seat.
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              <h3 className="font-medium text-muted-foreground text-xs uppercase tracking-wide">Term</h3>
+              <p>
+                <V>{term} months</V>, worth <V>{money(total)}</V> in all. Either side gives <V>{plural(Number(notice), "month")}</V> notice before the end.
+                {breakClause && term > 12 && (
+                  <>
+                    {" "}
+                    {customer} may end it after <V>12 months</V> with the same notice.
+                  </>
+                )}
+              </p>
+            </article>
+          )}
+
+          {tab === "signing" && (
+            <div className="flex flex-col gap-3">
+              {gated.length > 0 && (
+                <div className={cn("flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm", needsApproval ? "border-warning/40 bg-warning/8" : "border-success/40 bg-success/5")}>
+                  {needsApproval ? <CircleAlertIcon className="size-4 text-warning" /> : <ShieldCheckIcon className="size-4 text-success" />}
+                  <span className="min-w-0 flex-1">
+                    {needsApproval ? `${approver} approves ${gated.join(" and ")} before it goes out.` : `${approver} approved ${gated.join(" and ")}.`}
+                  </span>
+                  {needsApproval && (
+                    <Button disabled={approval === "asked"} onClick={ask} size="sm" variant="outline">
+                      {approval === "asked" ? (
+                        <>
+                          <Spinner className="size-3.5" /> Waiting for {approver.split(" ")[0]}
+                        </>
+                      ) : (
+                        `Ask ${approver.split(" ")[0]}`
+                      )}
+                    </Button>
+                  )}
+                </div>
+              )}
+              <ul className="flex flex-col gap-2">
+                {signers.map((s) => {
+                  const done = events.some((e) => e.text === "Signed" && e.who === s.name);
+                  const opened = events.some((e) => e.who === s.name);
+                  return (
+                    <li className="flex items-center gap-3 rounded-lg border bg-background px-3 py-2 text-sm" key={s.name}>
+                      <GradientAvatar name={s.name} size="sm" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate">{s.name}</span>
+                        <span className="block truncate text-muted-foreground text-xs">{s.role}</span>
+                      </span>
+                      <AnimatePresence initial={false} mode="popLayout">
+                        <motion.span
+                          animate={{ opacity: 1, scale: 1 }}
+                          className={cn("flex items-center gap-1 text-xs", done ? "text-success" : opened ? "text-foreground" : "text-muted-foreground")}
+                          exit={{ opacity: 0, scale: 0.9 }}
+                          initial={reduce ? false : { opacity: 0, scale: 0.9 }}
+                          key={done ? "done" : opened ? "opened" : sent ? "sent" : "draft"}
+                          transition={{ duration: duration.fast, ease: ease.out }}
+                        >
+                          {done ? <CheckIcon className="size-3" variant="stroke" /> : opened ? <EyeIcon className="size-3" /> : sent ? <ClockIcon className="size-3" /> : null}
+                          {done ? "Signed" : opened ? "Reading it" : sent ? "Waiting" : "Not sent"}
+                        </motion.span>
+                      </AnimatePresence>
+                    </li>
+                  );
+                })}
+              </ul>
+              {events.length > 0 && (
+                <ol className="flex flex-col gap-1 border-l pl-3 text-xs">
+                  <AnimatePresence initial={false}>
+                    {events.map((e, i) => (
+                      <motion.li animate={{ opacity: 1, x: 0 }} initial={reduce ? false : { opacity: 0, x: -4 }} key={`${e.text}-${e.who ?? ""}-${i.toString()}`} transition={{ duration: duration.fast, ease: ease.out }}>
+                        {e.who ? `${e.who}: ` : ""}
+                        {e.text.toLowerCase()}
+                        <span className="text-muted-foreground"> · just now</span>
+                      </motion.li>
+                    ))}
+                  </AnimatePresence>
+                </ol>
+              )}
+              <div className="flex items-center justify-between gap-3 border-t pt-3">
+                <span className="text-muted-foreground text-xs">{signed === signers.length ? "Fully signed. Invoices start on the first month." : sent ? "Changes are locked while it's out for signature." : "Nothing goes out until you send it."}</span>
+                {needsApproval ? (
+                  <Button disabled size="sm">
+                    <SendIcon className="size-3.5" /> Send for signature
+                  </Button>
+                ) : (
+                  <CaesuraButton done="Sent for signature" key={gateKey} onAct={send} onUndo={unsend} pending="Sending" size="sm">
+                    Send for signature
+                  </CaesuraButton>
+                )}
+              </div>
+            </div>
+          )}
+        </ContentSwap>
       </section>
     </div>
   );

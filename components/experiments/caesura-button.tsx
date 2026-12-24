@@ -1,96 +1,199 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
-import { Button } from "@/components/base/button";
+import { buttonVariants } from "@/components/base/button";
+import { CheckIcon } from "@/components/base/icons";
+import { spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
+type Phase = "idle" | "breathing" | "done" | "stopped" | "undone";
+
+/** How long the ‖ stays before it folds back into the button. */
+const UNDO_MS = 5000;
+/** How long "Stopped" or "Taken back" shows before the button rests. */
+const NOTE_MS = 1500;
+
 /**
- * EXPERIMENT: the Caesura. An action that sends, pays or deletes takes a
- * visible breath before it happens: a thin line draws across the button,
- * and pressing again (or Escape) cuts it off. When it does happen, a ‖
- * mark stays beside the button for a few seconds as the way back.
+ * EXPERIMENT: the Caesura, a pause before a response.
+ *
+ * One button that changes shape instead of swapping pieces:
+ * - Press: it rounds into a pill, the label morphs to the pending wording,
+ *   and a breath fills it from the left. Press again, or Escape, to stop.
+ * - The breath completes: the action runs, the label morphs to the past
+ *   tense, and a ‖ splits off the button's right edge as the way back.
+ *   The ‖ drains over five seconds; hovering or focusing it holds it.
+ * - Then the ‖ folds back into the button and the button rests.
+ *
  * Shown on /experiments only; not used by the library yet.
  */
 export function CaesuraButton({
   children,
   pending,
+  done,
+  stopped = "Stopped, nothing happened",
+  undone = "Taken back",
   onAct,
   onUndo,
-  breath = 1400,
+  breath = 1600,
   variant = "default",
 }: {
   children: React.ReactNode;
-  /** What the button says while it breathes, like "Sending". */
+  /** The label while it breathes, like "Sending". */
   pending: string;
+  /** The label once it has happened, like "Sent". */
+  done: string;
+  stopped?: string;
+  undone?: string;
   onAct: () => void;
   onUndo?: () => void;
   breath?: number;
   variant?: "default" | "destructive";
 }) {
-  const [state, setState] = React.useState<"idle" | "breathing" | "done" | "stopped">("idle");
+  const [phase, setPhase] = React.useState<Phase>("idle");
+  const [held, setHeld] = React.useState(false);
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const reduce = useReducedMotion();
 
+  const later = (ms: number, next: () => void) => {
+    clearTimeout(timer.current ?? undefined);
+    timer.current = setTimeout(next, ms);
+  };
   React.useEffect(() => () => clearTimeout(timer.current ?? undefined), []);
 
+  // The ‖ drains while nobody is holding it, then folds away.
+  React.useEffect(() => {
+    if (phase !== "done" || held) return;
+    const drain = setTimeout(() => setPhase("idle"), UNDO_MS);
+    return () => clearTimeout(drain);
+  }, [phase, held]);
+
   const stop = () => {
-    clearTimeout(timer.current ?? undefined);
-    setState("stopped");
-    timer.current = setTimeout(() => setState("idle"), 1600);
+    setPhase("stopped");
+    later(NOTE_MS, () => setPhase("idle"));
   };
   const press = () => {
-    if (state === "breathing") return stop();
-    setState("breathing");
-    timer.current = setTimeout(() => {
+    if (phase === "breathing") return stop();
+    if (phase !== "idle") return;
+    setPhase("breathing");
+    later(breath, () => {
       onAct();
-      setState("done");
-      timer.current = setTimeout(() => setState("idle"), 5000);
-    }, breath);
+      setPhase("done");
+    });
+  };
+  const undo = () => {
+    onUndo?.();
+    setHeld(false);
+    setPhase("undone");
+    later(NOTE_MS, () => setPhase("idle"));
   };
 
+  const label =
+    phase === "breathing" ? pending : phase === "done" ? done : phase === "stopped" ? stopped : phase === "undone" ? undone : children;
+  const pill = phase === "breathing";
+  const quiet = phase === "stopped" || phase === "undone";
+  const split = phase === "done" && Boolean(onUndo);
+  const tone = buttonVariants({ variant });
+  const announce =
+    phase === "breathing"
+      ? `${pending}. Press again or Escape to stop.`
+      : phase === "done"
+        ? `${done}. Undo is there for five seconds.`
+        : quiet
+          ? String(label)
+          : "";
+
   return (
-    <span className="inline-flex items-center gap-2">
-      <Button
-        aria-live="polite"
-        className="relative overflow-hidden"
-        onClick={press}
-        onKeyDown={(event) => {
-          if (event.key === "Escape" && state === "breathing") stop();
-        }}
-        variant={variant}
-      >
-        {state === "breathing" ? `${pending}… press to stop` : state === "stopped" ? "Stopped. Nothing was sent" : children}
-        {state === "breathing" && (
-          <motion.span
-            animate={{ scaleX: 1 }}
-            className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-current opacity-70"
-            initial={{ scaleX: reduce ? 1 : 0 }}
-            transition={{ duration: breath / 1000, ease: "linear" }}
-          />
-        )}
-      </Button>
-      <AnimatePresence>
-        {state === "done" && onUndo && (
-          <motion.button
-            animate={{ opacity: [1, 1, 0.35] }}
-            aria-label="Undo"
-            className={cn("rounded-md px-1.5 py-0.5 font-mono text-lg text-muted-foreground leading-none transition-colors hover:bg-muted hover:text-foreground")}
-            exit={{ opacity: 0 }}
-            initial={{ opacity: 0 }}
-            onClick={() => {
-              clearTimeout(timer.current ?? undefined);
-              onUndo();
-              setState("idle");
-            }}
-            title="Undo"
-            transition={{ duration: 5, times: [0, 0.6, 1] }}
-            type="button"
-          >
-            ‖
-          </motion.button>
-        )}
-      </AnimatePresence>
-    </span>
+    <MotionConfig transition={reduce ? { duration: 0 } : spring.snappy}>
+      <motion.span className="inline-flex items-center" layout>
+        <motion.button
+          animate={{ borderRadius: pill ? 999 : split ? "8px 3px 3px 8px" : "8px 8px 8px 8px" }}
+          className={cn(
+            tone,
+            "z-10 overflow-hidden px-3",
+            quiet && "border-input bg-card text-muted-foreground shadow-none hover:not-data-disabled:bg-card",
+          )}
+          initial={false}
+          layout
+          onClick={press}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && phase === "breathing") {
+              event.preventDefault();
+              stop();
+            }
+          }}
+          type="button"
+        >
+          <AnimatePresence>
+            {pill && (
+              <motion.span
+                animate={{ scaleX: 1 }}
+                aria-hidden
+                className="absolute inset-0 origin-left border-current/40 border-r bg-current/16"
+                exit={{ opacity: 0, transition: { duration: 0.2 } }}
+                initial={{ scaleX: reduce ? 1 : 0 }}
+                transition={{ duration: breath / 1000, ease: [0.45, 0, 0.6, 1] }}
+              />
+            )}
+          </AnimatePresence>
+          <AnimatePresence initial={false} mode="popLayout">
+            <motion.span
+              animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+              className="relative inline-flex items-center gap-1.5"
+              exit={{ opacity: 0, y: -8, filter: "blur(3px)" }}
+              initial={reduce ? false : { opacity: 0, y: 8, filter: "blur(3px)" }}
+              key={phase}
+              layout="position"
+            >
+              {phase === "done" && <CheckIcon className="size-3.5" variant="stroke" />}
+              {label}
+              {pill && <span className="font-normal opacity-70">· stop</span>}
+            </motion.span>
+          </AnimatePresence>
+        </motion.button>
+        <AnimatePresence>
+          {split && (
+            <motion.button
+              animate={{ opacity: 1, x: 0, scale: 1, marginLeft: 3 }}
+              className={cn(tone, "gap-1.5 overflow-hidden rounded-l-[3px] rounded-r-lg px-2.5")}
+              exit={{ opacity: 0, x: -12, scale: 0.85, marginLeft: -24 }}
+              initial={{ opacity: 0, x: -12, scale: 0.85, marginLeft: -24 }}
+              key="undo"
+              layout
+              onBlur={() => setHeld(false)}
+              onClick={undo}
+              onFocus={() => setHeld(true)}
+              onPointerEnter={() => setHeld(true)}
+              onPointerLeave={() => setHeld(false)}
+              title="Undo"
+              type="button"
+            >
+              <CaesuraMark />
+              Undo
+              <motion.span
+                animate={{ scaleX: held ? 1 : 0 }}
+                aria-hidden
+                className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-current/50"
+                initial={{ scaleX: 1 }}
+                key={held ? "held" : "drain"}
+                transition={held || reduce ? { duration: 0.2 } : { duration: UNDO_MS / 1000, ease: "linear" }}
+              />
+            </motion.button>
+          )}
+        </AnimatePresence>
+        <span aria-live="polite" className="sr-only">
+          {announce}
+        </span>
+      </motion.span>
+    </MotionConfig>
+  );
+}
+
+/** The ‖ mark: two short upright strokes, the caesura in verse. */
+function CaesuraMark() {
+  return (
+    <svg aria-hidden className="size-3.5" fill="none" viewBox="0 0 14 14">
+      <path d="M5 2.5v9M9 2.5v9" stroke="currentColor" strokeLinecap="round" strokeWidth="1.6" />
+    </svg>
   );
 }

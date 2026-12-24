@@ -22,7 +22,7 @@ export function Experiments() {
       </header>
       <Trial
         idea="The Caesura"
-        line="A pause before a response. Anything that sends, pays or deletes takes a short visible breath you can cut off, and leaves a ‖ mark as the way back."
+        line="A pause before a response. Anything that sends, pays or deletes takes a short visible breath you can cut off. Once it happens, a ‖ splits off the button as the way back, and folds back in after five seconds."
       >
         <CaesuraPair />
       </Trial>
@@ -74,15 +74,15 @@ function CaesuraPair() {
       <Side label="Trial: the Caesura" trial>
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap gap-2">
-            <CaesuraButton onAct={() => note("Reminder sent to Fjord Robotics")} onUndo={() => note("Reminder taken back")} pending="Sending">
+            <CaesuraButton onAct={() => note("Reminder sent to Fjord Robotics")} onUndo={() => note("Reminder taken back")} done="Sent to Fjord Robotics" pending="Sending">
               Send reminder
             </CaesuraButton>
-            <CaesuraButton onAct={() => note("Booking deleted")} onUndo={() => note("Booking restored")} pending="Deleting" variant="destructive">
+            <CaesuraButton onAct={() => note("Booking deleted")} onUndo={() => note("Booking restored")} done="Deleted" pending="Deleting" variant="destructive">
               Delete booking
             </CaesuraButton>
           </div>
           <ul className="flex min-h-5 flex-col gap-0.5 text-muted-foreground text-xs">
-            {log.length === 0 && <li>Press, then press again before the line fills to stop it.</li>}
+            {log.length === 0 && <li>Press, then press again or hit Escape before it fills to stop it.</li>}
             {log.map((l, i) => (
               <li className={cn("flex items-center gap-1.5", i > 0 && "opacity-60")} key={`${l}-${log.length - i}`}>
                 {l.includes("back") || l.includes("restored") ? <XIcon className="size-3" variant="stroke" /> : <CheckIcon className="size-3 text-success" variant="stroke" />}

@@ -31,6 +31,7 @@ import NotchBarPreview from "../previews/blocks/notch-bar";
 import SaveBarPreview from "../previews/blocks/save-bar";
 import ChatComposerPreview from "../previews/blocks/chat-composer";
 import SelectionBarPreview from "../previews/blocks/selection-bar";
+import NotificationCenterPreview from "../previews/blocks/notification-center";
 import type { Entry } from "../types";
 
 const block = (...names: string[]) => names.map((n) => `components/blocks/${n}.tsx`);
@@ -75,4 +76,5 @@ export const blocks: Entry[] = [
   { Preview: SaveBarPreview, aka: ["unsaved changes", "dirty form", "form footer"], category: "Forms", dependencies: ["motion"], description: "Rises when a form has unsaved changes and counts them. Cmd S saves from anywhere while it shows.", files: block("save-bar"), name: "Save Bar", noWorstCase: true, section: "blocks", size: "md", slug: "save-bar" },
   { Preview: ChatComposerPreview, aka: ["message box", "mentions", "reply box"], category: "Work", description: "Where a message gets written: Enter sends, and @ offers the people who match.", files: block("chat-composer"), name: "Chat Composer", noWorstCase: true, section: "blocks", size: "md", slug: "chat-composer" },
   { Preview: SelectionBarPreview, aka: ["bulk actions", "batch", "multi-select"], category: "Records", dependencies: ["motion"], description: "Rises once something is picked, counts the selection and holds the bulk actions. Escape clears.", files: block("selection-bar"), name: "Selection Bar", noWorstCase: true, section: "blocks", size: "md", slug: "selection-bar" },
+  { Preview: NotificationCenterPreview, aka: ["bell", "notifications", "activity", "mentions"], category: "Work", dependencies: ["@ui-sdk/react", "motion"], description: "The bell with an unread count, and the list behind it by day or only mentions.", files: block("notification-center"), name: "Notification Center", noWorstCase: true, section: "blocks", size: "sm", slug: "notification-center" },
 ];

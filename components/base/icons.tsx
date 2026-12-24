@@ -185,6 +185,7 @@ import {
   PenLine as PenLineDuotone,
   Timer as TimerDuotone,
   ZapOff as ZapOffDuotone,
+  GripVertical as GripVerticalDuotone,
 } from "@keyline-icons/react/duotone";
 import {
   Archive as ArchiveFill,
@@ -372,6 +373,7 @@ import {
   PenLine as PenLineFill,
   Timer as TimerFill,
   ZapOff as ZapOffFill,
+  GripVertical as GripVerticalFill,
 } from "@keyline-icons/react/fill";
 import {
   Archive as ArchiveStroke,
@@ -435,6 +437,7 @@ import {
   Users as UsersStroke,
   Workflow as WorkflowStroke,
   X as XStroke,
+  GripVertical as GripVerticalStroke,
   AlarmClock as AlarmClockStroke,
   CalendarClock as CalendarClockStroke,
   Eraser as EraserStroke,
@@ -778,3 +781,4 @@ export const PenLineIcon = icon("PenLineIcon", { duotone: PenLineDuotone, fill: 
 export const TimerIcon = icon("TimerIcon", { duotone: TimerDuotone, fill: TimerFill, stroke: TimerStroke });
 export const ZapOffIcon = icon("ZapOffIcon", { duotone: ZapOffDuotone, fill: ZapOffFill, stroke: ZapOffStroke });
 export const PenSquareIcon = icon("PenSquareIcon", { duotone: SquarePenDuotone, fill: SquarePenFill, stroke: SquarePenStroke });
+export const GripVerticalIcon = icon("GripVerticalIcon", { duotone: GripVerticalDuotone, fill: GripVerticalFill, stroke: GripVerticalStroke });

@@ -53,6 +53,10 @@ import MoneyInputPreview from "../previews/components/money-input";
 import CodeEntryPreview from "../previews/components/code-entry";
 import PasswordFieldPreview from "../previews/components/password-field";
 import SplitButtonPreview from "../previews/components/split-button";
+import RatingPreview from "../previews/components/rating";
+import SlotPickerPreview from "../previews/components/slot-picker";
+import SuggestedEditsPreview from "../previews/components/suggested-edits";
+import UploadQueuePreview from "../previews/components/upload-queue";
 import type { Entry } from "../types";
 
 const ui = (...names: string[]) => names.map((n) => `components/base/${n}.tsx`);
@@ -125,4 +129,8 @@ export const components: Entry[] = [
   { Preview: CodeEntryPreview, aka: ["otp", "one-time code", "verification"], category: "Forms", dependencies: ["motion"], description: "A one-time code that is checked when full. A pasted code lands digit by digit; a right one turns green left to right.", files: ui("code-entry"), name: "Code Entry", noWorstCase: true, section: "components", size: "sm", slug: "code-entry" },
   { Preview: PasswordFieldPreview, aka: ["new password", "strength"], category: "Forms", dependencies: ["motion"], description: "Show and hide, and for new passwords a ring around the eye that fills as the password gets stronger.", files: ui("password-field"), name: "Password Field", noWorstCase: true, section: "components", size: "sm", slug: "password-field" },
   { Preview: SplitButtonPreview, aka: ["button menu", "dropdown button"], category: "Actions", dependencies: ["motion"], description: "A main action with related ones in a menu. Whichever runs, the button names it and fills while it works.", files: ui("split-button"), name: "Split Button", noWorstCase: true, section: "components", size: "sm", slug: "split-button" },
+  { Preview: RatingPreview, aka: ["stars", "feedback", "score"], category: "Forms", dependencies: ["motion"], description: "One to five stars. The gold follows the pointer across the row and settles on a whole star, with a word for each.", files: ui("rating"), name: "Rating", noWorstCase: true, section: "components", size: "sm", slug: "rating" },
+  { Preview: SlotPickerPreview, aka: ["time range", "booking", "room booking"], category: "Forms", dependencies: ["motion"], description: "A day as a strip: drag across free time to book it. It stops at the next booking, and arrows move or resize it.", files: ui("slot-picker"), name: "Slot Picker", noWorstCase: true, section: "components", size: "md", slug: "slot-picker" },
+  { Preview: SuggestedEditsPreview, aka: ["track changes", "review", "redline"], category: "Forms", dependencies: ["motion"], description: "Proposed changes shown in place. A accepts, R rejects, and accepted words dry from violet into plain text.", files: ui("suggested-edits"), name: "Suggested Edits", noWorstCase: true, section: "components", size: "md", slug: "suggested-edits" },
+  { Preview: UploadQueuePreview, aka: ["file upload", "dropzone", "attachments"], category: "Forms", dependencies: ["motion"], description: "Files on their way up. Drag waiting files to change what uploads next; finished ones fold into a stack.", files: ui("upload-queue"), name: "Upload Queue", noWorstCase: true, section: "components", size: "md", slug: "upload-queue" },
 ];

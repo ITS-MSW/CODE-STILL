@@ -1,0 +1,187 @@
+"use client";
+
+import { AnimatePresence, motion, Reorder, useReducedMotion } from "motion/react";
+import * as React from "react";
+import { FileIcon } from "@/components/base/file-icon";
+import { CheckIcon, CloudUploadIcon, GripVerticalIcon, RotateCcwIcon, XIcon } from "@/components/base/icons";
+import { spring } from "@/lib/motion";
+import { cn } from "@/lib/utils";
+
+export type UploadStatus = "waiting" | "uploading" | "done" | "failed";
+
+export interface UploadItem {
+  id: string;
+  name: string;
+  /** Size in bytes. */
+  size: number;
+  status: UploadStatus;
+  /** 0 to 1 while uploading. */
+  progress?: number;
+  error?: string;
+}
+
+export interface UploadQueueProps {
+  items: UploadItem[];
+  /** New order of the waiting files, top first. The top one uploads next. */
+  onReorder: (waitingIds: string[]) => void;
+  onAdd: (files: File[]) => void;
+  onRetry: (id: string) => void;
+  onRemove: (id: string) => void;
+  accept?: string;
+  hint?: string;
+  className?: string;
+}
+
+const size = (bytes: number) =>
+  bytes >= 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : bytes >= 1e3 ? `${Math.round(bytes / 1e3)} KB` : `${bytes} B`;
+
+/**
+ * Files on their way up, as a queue you can steer.
+ *
+ * Waiting files can be dragged into a new order, and the top one goes
+ * next, so the contract can jump ahead of the photos. Finished files fold
+ * into a small stack at the bottom that opens on click, so the list only
+ * ever shows what still needs attention.
+ */
+export function UploadQueue({ items, onReorder, onAdd, onRetry, onRemove, accept, hint, className }: UploadQueueProps) {
+  const [over, setOver] = React.useState(false);
+  const [open, setOpen] = React.useState(false);
+  const inputRef = React.useRef<HTMLInputElement>(null);
+  const reduce = useReducedMotion();
+  const active = items.filter((i) => i.status === "uploading" || i.status === "failed");
+  const waiting = items.filter((i) => i.status === "waiting");
+  const done = items.filter((i) => i.status === "done");
+
+  const row = (item: UploadItem, draggable: boolean) => (
+    <div className="flex items-center gap-2.5 px-2 py-1.5">
+      {draggable ? (
+        <GripVerticalIcon aria-hidden className="size-3.5 shrink-0 cursor-grab text-muted-foreground active:cursor-grabbing" variant="stroke" />
+      ) : (
+        <span className="w-3.5 shrink-0" />
+      )}
+      <FileIcon name={item.name} showType />
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex items-baseline justify-between gap-2 text-sm">
+          <span className="truncate">{item.name}</span>
+          <span className={cn("shrink-0 text-xs tabular-nums", item.status === "failed" ? "text-destructive-foreground" : "text-muted-foreground")}>
+            {item.status === "failed" ? (item.error ?? "Failed") : item.status === "uploading" ? `${Math.round((item.progress ?? 0) * 100)}%` : size(item.size)}
+          </span>
+        </div>
+        {item.status === "uploading" && (
+          <div className="h-1 overflow-hidden rounded-full bg-muted">
+            <div
+              className="h-full origin-left rounded-full bg-primary transition-[scale] duration-(--duration-slow) ease-out motion-reduce:transition-none"
+              style={{ scale: `${item.progress ?? 0} 1` }}
+            />
+          </div>
+        )}
+      </div>
+      {item.status === "failed" && (
+        <button aria-label={`Retry ${item.name}`} className="focus-ring rounded-sm p-1 text-muted-foreground hover:text-foreground" onClick={() => onRetry(item.id)} type="button">
+          <RotateCcwIcon className="size-3.5" variant="stroke" />
+        </button>
+      )}
+      <button aria-label={`Remove ${item.name}`} className="focus-ring rounded-sm p-1 text-muted-foreground hover:text-foreground" onClick={() => onRemove(item.id)} type="button">
+        <XIcon className="size-3.5" variant="stroke" />
+      </button>
+    </div>
+  );
+
+  const enter = reduce ? false : { opacity: 0, y: -6 };
+
+  return (
+    <div className={cn("flex w-full flex-col gap-2", className)}>
+      <button
+        className={cn(
+          "focus-ring flex flex-col items-center gap-1 rounded-lg border border-dashed px-4 py-5 text-center transition-colors duration-(--duration-fast)",
+          over ? "border-primary bg-primary/6" : "hover:bg-accent/40",
+        )}
+        onClick={() => inputRef.current?.click()}
+        onDragLeave={() => setOver(false)}
+        onDragOver={(event) => {
+          event.preventDefault();
+          setOver(true);
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          setOver(false);
+          onAdd(Array.from(event.dataTransfer.files));
+        }}
+        type="button"
+      >
+        <CloudUploadIcon className={cn("size-5 transition-transform duration-(--duration-base)", over ? "-translate-y-0.5 text-primary" : "text-muted-foreground")} />
+        <span className="font-medium text-sm">{over ? "Drop to add to the queue" : "Drop files or click to choose"}</span>
+        {hint && <span className="text-muted-foreground text-xs">{hint}</span>}
+      </button>
+      <input accept={accept} className="hidden" multiple onChange={(e) => onAdd(Array.from(e.target.files ?? []))} ref={inputRef} type="file" />
+
+      <ul className="flex flex-col">
+        <AnimatePresence initial={false}>
+          {active.map((item) => (
+            <motion.li animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0 }} initial={enter} key={item.id} layout={!reduce} transition={spring.snappy}>
+              {row(item, false)}
+            </motion.li>
+          ))}
+        </AnimatePresence>
+      </ul>
+
+      {waiting.length > 0 && (
+        <div className="flex flex-col gap-0.5">
+          <p className="px-2 text-2xs text-muted-foreground uppercase tracking-wide">Up next · drag to change the order</p>
+          <Reorder.Group as="ul" axis="y" className="flex flex-col" onReorder={(next: UploadItem[]) => onReorder(next.map((i) => i.id))} values={waiting}>
+            {waiting.map((item) => (
+              <Reorder.Item
+                className="rounded-md bg-card data-[dragging]:shadow-md"
+                dragTransition={{ bounceDamping: 30, bounceStiffness: 500 }}
+                key={item.id}
+                value={item}
+                whileDrag={{ scale: 1.02 }}
+              >
+                {row(item, true)}
+              </Reorder.Item>
+            ))}
+          </Reorder.Group>
+        </div>
+      )}
+
+      {done.length > 0 && (
+        <div className="flex flex-col">
+          <button
+            aria-expanded={open}
+            className="focus-ring group relative mx-2 mt-1 flex items-center gap-2 rounded-md border bg-card px-2.5 py-1.5 text-start text-sm shadow-xs"
+            onClick={() => setOpen((o) => !o)}
+            type="button"
+          >
+            {/* The cards behind the top one make the stack. */}
+            {!open && done.length > 1 && (
+              <>
+                <span aria-hidden className="absolute inset-x-1.5 -bottom-1 -z-10 h-full rounded-md border bg-card" />
+                {done.length > 2 && <span aria-hidden className="absolute inset-x-3 -bottom-2 -z-20 h-full rounded-md border bg-card" />}
+              </>
+            )}
+            <CheckIcon className="size-3.5 text-success-foreground" variant="stroke" />
+            <span className="flex-1">
+              {done.length} uploaded
+            </span>
+            <span className="text-muted-foreground text-xs">{open ? "Hide" : "Show"}</span>
+          </button>
+          <AnimatePresence initial={false}>
+            {open && (
+              <motion.ul
+                animate={{ height: "auto", opacity: 1 }}
+                className="overflow-hidden"
+                exit={{ height: 0, opacity: 0 }}
+                initial={reduce ? false : { height: 0, opacity: 0 }}
+                transition={spring.snappy}
+              >
+                {done.map((item) => (
+                  <li key={item.id}>{row(item, false)}</li>
+                ))}
+              </motion.ul>
+            )}
+          </AnimatePresence>
+        </div>
+      )}
+    </div>
+  );
+}

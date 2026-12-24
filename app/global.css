@@ -163,6 +163,7 @@
   --animate-pulse-dot: pulse-dot 2s var(--ease-in-out) infinite;
   --animate-nudge: nudge 0.32s var(--ease-out);
   --animate-drop: drop var(--duration-slow) var(--ease-out) both;
+  --animate-ink-dry: ink-dry 1.2s var(--ease-out) both;
 
   /* Type scale: back-office density (13px UI text) */
   --text-2xs: 0.6875rem;
@@ -243,6 +244,13 @@
     from {
       opacity: 0;
       transform: translateY(-0.4em) scale(0.92);
+    }
+  }
+
+  /* Freshly accepted text: starts in the accent, settles to body ink. */
+  @keyframes ink-dry {
+    from {
+      color: var(--color-primary);
     }
   }
 

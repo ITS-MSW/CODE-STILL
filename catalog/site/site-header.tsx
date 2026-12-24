@@ -22,6 +22,9 @@ export function SiteHeader() {
         </Link>
         <SectionNav sections={sections} />
         <div className="flex-1" />
+        <Link className="focus-ring rounded-md px-2 py-1 text-muted-foreground text-sm transition-colors hover:text-foreground max-md:hidden" href="/experiments">
+          Experiments
+        </Link>
         <SearchCommand items={items} />
         <ThemeSwitch />
         <AppearanceMenu />

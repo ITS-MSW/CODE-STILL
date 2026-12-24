@@ -651,15 +651,6 @@
 }
 
 /* Hides the scrollbar but keeps scrolling (tab rows, chip rows) */
-/*
- * EXPERIMENT (not rolled out): the Still Mark cut. The top-right corner is
- * cut on the diagonal, like the opening in the MSW symbol. Size with
- * --still-cut. See /experiments; don't use it in components yet.
- */
-@utility still-cut {
-  clip-path: polygon(0 0, calc(100% - var(--still-cut, 8px)) 0, 100% var(--still-cut, 8px), 100% 100%, 0 100%);
-}
-
 @utility scrollbar-none {
   scrollbar-width: none;
   &::-webkit-scrollbar {

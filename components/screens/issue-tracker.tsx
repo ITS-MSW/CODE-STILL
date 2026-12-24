@@ -76,7 +76,11 @@ export interface Issue {
 }
 
 export interface IssueTrackerProps {
+  /** The company or workspace shown above the team. */
+  workspace: string;
   team: { name: string; key: string };
+  /** The current cycle or sprint, shown under the views. */
+  cycle: { name: string; ends: string; left: string };
   me: string;
   people: IssuePerson[];
   labels: IssueLabel[];
@@ -440,6 +444,8 @@ const inView = (view: IssueView, i: Issue, me: string) =>
   view === "mine" ? i.assignee === me : view === "active" ? i.status !== "backlog" : view === "backlog" ? i.status === "backlog" : true;
 
 export function IssueTracker({
+  workspace,
+  cycle,
   team,
   me,
   people,
@@ -743,7 +749,7 @@ export function IssueTracker({
       <div className="flex items-center gap-2 px-1.5 pb-3">
         <span className="flex size-7 items-center justify-center rounded-lg bg-status-blue font-semibold text-[11px] text-white">{team.key.slice(0, 2)}</span>
         <div className="min-w-0 flex-1 leading-tight">
-          <div className="truncate font-medium">Kestrel</div>
+          <div className="truncate font-medium">{workspace}</div>
           <div className="truncate text-muted-foreground text-xs">{team.name} team</div>
         </div>
         {onClose && (
@@ -795,7 +801,7 @@ export function IssueTracker({
           );
         })}
       </nav>
-      <div className="mt-6 px-2.5 font-medium text-muted-foreground text-xs">Cycle 42 · ends Oct 30</div>
+      <div className="mt-6 px-2.5 font-medium text-muted-foreground text-xs">{cycle.name} · ends {cycle.ends}</div>
       <div className="mx-2.5 mt-2">
         <div className="flex h-1.5 overflow-hidden rounded-full bg-muted">
           <div className="h-full bg-status-blue" style={{ width: `${(issues.filter((i) => i.status === "done").length / Math.max(1, issues.length)) * 100}%` }} />
@@ -806,7 +812,7 @@ export function IssueTracker({
           <span>
             {issues.filter((i) => i.status === "done").length} of {issues.length} done
           </span>
-          <span>6 days left</span>
+          <span>{cycle.left}</span>
         </div>
       </div>
       <div className="mt-auto flex flex-col gap-1.5 px-2.5 text-muted-foreground text-xs">

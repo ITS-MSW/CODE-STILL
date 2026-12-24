@@ -78,7 +78,7 @@ data and components; components receive everything through props.
    calendar week and month, gantt timeline, note editor (Tiptap), file grid
    with drop zone, workflow canvas, empty states, 403 page, undo toast,
    user menu, date picker with quick picks
-5. **Showcase:** devl-style catalogue with live previews, code, light and
+5. **Showcase:** catalogue with live previews, code, light and
    dark, widths, and a Demo / Worst case data toggle on every preview
 
 ## Quality gates (every item)

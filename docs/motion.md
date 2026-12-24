@@ -36,11 +36,6 @@ Used by Tabs and SegmentedControl through `components/base/sliding-pill.tsx`.
 - The thumb squishes along its path in proportion to its speed.
 - A value bubble rises above the thumb while dragging or focused from the keyboard, and the label's own value fades so the two never overlap.
 
-## Redline and upload tray
-
-- Redline: accept and reject chips scale in from below the change; after the first, moving to the next change shows its chip at once. Decisions blur in, the counter rolls, Accept all resolves in a short cascade, and one undo takes a whole batch back.
-- Upload tray: rows tumble in from the drop zone with a small tilt, the bar fills on a soft spring, a finished row collapses its bar and shows a check, a failed row tints and offers Retry.
-
 ## Checklist for a new animation
 
 1. Does it explain something? If not, cut it.

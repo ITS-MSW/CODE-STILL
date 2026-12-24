@@ -20,7 +20,7 @@ None yet. When one is added, list it here with the reason UI SDK could not do it
 
 ## Our own
 
-alert, badge, breadcrumb, button-group, card, count-badge, empty, file-icon, frame, gradient-avatar, kbd, number-ticker, property-list, radio-card, redline, relative-time, segmented-progress, signal-bars, skeleton, sliding-pill, spinner, stage-stepper, stat, status-pill, table, tag, upload-tray.
+alert, badge, breadcrumb, button-group, card, count-badge, empty, file-icon, frame, gradient-avatar, kbd, number-ticker, property-list, radio-card, relative-time, segmented-progress, signal-bars, skeleton, sliding-pill, spinner, stage-stepper, stat, status-pill, table, tag, upload-tray.
 
 ## Working with UI SDK
 

@@ -1,6 +1,6 @@
 import type * as React from "react";
 
-export const SECTIONS = ["foundations", "components", "charts", "blocks", "screens"] as const;
+export const SECTIONS = ["foundations", "components", "charts", "blocks"] as const;
 export type Section = (typeof SECTIONS)[number];
 
 /** Which dataset a preview renders. "worst" is the break-ui stress data. */

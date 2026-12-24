@@ -30,7 +30,6 @@ import ProgressPreview from "../previews/components/progress";
 import PropertyListPreview from "../previews/components/property-list";
 import RadioCardPreview from "../previews/components/radio-card";
 import RadioGroupPreview from "../previews/components/radio-group";
-import RedlinePreview from "../previews/components/redline";
 import RelativeTimePreview from "../previews/components/relative-time";
 import SegmentedControlPreview from "../previews/components/segmented-control";
 import SegmentedProgressPreview from "../previews/components/segmented-progress";
@@ -49,20 +48,6 @@ import ToastPreview from "../previews/components/toast";
 import ToggleGroupPreview from "../previews/components/toggle-group";
 import ToolbarPreview from "../previews/components/toolbar";
 import TooltipPreview from "../previews/components/tooltip";
-import UploadTrayPreview from "../previews/components/upload-tray";
-import TagInputPreview from "../previews/components/tag-input";
-import MoneyInputPreview from "../previews/components/money-input";
-import PhoneFieldPreview from "../previews/components/phone-field";
-import PasswordStrengthPreview from "../previews/components/password-strength";
-import CodeEntryPreview from "../previews/components/code-entry";
-import ColourFieldPreview from "../previews/components/colour-field";
-import TimeWheelPreview from "../previews/components/time-wheel";
-import StarAndEmojiRatingPreview from "../previews/components/star-and-emoji-rating";
-import SignaturePadPreview from "../previews/components/signature-pad";
-import SplitButtonPreview from "../previews/components/split-button";
-import OverflowBreadcrumbPreview from "../previews/components/overflow-breadcrumb";
-import ShortcutSheetPreview from "../previews/components/shortcut-sheet";
-import TypingIndicatorsPreview from "../previews/components/typing-indicators";
 import type { Entry } from "../types";
 
 const ui = (...names: string[]) => names.map((n) => `components/base/${n}.tsx`);
@@ -130,21 +115,4 @@ export const components: Entry[] = [
   { Preview: ProgressPreview, aka: ["meter", "spinner"], category: "Feedback", dependencies: base, description: "Progress, meters and spinners.", files: ui("progress", "meter", "spinner"), name: "Progress & Meter", section: "components", slug: "progress", size: "sm", noWorstCase: true },
   { Preview: SegmentedProgressPreview, aka: ["wizard steps"], category: "Feedback", description: "Wizard progress as segments that fill in.", files: ui("segmented-progress"), name: "Segmented Progress", section: "components", slug: "segmented-progress", noWorstCase: true },
   { Preview: StagePreview, aka: ["pipeline"], category: "Feedback", description: "A pipeline of stages. Click one to move the record there.", files: ui("stage-stepper"), name: "Stage Stepper", section: "components", slug: "stage-stepper", size: "md" },
-  // Workflows
-  { Preview: RedlinePreview, aka: ["suggested edits", "diff", "review"], category: "Workflows", dependencies: ["motion"], description: "Suggested edits to accept or reject one by one, with the reason beside each, Accept all and undo.", files: ui("redline", "kbd", "button"), name: "Redline", section: "components", slug: "redline", size: "md" },
-  { Preview: UploadTrayPreview, aka: ["upload", "dropzone", "file upload"], category: "Workflows", dependencies: ["motion"], description: "A drop zone with live progress, time left, retry on failure and a check when done.", files: ui("upload-tray", "file-icon"), name: "Upload Tray", section: "components", slug: "upload-tray", size: "md", height: 460 },
-  // Adapted from devl.dev (see NOTICE.md)
-  { Preview: TagInputPreview, aka: ["chips", "tokens", "labels"], category: "Forms", dependencies: ["motion"], description: "Type to add tags, with suggestions, paste to add many, Backspace to edit the last one.", files: ["components/base/tag-input.tsx"], name: "Tag Input", noWorstCase: true, section: "components", size: "md", slug: "tag-input" },
-  { Preview: MoneyInputPreview, aka: ["currency", "amount", "price"], category: "Forms", dependencies: ["motion"], description: "An amount that formats as you type, with a currency menu that keeps the value.", files: ["components/base/money-input.tsx"], name: "Money Input", noWorstCase: true, section: "components", size: "sm", slug: "money-input" },
-  { Preview: PhoneFieldPreview, aka: ["telephone", "country code"], category: "Forms", dependencies: ["motion"], description: "A phone number with a searchable country picker that formats the number for that country.", files: ["components/base/phone-field.tsx"], name: "Phone Field", noWorstCase: true, section: "components", size: "sm", slug: "phone-field" },
-  { Preview: PasswordStrengthPreview, aka: ["new password", "rules"], category: "Forms", dependencies: ["motion"], description: "A new password with a strength bar and rules that tick off as you type.", files: ["components/base/password-strength.tsx"], name: "Password Strength", noWorstCase: true, section: "components", size: "sm", slug: "password-strength" },
-  { Preview: CodeEntryPreview, aka: ["one-time code", "verification"], category: "Forms", dependencies: ["motion"], description: "A six-digit code with paste support, a check that shakes on a wrong code and a resend timer.", files: ["components/base/code-entry.tsx"], name: "Code Entry", noWorstCase: true, section: "components", size: "sm", slug: "code-entry" },
-  { Preview: ColourFieldPreview, aka: ["color picker", "oklch"], category: "Forms", dependencies: ["motion"], description: "A colour picker on a lightness and chroma plane, with a hue strip, swatches and hex input.", files: ["components/base/colour-field.tsx"], name: "Colour Field", noWorstCase: true, section: "components", size: "sm", slug: "colour-field" },
-  { Preview: TimeWheelPreview, aka: ["time picker", "schedule"], category: "Forms", dependencies: ["motion"], description: "Hours and minutes on scrolling wheels with momentum, plus weekday toggles for a schedule.", files: ["components/base/time-wheel.tsx"], name: "Time Wheel", noWorstCase: true, section: "components", size: "md", slug: "time-wheel" },
-  { Preview: StarAndEmojiRatingPreview, aka: ["stars", "feedback", "emoji"], category: "Forms", dependencies: ["motion"], description: "A star rating and an emoji scale with hover previews and arrow keys.", files: ["components/base/star-and-emoji-rating.tsx"], name: "Rating", noWorstCase: true, section: "components", size: "sm", slug: "star-and-emoji-rating" },
-  { Preview: SignaturePadPreview, aka: ["sign", "e-signature"], category: "Forms", dependencies: ["motion"], description: "Draw or type a signature, undo strokes, then sign with a timestamp.", files: ["components/base/signature-pad.tsx"], name: "Signature Pad", noWorstCase: true, section: "components", size: "md", slug: "signature-pad" },
-  { Preview: SplitButtonPreview, aka: ["button menu", "dropdown button"], category: "Actions", dependencies: ["motion"], description: "A main action with a menu of related ones beside it, and a pending state while it runs.", files: ["components/base/split-button.tsx"], name: "Split Button", noWorstCase: true, section: "components", size: "sm", slug: "split-button" },
-  { Preview: OverflowBreadcrumbPreview, aka: ["path", "collapsed breadcrumb"], category: "Navigation", dependencies: ["motion"], description: "A breadcrumb that folds middle steps into a menu when space runs out, with rename in place.", files: ["components/base/overflow-breadcrumb.tsx"], name: "Overflow Breadcrumb", noWorstCase: true, section: "components", size: "md", slug: "overflow-breadcrumb" },
-  { Preview: ShortcutSheetPreview, aka: ["keyboard shortcuts", "hotkeys"], category: "Overlays", dependencies: ["motion"], description: "Every shortcut grouped and searchable, with Mac or Windows keys picked for the reader.", files: ["components/base/shortcut-sheet.tsx"], name: "Shortcut Sheet", noWorstCase: true, section: "components", size: "md", slug: "shortcut-sheet" },
-  { Preview: TypingIndicatorsPreview, aka: ["presence", "is typing"], category: "Feedback", dependencies: ["motion"], description: "Who is typing, as dots, avatars or a line, that come and go smoothly.", files: ["components/base/typing-indicators.tsx"], name: "Typing Indicators", noWorstCase: true, section: "components", size: "sm", slug: "typing-indicators" },
 ];

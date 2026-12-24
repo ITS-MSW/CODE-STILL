@@ -15,6 +15,7 @@ Next.js 16 (App Router), React 19, Tailwind CSS 4, UI SDK for behavior, bklit fo
 - **Icons only through `components/base/icons.tsx`** (Keyline Icons, duotone by default).
 - **`components/` never imports from `catalog/` or `demo/`.** Components take data through props.
 - **Motion:** transform and opacity, token curves, a reduced-motion path on anything that moves. See [docs/motion.md](docs/motion.md).
+- **devl.dev is a quality reference only.** Never copy its code, structure, layouts, interactions or demo content, and never port from its registry. Everything here is designed in this repo, from our tokens and motion spec, with at least one interaction of our own.
 - **Never use the Stillia mascot, or the MSW logo or wordmark,** unless the owner asks.
 - **Commits:** one per coherent change (a component, a fix area, a doc set), authored as the repo owner, no co-author lines.
 

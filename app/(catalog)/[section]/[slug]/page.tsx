@@ -2,9 +2,12 @@ import { ArrowLeftIcon, ArrowRightIcon } from "@/components/base/icons";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { allEntries, entryNumber, getEntry, neighbors, slugify } from "@/catalog/registry";
+import { allEntries, getEntry, neighbors } from "@/catalog/registry";
 import { highlightFile } from "@/catalog/site/highlight";
 import { PreviewFrame } from "@/catalog/site/preview-frame";
+
+/** The first sentence: what it is, nothing more. */
+const purpose = (text: string) => text.split(/(?<=\.)\s/)[0] ?? text;
 
 export function generateStaticParams() {
   return allEntries.map((e) => ({ section: e.section, slug: e.slug }));
@@ -27,52 +30,19 @@ export default async function EntryPage({ params }: PageProps<"/[section]/[slug]
 
   return (
     <div className="mx-auto max-w-[90rem] px-4 sm:px-6">
-      <header className="flex flex-col gap-3 py-10">
-        <nav aria-label="Breadcrumb" className="flex gap-2 font-mono text-muted-foreground text-xs">
-          <Link className="hover:text-foreground" href={`/${entry.section}`}>
-            {entry.section}
-          </Link>
-          <span aria-hidden>/</span>
-          <Link className="hover:text-foreground" href={`/${entry.section}#${slugify(entry.category)}`}>
-            {entry.category.toLowerCase()}
-          </Link>
-          <span aria-hidden>/</span>
-          <span>#{entryNumber(entry)}</span>
-        </nav>
-        <h1 className="font-semibold text-3xl tracking-tighter sm:text-4xl">{entry.name}</h1>
-        <p className="max-w-2xl text-pretty text-base text-muted-foreground">{entry.description}</p>
-        {entry.aka && (
-          <p className="font-mono text-muted-foreground text-xs">
-            aka <span className="text-subtle-foreground">{entry.aka.join(" · ")}</span>
-          </p>
-        )}
+      <header className="flex flex-col gap-1.5 py-10">
+        <h1 className="font-semibold text-3xl tracking-tighter">{entry.name}</h1>
+        <p className="max-w-2xl text-muted-foreground">{purpose(entry.description)}</p>
       </header>
 
       <PreviewFrame files={files} height={entry.height ?? 420} noWorstCase={entry.noWorstCase} slug={entry.slug} />
 
-      <section className="grid gap-8 py-12 md:grid-cols-3">
-        <div>
-          <h2 className="mb-2 font-medium text-sm">Files</h2>
-          <ul className="flex flex-col gap-1 font-mono text-muted-foreground text-xs">
-            {entry.files.map((f) => (
-              <li key={f}>{f}</li>
-            ))}
-          </ul>
-        </div>
-        <div>
-          <h2 className="mb-2 font-medium text-sm">Dependencies</h2>
-          <p className="font-mono text-muted-foreground text-xs">
-            {entry.dependencies?.length ? entry.dependencies.join(", ") : "Only React and Tailwind"}
-          </p>
-        </div>
-        <div>
-          <h2 className="mb-2 font-medium text-sm">Usage</h2>
-          <p className="text-muted-foreground text-sm">
-            The Code tab opens on the preview file, which shows the component used with real props. The other tabs
-            hold the component source.
-          </p>
-        </div>
-      </section>
+      <p className="flex flex-wrap gap-x-4 gap-y-1 py-6 font-mono text-muted-foreground text-xs">
+        {entry.files.map((f) => (
+          <span key={f}>{f}</span>
+        ))}
+        {entry.dependencies?.length ? <span className="text-subtle-foreground">{entry.dependencies.join(" · ")}</span> : null}
+      </p>
 
       <nav aria-label="More items" className="grid gap-3 border-t py-8 sm:grid-cols-2">
         {previous ? (
@@ -82,8 +52,7 @@ export default async function EntryPage({ params }: PageProps<"/[section]/[slug]
           >
             <ArrowLeftIcon className="size-4 text-muted-foreground" />
             <span>
-              <span className="block text-muted-foreground text-xs">Previous</span>
-              {previous.name}
+                            {previous.name}
             </span>
           </Link>
         ) : (
@@ -95,8 +64,7 @@ export default async function EntryPage({ params }: PageProps<"/[section]/[slug]
             href={`/${next.section}/${next.slug}`}
           >
             <span>
-              <span className="block text-muted-foreground text-xs">Next</span>
-              {next.name}
+                            {next.name}
             </span>
             <ArrowRightIcon className="size-4 text-muted-foreground" />
           </Link>

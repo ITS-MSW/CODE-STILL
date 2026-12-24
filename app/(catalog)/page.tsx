@@ -12,13 +12,7 @@ export default function OverviewPage() {
       <section className="flex flex-col gap-6 py-16 sm:py-24 lg:flex-row lg:items-end lg:justify-between">
         <div className="max-w-2xl animate-enter">
           <p className="mb-4 font-mono text-muted-foreground text-xs">v0.1 · {total} items</p>
-          <h1 className="text-balance font-semibold text-4xl tracking-tighter sm:text-5xl">
-            A calm design system for back-office apps.
-          </h1>
-          <p className="mt-4 max-w-xl text-pretty text-base text-muted-foreground">
-            Tokens in one CSS file, accessible primitives on UI SDK, charts by bklit and blocks for the screens
-            client apps keep needing: records, pipelines, inboxes, calendars and billing.
-          </p>
+          <h1 className="text-balance font-semibold text-4xl tracking-tighter sm:text-5xl">Back-office UI, calm by default.</h1>
           <div className="mt-6 flex gap-2">
             <Link
               className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 font-medium text-primary-foreground text-sm transition-transform duration-(--duration-fast) active:scale-[0.97]"
@@ -60,7 +54,6 @@ export default function OverviewPage() {
                   <h2 className="font-medium">{meta.title}</h2>
                   <span className="font-mono text-muted-foreground text-xs tabular-nums">{entries.length}</span>
                 </div>
-                <p className="text-muted-foreground text-sm">{meta.tagline}</p>
               </div>
             </Link>
           );

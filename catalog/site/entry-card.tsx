@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { ArrowUpRightIcon } from "@/components/base/icons";
 import { cn } from "@/lib/utils";
-import { entryNumber } from "../registry";
 import type { Entry, EntrySize } from "../types";
 import { PreviewCanvas } from "./preview-canvas";
 
@@ -20,7 +19,7 @@ const minHeight: Record<EntrySize, string> = {
 };
 
 /**
- * A live preview tile with its number, name and one-line description. It
+ * A live preview tile with its name. It
  * takes the columns its entry asks for and grows to fit its preview.
  */
 export function EntryCard({ entry, className }: { entry: Entry; className?: string }) {
@@ -46,13 +45,11 @@ export function EntryCard({ entry, className }: { entry: Entry; className?: stri
         </Link>
       </div>
       <div className="flex min-w-0 items-baseline gap-2 px-0.5">
-        <span className="font-mono text-2xs text-muted-foreground tabular-nums">{entryNumber(entry)}</span>
         <h3 className="shrink-0 font-medium text-sm">
           <Link className="focus-ring rounded-sm hover:underline hover:underline-offset-4" href={`/${entry.section}/${entry.slug}`}>
             {entry.name}
           </Link>
         </h3>
-        <p className="truncate text-muted-foreground text-xs">{entry.description}</p>
       </div>
     </article>
   );

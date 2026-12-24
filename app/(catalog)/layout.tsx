@@ -10,8 +10,8 @@ export default function CatalogLayout({ children }: LayoutProps<"/">) {
         <main className="flex-1">{children}</main>
         <footer className="border-t">
           <div className="mx-auto flex max-w-[90rem] flex-wrap items-center justify-between gap-2 px-4 py-6 text-muted-foreground text-xs sm:px-6">
-            <span>CODE-STILL · a calm design system for back-office apps</span>
-            <span>Built on UI SDK, bklit, Motion and Keyline Icons</span>
+            <span>CODE-STILL</span>
+            <span>v0.1</span>
           </div>
         </footer>
       </div>

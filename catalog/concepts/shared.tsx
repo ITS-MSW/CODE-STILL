@@ -8,13 +8,9 @@ import type { Entry, PreviewData } from "../types";
 /** An entry without its Preview, so a server page can hand it to a sketch. */
 export type Item = Omit<Entry, "Preview"> & { number: string };
 
-export function neighborsIn(items: Item[], item: Item): { previous?: Item; next?: Item } {
-  const list = items.filter((i) => i.section === item.section);
-  const at = list.findIndex((i) => i.slug === item.slug);
-  return { next: list[at + 1], previous: list[at - 1] };
-}
 
 const SKETCHES = [
+  { href: "/concepts/docs", name: "Docs" },
   { href: "/concepts/desk", name: "The Working Desk" },
 ];
 

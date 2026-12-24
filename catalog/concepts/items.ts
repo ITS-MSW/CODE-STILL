@@ -8,3 +8,10 @@ export function toItems(): Item[] {
     return { ...rest, number: entryNumber(entry) };
   });
 }
+
+/** The items before and after one in its section. */
+export function neighborsIn(items: Item[], item: Item): { previous?: Item; next?: Item } {
+  const list = items.filter((i) => i.section === item.section);
+  const at = list.findIndex((i) => i.slug === item.slug);
+  return { next: list[at + 1], previous: list[at - 1] };
+}

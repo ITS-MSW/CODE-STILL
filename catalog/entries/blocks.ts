@@ -32,6 +32,7 @@ import SaveBarPreview from "../previews/blocks/save-bar";
 import ChatComposerPreview from "../previews/blocks/chat-composer";
 import SelectionBarPreview from "../previews/blocks/selection-bar";
 import NotificationCenterPreview from "../previews/blocks/notification-center";
+import ShortcutSheetPreview from "../previews/blocks/shortcut-sheet";
 import type { Entry } from "../types";
 
 const block = (...names: string[]) => names.map((n) => `components/blocks/${n}.tsx`);
@@ -77,4 +78,5 @@ export const blocks: Entry[] = [
   { Preview: ChatComposerPreview, aka: ["message box", "mentions", "reply box"], category: "Work", description: "Where a message gets written: Enter sends, and @ offers the people who match.", files: block("chat-composer"), name: "Chat Composer", noWorstCase: true, section: "blocks", size: "md", slug: "chat-composer" },
   { Preview: SelectionBarPreview, aka: ["bulk actions", "batch", "multi-select"], category: "Records", dependencies: ["motion"], description: "Rises once something is picked, counts the selection and holds the bulk actions. Escape clears.", files: block("selection-bar"), name: "Selection Bar", noWorstCase: true, section: "blocks", size: "md", slug: "selection-bar" },
   { Preview: NotificationCenterPreview, aka: ["bell", "notifications", "activity", "mentions"], category: "Work", dependencies: ["@ui-sdk/react", "motion"], description: "The bell with an unread count, and the list behind it by day or only mentions.", files: block("notification-center"), name: "Notification Center", noWorstCase: true, section: "blocks", size: "sm", slug: "notification-center" },
+  { Preview: ShortcutSheetPreview, aka: ["keyboard shortcuts", "hotkeys", "cheat sheet", "help"], category: "Work", dependencies: ["@ui-sdk/react"], description: "Every shortcut on one sheet. Press ? to open it and type to narrow it down.", files: block("shortcut-sheet"), name: "Shortcut Sheet", noWorstCase: true, section: "blocks", size: "sm", slug: "shortcut-sheet" },
 ];

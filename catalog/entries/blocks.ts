@@ -24,6 +24,7 @@ import OfflineQueuePreview from "../previews/blocks/offline-queue";
 import LimitReachedPreview from "../previews/blocks/limit-reached";
 import NoResultsPreview from "../previews/blocks/no-results";
 import PaymentFailedPreview from "../previews/blocks/payment-failed";
+import IncidentBannerPreview from "../previews/blocks/incident-banner";
 import type { Entry } from "../types";
 
 const block = (...names: string[]) => names.map((n) => `components/blocks/${n}.tsx`);
@@ -61,4 +62,5 @@ export const blocks: Entry[] = [
   { Preview: LimitReachedPreview, aka: ["quota", "usage limit", "upgrade"], category: "Status", dependencies: [], description: "An allowance that ran out. Drag to top up and the bar grows past its end, priced as you go, or see when it refills.", files: block("limit-reached"), name: "Limit Reached", noWorstCase: true, section: "blocks", size: "md", slug: "limit-reached" },
   { Preview: NoResultsPreview, aka: ["empty search", "filters"], category: "Status", dependencies: ["motion"], description: "An empty search that shows which filter is in the way and how many results removing each would bring back.", files: block("no-results"), name: "No Results", noWorstCase: true, section: "blocks", size: "md", slug: "no-results" },
   { Preview: PaymentFailedPreview, aka: ["declined", "dunning", "billing"], category: "Status", dependencies: [], description: "A declined payment with the retries so far, the next one and the day access stops, all on one line.", files: block("payment-failed"), name: "Payment Failed", noWorstCase: true, section: "blocks", size: "sm", slug: "payment-failed" },
+  { Preview: IncidentBannerPreview, aka: ["outage", "alert", "status"], category: "Status", dependencies: ["motion"], description: "A live incident banner. Close it and it shrinks into a pill with the clock still running, and a dot for new updates.", files: block("incident-banner"), name: "Incident Banner", noWorstCase: true, section: "blocks", size: "md", slug: "incident-banner" },
 ];

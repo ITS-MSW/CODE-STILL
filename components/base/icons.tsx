@@ -189,6 +189,15 @@ import {
   FaceSmilePlus as FaceSmilePlusDuotone,
   Maximize as MaximizeDuotone,
   Minimize as MinimizeDuotone,
+  Heading1 as Heading1Duotone,
+  Heading2 as Heading2Duotone,
+  Heading3 as Heading3Duotone,
+  Highlighter as HighlighterDuotone,
+  History as HistoryDuotone,
+  ListOrdered as ListOrderedDuotone,
+  MessageSquareDot as MessageSquareDotDuotone,
+  Redo as RedoDuotone,
+  Strikethrough as StrikethroughDuotone,
 } from "@keyline-icons/react/duotone";
 import {
   Archive as ArchiveFill,
@@ -380,6 +389,15 @@ import {
   FaceSmilePlus as FaceSmilePlusFill,
   Maximize as MaximizeFill,
   Minimize as MinimizeFill,
+  Heading1 as Heading1Fill,
+  Heading2 as Heading2Fill,
+  Heading3 as Heading3Fill,
+  Highlighter as HighlighterFill,
+  History as HistoryFill,
+  ListOrdered as ListOrderedFill,
+  MessageSquareDot as MessageSquareDotFill,
+  Redo as RedoFill,
+  Strikethrough as StrikethroughFill,
 } from "@keyline-icons/react/fill";
 import {
   Archive as ArchiveStroke,
@@ -443,6 +461,15 @@ import {
   Users as UsersStroke,
   Workflow as WorkflowStroke,
   X as XStroke,
+  Heading1 as Heading1Stroke,
+  Heading2 as Heading2Stroke,
+  Heading3 as Heading3Stroke,
+  Highlighter as HighlighterStroke,
+  History as HistoryStroke,
+  ListOrdered as ListOrderedStroke,
+  MessageSquareDot as MessageSquareDotStroke,
+  Redo as RedoStroke,
+  Strikethrough as StrikethroughStroke,
   Maximize as MaximizeStroke,
   Minimize as MinimizeStroke,
   FaceSmilePlus as FaceSmilePlusStroke,
@@ -794,3 +821,13 @@ export const GripVerticalIcon = icon("GripVerticalIcon", { duotone: GripVertical
 export const SmilePlusIcon = icon("SmilePlusIcon", { duotone: FaceSmilePlusDuotone, fill: FaceSmilePlusFill, stroke: FaceSmilePlusStroke });
 export const MaximizeIcon = icon("MaximizeIcon", { duotone: MaximizeDuotone, fill: MaximizeFill, stroke: MaximizeStroke });
 export const MinimizeIcon = icon("MinimizeIcon", { duotone: MinimizeDuotone, fill: MinimizeFill, stroke: MinimizeStroke });
+export const StrikethroughIcon = icon("StrikethroughIcon", { duotone: StrikethroughDuotone, fill: StrikethroughFill, stroke: StrikethroughStroke });
+export const HighlighterIcon = icon("HighlighterIcon", { duotone: HighlighterDuotone, fill: HighlighterFill, stroke: HighlighterStroke });
+export const HistoryIcon = icon("HistoryIcon", { duotone: HistoryDuotone, fill: HistoryFill, stroke: HistoryStroke });
+export const Heading1Icon = icon("Heading1Icon", { duotone: Heading1Duotone, fill: Heading1Fill, stroke: Heading1Stroke });
+export const Heading2Icon = icon("Heading2Icon", { duotone: Heading2Duotone, fill: Heading2Fill, stroke: Heading2Stroke });
+export const Heading3Icon = icon("Heading3Icon", { duotone: Heading3Duotone, fill: Heading3Fill, stroke: Heading3Stroke });
+export const ListOrderedIcon = icon("ListOrderedIcon", { duotone: ListOrderedDuotone, fill: ListOrderedFill, stroke: ListOrderedStroke });
+export const RedoIcon = icon("RedoIcon", { duotone: RedoDuotone, fill: RedoFill, stroke: RedoStroke });
+export const TextQuoteIcon = icon("TextQuoteIcon", { duotone: TextQuoteDuotone, fill: TextQuoteFill, stroke: TextQuoteStroke });
+export const MessageSquareDotIcon = icon("MessageSquareDotIcon", { duotone: MessageSquareDotDuotone, fill: MessageSquareDotFill, stroke: MessageSquareDotStroke });

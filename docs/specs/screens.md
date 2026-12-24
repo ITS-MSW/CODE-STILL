@@ -1,6 +1,6 @@
 # Screens
 
-`components/screens/` will hold whole app screens (tasks, small dashboards, a profile, AI agents). None exist yet; they are being designed from scratch.
+`components/screens/` holds whole app screens, each designed here: a front desk dashboard, a task planner, a member profile and AI agent runs.
 
 - A screen takes all of its content through props. Its demo content lives in `demo/screens/<name>.ts`, written for Meridian Works, the workspace company the catalog uses. Never put sample data back into a screen file.
 - A screen owns its UI state (selection, open panels, the replay clock) and may script a demo through props, like the conductor's `script`. Saving and loading belong to the app that uses it.

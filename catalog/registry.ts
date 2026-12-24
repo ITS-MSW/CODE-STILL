@@ -2,9 +2,10 @@ import { blocks } from "./entries/blocks";
 import { charts } from "./entries/charts";
 import { components } from "./entries/components";
 import { foundations } from "./entries/foundations";
+import { screens } from "./entries/screens";
 import { SECTIONS, type Entry, type Section } from "./types";
 
-const bySection: Record<Section, Entry[]> = { foundations, components, charts, blocks };
+const bySection: Record<Section, Entry[]> = { foundations, components, charts, blocks, screens };
 
 export const allEntries: Entry[] = SECTIONS.flatMap((s) => bySection[s]);
 

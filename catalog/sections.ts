@@ -28,4 +28,11 @@ export const sectionMeta: Record<SectionMeta["id"], SectionMeta> = {
     description:
       "KPI strips, record headers, kanban boards, wizards and inboxes, assembled from the components and charts.",
   },
+  screens: {
+    id: "screens",
+    title: "Screens",
+    tagline: "Whole screens for a workspace company, built from the pieces above.",
+    description:
+      "A front desk's day, a task planner, a member's profile and AI agent runs. Each takes its content through props; the demo content lives in demo/screens.",
+  },
 };

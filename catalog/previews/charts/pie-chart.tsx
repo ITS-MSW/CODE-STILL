@@ -1,8 +1,8 @@
 "use client";
 
-import { PieCenter } from "@/components/charts/pie-center";
-import { PieChart } from "@/components/charts/pie-chart";
-import { PieSlice } from "@/components/charts/pie-slice";
+import { PieCenter } from "@/components/charts/bklit/pie-center";
+import { PieChart } from "@/components/charts/bklit/pie-chart";
+import { PieSlice } from "@/components/charts/bklit/pie-slice";
 import { planMix } from "@/demo/workspace";
 
 export default function PieChartPreview() {

@@ -1,11 +1,11 @@
 "use client";
 
 import { curveMonotoneX } from "d3-shape";
-import { Grid } from "@/components/charts/grid";
-import { Line } from "@/components/charts/line";
-import { LineChart } from "@/components/charts/line-chart";
-import { ChartTooltip } from "@/components/charts/tooltip/chart-tooltip";
-import { XAxis } from "@/components/charts/x-axis";
+import { Grid } from "@/components/charts/bklit/grid";
+import { Line } from "@/components/charts/bklit/line";
+import { LineChart } from "@/components/charts/bklit/line-chart";
+import { ChartTooltip } from "@/components/charts/bklit/tooltip/chart-tooltip";
+import { XAxis } from "@/components/charts/bklit/x-axis";
 import { occupancyByMonth } from "@/demo/workspace";
 
 export default function LineChartPreview() {

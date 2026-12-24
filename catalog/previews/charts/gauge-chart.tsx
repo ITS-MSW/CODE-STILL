@@ -1,6 +1,6 @@
 "use client";
 
-import { Gauge } from "@/components/charts/gauge";
+import { Gauge } from "@/components/charts/bklit/gauge";
 
 export default function GaugeChartPreview() {
   return (

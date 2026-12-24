@@ -1,10 +1,10 @@
 "use client";
 
-import { BarChart } from "@/components/charts/bar-chart";
-import { Bar } from "@/components/charts/bar";
-import { BarXAxis } from "@/components/charts/bar-x-axis";
-import { Grid } from "@/components/charts/grid";
-import { ChartTooltip } from "@/components/charts/tooltip/chart-tooltip";
+import { BarChart } from "@/components/charts/bklit/bar-chart";
+import { Bar } from "@/components/charts/bklit/bar";
+import { BarXAxis } from "@/components/charts/bklit/bar-x-axis";
+import { Grid } from "@/components/charts/bklit/grid";
+import { ChartTooltip } from "@/components/charts/bklit/tooltip/chart-tooltip";
 import { bookingsByMonth } from "@/demo/workspace";
 
 export default function BarChartPreview() {

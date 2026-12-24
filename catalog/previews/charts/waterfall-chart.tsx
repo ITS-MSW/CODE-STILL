@@ -1,12 +1,12 @@
 "use client";
 
-import { Bar } from "@/components/charts/bar";
-import { BarChart } from "@/components/charts/bar-chart";
-import { BarXAxis } from "@/components/charts/bar-x-axis";
-import { Grid } from "@/components/charts/grid";
-import { ChartTooltip } from "@/components/charts/tooltip/chart-tooltip";
-import { waterfallData } from "@/components/charts/waterfall";
-import { YAxis } from "@/components/charts/y-axis";
+import { Bar } from "@/components/charts/bklit/bar";
+import { BarChart } from "@/components/charts/bklit/bar-chart";
+import { BarXAxis } from "@/components/charts/bklit/bar-x-axis";
+import { Grid } from "@/components/charts/bklit/grid";
+import { ChartTooltip } from "@/components/charts/bklit/tooltip/chart-tooltip";
+import { waterfallData } from "@/components/charts/bklit/waterfall";
+import { YAxis } from "@/components/charts/bklit/y-axis";
 import { mrrBridge } from "@/demo/workspace";
 
 const data = waterfallData(mrrBridge);

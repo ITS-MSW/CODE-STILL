@@ -57,7 +57,7 @@
   "overrides": [
     {
       "files": [
-        "components/charts/**"
+        "components/charts/bklit/**"
       ],
       "rules": {
         "no-await-in-loop": "off",
@@ -77,7 +77,8 @@
         "unicorn/no-array-reverse": "off",
         "unicorn/no-array-sort": "off",
         "unicorn/no-new-array": "off",
-        "unicorn/no-useless-spread": "off"
+        "unicorn/no-useless-spread": "off",
+        "react/preserve-manual-memoization": "off"
       }
     }
   ]

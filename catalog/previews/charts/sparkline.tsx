@@ -1,6 +1,6 @@
 "use client";
 
-import { AreaSparkline, BarSparkline, LineSparkline } from "@/components/charts/sparkline";
+import { AreaSparkline, BarSparkline, LineSparkline } from "@/components/charts/bklit/sparkline";
 import { checkIns } from "@/demo/workspace";
 
 const rows = [

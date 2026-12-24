@@ -1,9 +1,9 @@
 "use client";
 
-import { HeatmapCells, HeatmapTooltip, HeatmapXAxis, HeatmapYAxis } from "@/components/charts/heatmap";
-import { HeatmapInteractionBoundary, HeatmapInteractionProvider } from "@/components/charts/heatmap/heatmap-context";
-import { HeatmapChart } from "@/components/charts/heatmap/heatmap-chart";
-import { HeatmapLegend } from "@/components/charts/heatmap/heatmap-legend";
+import { HeatmapCells, HeatmapTooltip, HeatmapXAxis, HeatmapYAxis } from "@/components/charts/bklit/heatmap";
+import { HeatmapInteractionBoundary, HeatmapInteractionProvider } from "@/components/charts/bklit/heatmap/heatmap-context";
+import { HeatmapChart } from "@/components/charts/bklit/heatmap/heatmap-chart";
+import { HeatmapLegend } from "@/components/charts/bklit/heatmap/heatmap-legend";
 import { roomUsage } from "@/demo/workspace";
 
 export default function HeatmapChartPreview() {

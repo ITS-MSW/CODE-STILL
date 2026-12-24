@@ -2,7 +2,7 @@
 
 import { NumberTicker } from "@/components/base/number-ticker";
 import { Stat, StatHint, StatLabel, StatValue } from "@/components/base/stat";
-import { AreaSparkline } from "@/components/charts/sparkline";
+import { AreaSparkline } from "@/components/charts/bklit/sparkline";
 import { cn } from "@/lib/utils";
 
 export interface Kpi {

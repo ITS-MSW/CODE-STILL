@@ -21,7 +21,7 @@ A component in `components/base/`: reusable, data-free, built on UI SDK or our o
 _Avoid_: atom, UI component
 
 **Chart**:
-A component in `components/charts/`, vendored from bklit.
+A component in `components/charts/`: bklit primitives in `bklit/`, our chart cards beside them.
 
 **Block**:
 A composed section in `components/blocks/`, built from primitives and charts, that takes app data through props. Examples: KPI strip, members table, kanban board.

@@ -5,10 +5,10 @@ import * as React from "react";
 import { NumberTicker } from "@/components/base/number-ticker";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import { StatHint } from "@/components/base/stat";
-import { Area, AreaChart } from "@/components/charts/area-chart";
-import { Grid } from "@/components/charts/grid";
-import { ChartTooltip } from "@/components/charts/tooltip/chart-tooltip";
-import { XAxis } from "@/components/charts/x-axis";
+import { Area, AreaChart } from "@/components/charts/bklit/area-chart";
+import { Grid } from "@/components/charts/bklit/grid";
+import { ChartTooltip } from "@/components/charts/bklit/tooltip/chart-tooltip";
+import { XAxis } from "@/components/charts/bklit/x-axis";
 
 export type RevenuePoint = {
   date: Date;

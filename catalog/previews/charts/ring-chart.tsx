@@ -1,8 +1,8 @@
 "use client";
 
-import { Ring } from "@/components/charts/ring";
-import { RingCenter } from "@/components/charts/ring-center";
-import { RingChart } from "@/components/charts/ring-chart";
+import { Ring } from "@/components/charts/bklit/ring";
+import { RingCenter } from "@/components/charts/bklit/ring-center";
+import { RingChart } from "@/components/charts/bklit/ring-chart";
 import { deskCapacity } from "@/demo/workspace";
 
 export default function RingChartPreview() {

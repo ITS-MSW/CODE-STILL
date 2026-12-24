@@ -68,6 +68,8 @@ import {
   RotateCcw as RotateCcwDuotone,
   Undo as UndoDuotone,
   Download as DownloadDuotone,
+  CircleX as CircleXDuotone,
+  Minimize2 as Minimize2Duotone,
 } from "@keyline-icons/react/duotone";
 import {
   Archive as ArchiveFill,
@@ -138,6 +140,8 @@ import {
   RotateCcw as RotateCcwFill,
   Undo as UndoFill,
   Download as DownloadFill,
+  CircleX as CircleXFill,
+  Minimize2 as Minimize2Fill,
 } from "@keyline-icons/react/fill";
 import {
   Archive as ArchiveStroke,
@@ -201,6 +205,8 @@ import {
   Users as UsersStroke,
   Workflow as WorkflowStroke,
   X as XStroke,
+  CircleX as CircleXStroke,
+  Minimize2 as Minimize2Stroke,
   Download as DownloadStroke,
   CloudUpload as CloudUploadStroke,
   DoubleCheck as DoubleCheckStroke,
@@ -306,3 +312,5 @@ export const PauseIcon = icon("PauseIcon", { duotone: PauseDuotone, fill: PauseF
 export const RotateCcwIcon = icon("RotateCcwIcon", { duotone: RotateCcwDuotone, fill: RotateCcwFill, stroke: RotateCcwStroke });
 export const UndoIcon = icon("UndoIcon", { duotone: UndoDuotone, fill: UndoFill, stroke: UndoStroke });
 export const DownloadIcon = icon("DownloadIcon", { duotone: DownloadDuotone, fill: DownloadFill, stroke: DownloadStroke });
+export const CircleXIcon = icon("CircleXIcon", { duotone: CircleXDuotone, fill: CircleXFill, stroke: CircleXStroke });
+export const ShrinkIcon = icon("ShrinkIcon", { duotone: Minimize2Duotone, fill: Minimize2Fill, stroke: Minimize2Stroke });

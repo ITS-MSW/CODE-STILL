@@ -1,10 +1,10 @@
 "use client";
 
 import { curveMonotoneX } from "d3-shape";
-import { AreaChart, Area } from "@/components/charts/area-chart";
-import { Grid } from "@/components/charts/grid";
-import { ChartTooltip } from "@/components/charts/tooltip/chart-tooltip";
-import { XAxis } from "@/components/charts/x-axis";
+import { AreaChart, Area } from "@/components/charts/bklit/area-chart";
+import { Grid } from "@/components/charts/bklit/grid";
+import { ChartTooltip } from "@/components/charts/bklit/tooltip/chart-tooltip";
+import { XAxis } from "@/components/charts/bklit/x-axis";
 import { revenueByMonth } from "@/demo/workspace";
 
 export default function AreaChartPreview() {

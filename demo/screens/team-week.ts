@@ -20,8 +20,15 @@ export const teamWeek: Omit<TeamWeekProps, "className"> = {
     { day: 3, end: h(19), id: "e11", kind: "event", people: ["Inès Laurent", "Karim Haddad", "Noah Berger", "Lena Fischer"], start: h(17), title: "Winter drinks" },
     { day: 4, end: h(11), id: "e12", kind: "meeting", people: ["Karim Haddad"], start: h(10), title: "Lisbon fire check" },
   ],
+  away: [
+    { day: 4, note: "Off for the holiday", person: "Lena Fischer" },
+    { day: 4, note: "Off for the holiday", person: "Inès Laurent" },
+    { day: 1, note: "At Canal Studio", person: "Noah Berger" },
+  ],
+  now: h(11, 20),
   opens: h(8),
   team: ["Noah Berger", "Inès Laurent", "Karim Haddad", "Lena Fischer"],
   today: 3,
   week: "Dec 21 to 25",
+  you: "Inès Laurent",
 };

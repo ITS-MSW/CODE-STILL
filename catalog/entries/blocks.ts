@@ -8,6 +8,10 @@ import RecordHeaderPreview from "../previews/blocks/record-header";
 import RevenueCardPreview from "../previews/blocks/revenue-card";
 import DiffViewerPreview from "../previews/blocks/diff-viewer";
 import ErrorPagePreview from "../previews/blocks/error-page";
+import BranchGraphPreview from "../previews/blocks/branch-graph";
+import LogStreamPreview from "../previews/blocks/log-stream";
+import TerminalPreview from "../previews/blocks/terminal";
+import FileTreePreview from "../previews/blocks/file-tree";
 import type { Entry } from "../types";
 
 const block = (...names: string[]) => names.map((n) => `components/blocks/${n}.tsx`);
@@ -26,6 +30,10 @@ export const blocks: Entry[] = [
   { Preview: MembershipWizardPreview, aka: ["wizard", "stepper", "checkout"], category: "Work", dependencies: ["motion"], description: "A three-step form with a live summary: plan, seats and billing, review.", files: block("membership-wizard"), name: "Membership Wizard", noWorstCase: true, section: "blocks", size: "md", slug: "membership-wizard" },
   // Developer
   { Preview: DiffViewerPreview, aka: ["pull request", "code review", "git diff"], category: "Developer", dependencies: ["motion"], description: "A pull request’s changes file by file, in one column or side by side, with folding.", files: ["components/blocks/diff-viewer.tsx"], name: "Diff Viewer", noWorstCase: true, section: "blocks", size: "full", slug: "diff-viewer" },
+  { Preview: BranchGraphPreview, aka: ["git graph", "commits", "history"], category: "Developer", dependencies: [], description: "A repo's history in lanes. Point at a commit and the road to main lights up: where it branched and the merge that landed it.", files: block("branch-graph"), name: "Branch Graph", noWorstCase: true, section: "blocks", size: "full", slug: "branch-graph" },
+  { Preview: LogStreamPreview, aka: ["logs", "tail", "console"], category: "Developer", dependencies: ["motion"], description: "A live log. Pin a line and it stays on top with its neighbours; scroll up and following pauses with a count of new lines.", files: block("log-stream"), name: "Log Stream", noWorstCase: true, section: "blocks", size: "full", slug: "log-stream" },
+  { Preview: TerminalPreview, aka: ["shell", "console", "cli"], category: "Developer", dependencies: [], description: "A terminal session you can replay: click any past command and it types itself in and runs again. Tab completes.", files: block("terminal"), name: "Terminal", noWorstCase: true, section: "blocks", size: "md", slug: "terminal" },
+  { Preview: FileTreePreview, aka: ["explorer", "files", "tree view"], category: "Developer", dependencies: [], description: "Files with the branch's changes rolled up into closed folders. Filter as you type, or show changed files only.", files: block("file-tree"), name: "File Tree", noWorstCase: true, section: "blocks", size: "sm", slug: "file-tree" },
   // Status
   { Preview: ErrorPagePreview, aka: ["403", "500", "503", "maintenance", "forbidden"], category: "Status", dependencies: ["motion"], description: "403, 500 and maintenance pages: the way out first, a reference to copy, progress while you wait.", files: ["components/blocks/error-page.tsx"], name: "Error Page", noWorstCase: true, section: "blocks", size: "md", slug: "error-page" },
 ];

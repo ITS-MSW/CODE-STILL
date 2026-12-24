@@ -204,7 +204,7 @@ export function AccountSetup({ host, locations, plans, industries, startFrom, ta
     <div className={cn("grid h-[38rem] overflow-hidden rounded-2xl border bg-background md:grid-cols-[1fr_17rem]", className)}>
       <div className="flex min-h-0 flex-col">
         {/* Progress */}
-        <div className="flex shrink-0 items-center gap-3 px-6 pt-6 sm:px-10">
+        <div className="flex shrink-0 items-center justify-center gap-3 px-6 pt-6 sm:px-10">
           <ol aria-label="Steps" className="flex items-center gap-1.5">
             {STEPS.map((s, i) => {
               const doneStep = i < reached || step === STEPS.length;
@@ -235,11 +235,11 @@ export function AccountSetup({ host, locations, plans, industries, startFrom, ta
           </ol>
         </div>
 
-        <div className="relative min-h-0 flex-1 overflow-y-auto px-6 py-8 sm:px-10">
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-6 py-8 sm:px-10 [&>form]:my-auto">
           <AnimatePresence custom={dir} initial={false} mode="wait">
             <motion.form
               animate="animate"
-              className="flex max-w-md flex-col gap-5"
+              className="mx-auto flex w-full max-w-md flex-col gap-5"
               custom={dir}
               exit="exit"
               initial="initial"

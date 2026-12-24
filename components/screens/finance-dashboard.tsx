@@ -6,7 +6,7 @@ import { Button } from "@/components/base/button";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/base/icons";
 import { NumberTicker } from "@/components/base/number-ticker";
-import { spring } from "@/lib/motion";
+import { BridgeChart } from "@/components/charts/bridge-chart";
 import { cn } from "@/lib/utils";
 
 export type Movement = "new" | "expansion" | "contraction" | "churn";
@@ -26,27 +26,12 @@ export interface FinanceDashboardProps {
   className?: string;
 }
 
-const MOVES: { id: Movement; name: string; sign: 1 | -1; fill: string }[] = [
-  { fill: "bg-success", id: "new", name: "New", sign: 1 },
-  { fill: "bg-success/60", id: "expansion", name: "Expansion", sign: 1 },
-  { fill: "bg-destructive/60", id: "contraction", name: "Contraction", sign: -1 },
-  { fill: "bg-destructive", id: "churn", name: "Churn", sign: -1 },
+const MOVES: { id: Movement; name: string; sign: 1 | -1 }[] = [
+  { id: "new", name: "New", sign: 1 },
+  { id: "expansion", name: "Expansion", sign: 1 },
+  { id: "contraction", name: "Contraction", sign: -1 },
+  { id: "churn", name: "Churn", sign: -1 },
 ];
-
-/** The bridge: each step floats between the running totals before and after it. */
-function bridge(start: number, end: number, total: (m: Movement) => number) {
-  const totals = MOVES.map((m) => m.sign * total(m.id));
-  const after = totals.map((_, i) => start + totals.slice(0, i + 1).reduce((n, t) => n + t, 0));
-  return [
-    { base: 0, id: "start" as const, name: "Start", top: start },
-    ...MOVES.map((m, i) => {
-      const from = i === 0 ? start : (after[i - 1] ?? start);
-      const to = after[i] ?? start;
-      return { base: Math.min(from, to), id: m.id, name: m.name, top: Math.max(from, to) };
-    }),
-    { base: 0, id: "end" as const, name: "End", top: end },
-  ];
-}
 
 /**
  * Where the recurring revenue moved this month, as a bridge from start to
@@ -65,10 +50,6 @@ export function FinanceDashboard({ months, currency, className }: FinanceDashboa
   const end = month.start + MOVES.reduce((n, m) => n + m.sign * total(m.id), 0);
   const net = end - month.start;
 
-  const steps = bridge(month.start, end, (m) => total(m));
-  const lo = Math.min(...steps.filter((s) => s.base > 0).map((s) => s.base)) * 0.92;
-  const hi = Math.max(...steps.map((s) => s.top)) * 1.01;
-  const y = (v: number) => ((Math.max(v, lo) - lo) / (hi - lo)) * 100;
   const runway = month.burn > 0 ? month.cash / month.burn : Number.POSITIVE_INFINITY;
 
   return (
@@ -123,44 +104,14 @@ export function FinanceDashboard({ months, currency, className }: FinanceDashboa
       <div className="grid gap-3 lg:grid-cols-[1fr_17rem]">
         <section className="flex flex-col gap-3 rounded-xl border bg-card p-4">
           <h2 className="font-medium text-sm">Where it moved</h2>
-          <div className="grid h-56 grid-cols-6 items-end gap-3 border-b pb-px">
-            {steps.map((s) => {
-              const move = MOVES.find((m) => m.id === s.id);
-              const pickable = move && month.moves[move.id].length > 0;
-              const Tag = pickable ? "button" : "div";
-              return (
-                <Tag
-                  aria-pressed={pickable ? open === s.id : undefined}
-                  className={cn("group relative h-full outline-none", pickable && "cursor-pointer")}
-                  key={s.id}
-                  onClick={pickable && move ? () => setOpen(open === move.id ? null : move.id) : undefined}
-                  type={pickable ? "button" : undefined}
-                >
-                  <motion.span
-                    animate={{ bottom: `${y(s.base)}%`, height: `${Math.max(1.5, y(s.top) - y(s.base))}%` }}
-                    className={cn(
-                      "absolute inset-x-0 rounded-md transition-[box-shadow,opacity] group-focus-visible:ring-2 group-focus-visible:ring-ring",
-                      move ? move.fill : "bg-primary/80",
-                      open && move && open !== s.id && "opacity-35",
-                      open === s.id && "ring-2 ring-foreground/30",
-                    )}
-                    initial={false}
-                    transition={reduce ? { duration: 0 } : spring.smooth}
-                  />
-                  <motion.span animate={{ bottom: `calc(${y(s.top)}% + 4px)` }} className="absolute inset-x-0 text-center font-mono text-2xs tabular-nums" initial={false} transition={reduce ? { duration: 0 } : spring.smooth}>
-                    {move ? (total(move.id) ? `${move.sign > 0 ? "+" : "−"}${fmt.format(total(move.id))}` : "–") : fmt.format(s.top)}
-                  </motion.span>
-                </Tag>
-              );
-            })}
-          </div>
-          <div className="grid grid-cols-6 gap-3 text-center text-muted-foreground text-xs">
-            {steps.map((s) => (
-              <span className="truncate" key={s.id}>
-                {s.name}
-              </span>
-            ))}
-          </div>
+          <BridgeChart
+            endLabel="End"
+            format={(v) => fmt.format(v)}
+            onSelect={setOpen}
+            selected={open}
+            start={{ label: "Start", value: month.start }}
+            steps={MOVES.map((m) => ({ id: m.id, label: m.name, value: m.sign * total(m.id) }))}
+          />
         </section>
 
         <section aria-live="polite" className="flex flex-col gap-2 rounded-xl border bg-card p-4">

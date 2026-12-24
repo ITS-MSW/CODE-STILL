@@ -2,31 +2,65 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
+import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/base/alert-dialog";
 import { Button } from "@/components/base/button";
+import { Checkbox } from "@/components/base/checkbox";
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/base/dialog";
 import { Field, FieldLabel } from "@/components/base/field";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
-import { BellIcon, BuildingIcon, LockIcon, RotateCcwIcon, UserIcon } from "@/components/base/icons";
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  BellIcon,
+  BuildingIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  CreditCardIcon,
+  DownloadIcon,
+  FingerprintIcon,
+  GlobeIcon,
+  LoaderCircleIcon,
+  LockIcon,
+  PlusIcon,
+  RotateCcwIcon,
+  SearchIcon,
+  SettingsIcon,
+  Trash2Icon,
+  UserIcon,
+  UsersIcon,
+  XIcon,
+} from "@/components/base/icons";
 import { Input } from "@/components/base/input";
+import { Kbd } from "@/components/base/kbd";
+import { Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from "@/components/base/menu";
+import { Meter } from "@/components/base/meter";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import { Switch } from "@/components/base/switch";
+import { TagInput } from "@/components/base/tag-input";
 import { Textarea } from "@/components/base/textarea";
 import { SaveBar } from "@/components/blocks/save-bar";
-import { spring } from "@/lib/motion";
+import { duration, ease, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+
+type Channel = "email" | "push";
+type NotifyEvent = "bookings" | "payments" | "mentions" | "contracts" | "digest";
 
 export interface SettingsValues {
   name: string;
   email: string;
   bio: string;
-  workspace: string;
-  location: string;
-  currency: string;
+  timeZone: string;
+  dateFormat: string;
   weekStart: string;
-  notifyBookings: boolean;
-  notifyPayments: boolean;
-  notifyMentions: boolean;
-  digest: boolean;
+  location: string;
+  notify: Record<NotifyEvent, Channel[]>;
+  quietHours: boolean;
+  quietFrom: string;
+  quietTo: string;
   twoFactor: boolean;
+  workspace: string;
+  slug: string;
+  locations: string[];
 }
 
 export interface SettingsSession {
@@ -37,70 +71,241 @@ export interface SettingsSession {
   current?: boolean;
 }
 
+export type MemberRole = "Owner" | "Admin" | "Member" | "Guest";
+
+export interface SettingsMember {
+  name: string;
+  email: string;
+  role: MemberRole;
+  /** Last active, as shown. */
+  seen: string;
+}
+
 export interface SettingsProps {
+  /** The saved form. Changes are held until Save. */
   values: SettingsValues;
-  locations: string[];
   sessions: SettingsSession[];
+  passkeys: { id: string; name: string; added: string }[];
+  members: SettingsMember[];
+  invites: { email: string; role: MemberRole; sent: string }[];
+  billing: { plan: string; price: string; seats: number; renews: string; card: string };
+  invoices: { id: string; date: string; amount: string; status: "Paid" | "Refunded" | "Due" }[];
+  timeZones: string[];
+  /** Workspace addresses already in use. */
+  takenSlugs: string[];
   className?: string;
 }
 
-type Section = "profile" | "workspace" | "notifications" | "security";
-const SECTIONS: { id: Section; name: string; Icon: typeof UserIcon; keys: (keyof SettingsValues)[] }[] = [
-  { Icon: UserIcon, id: "profile", keys: ["name", "email", "bio"], name: "Profile" },
-  { Icon: BuildingIcon, id: "workspace", keys: ["workspace", "location", "currency", "weekStart"], name: "Workspace" },
-  { Icon: BellIcon, id: "notifications", keys: ["notifyBookings", "notifyPayments", "notifyMentions", "digest"], name: "Notifications" },
-  { Icon: LockIcon, id: "security", keys: ["twoFactor"], name: "Security" },
+type Section = "profile" | "preferences" | "notifications" | "security" | "general" | "members" | "billing";
+
+const SECTIONS: { id: Section; name: string; group: "Account" | "Workspace"; Icon: typeof UserIcon; keys: (keyof SettingsValues)[] }[] = [
+  { group: "Account", Icon: UserIcon, id: "profile", keys: ["name", "email", "bio"], name: "Profile" },
+  { group: "Account", Icon: GlobeIcon, id: "preferences", keys: ["timeZone", "dateFormat", "weekStart", "location"], name: "Preferences" },
+  { group: "Account", Icon: BellIcon, id: "notifications", keys: ["notify", "quietHours", "quietFrom", "quietTo"], name: "Notifications" },
+  { group: "Account", Icon: LockIcon, id: "security", keys: ["twoFactor"], name: "Security" },
+  { group: "Workspace", Icon: SettingsIcon, id: "general", keys: ["workspace", "slug", "locations"], name: "General" },
+  { group: "Workspace", Icon: UsersIcon, id: "members", keys: [], name: "Members" },
+  { group: "Workspace", Icon: CreditCardIcon, id: "billing", keys: [], name: "Billing" },
 ];
 
+/** Every setting you can search for, and where it lives. */
+const INDEX: { id: string; label: string; section: Section; words: string }[] = [
+  { id: "name", label: "Name", section: "profile", words: "display name" },
+  { id: "email", label: "Email", section: "profile", words: "address login" },
+  { id: "bio", label: "About", section: "profile", words: "bio description" },
+  { id: "timeZone", label: "Time zone", section: "preferences", words: "timezone clock region" },
+  { id: "dateFormat", label: "Date format", section: "preferences", words: "dates calendar" },
+  { id: "weekStart", label: "Week starts on", section: "preferences", words: "monday sunday calendar" },
+  { id: "location", label: "Default location", section: "preferences", words: "building office home" },
+  { id: "notify", label: "Email and push alerts", section: "notifications", words: "bookings payments mentions contracts digest" },
+  { id: "quietHours", label: "Quiet hours", section: "notifications", words: "do not disturb night mute" },
+  { id: "twoFactor", label: "Two-step sign-in", section: "security", words: "2fa mfa code authenticator" },
+  { id: "passkeys", label: "Passkeys", section: "security", words: "touch id face id fingerprint" },
+  { id: "sessions", label: "Signed-in devices", section: "security", words: "sessions sign out logout" },
+  { id: "workspace", label: "Workspace name", section: "general", words: "company organisation" },
+  { id: "slug", label: "Workspace address", section: "general", words: "url link slug domain" },
+  { id: "locations", label: "Locations", section: "general", words: "buildings sites offices" },
+  { id: "danger", label: "Delete workspace", section: "general", words: "danger remove close" },
+  { id: "members", label: "Members and roles", section: "members", words: "people team invite admin guest" },
+  { id: "plan", label: "Plan and seats", section: "billing", words: "subscription upgrade price" },
+  { id: "invoices", label: "Invoices", section: "billing", words: "receipts download history" },
+];
+
+const EVENTS: { id: NotifyEvent; name: string; hint: string }[] = [
+  { hint: "A member books a room or desk", id: "bookings", name: "New bookings" },
+  { hint: "A card is declined or refunded", id: "payments", name: "Payments" },
+  { hint: "Someone mentions you", id: "mentions", name: "Mentions" },
+  { hint: "A contract is signed or ends", id: "contracts", name: "Contracts" },
+  { hint: "The day ahead at 8:00", id: "digest", name: "Morning digest" },
+];
+
+const ROLES: { id: MemberRole; hint: string }[] = [
+  { hint: "Everything, including billing", id: "Admin" },
+  { hint: "Bookings, members and inbox", id: "Member" },
+  { hint: "Only what is shared with them", id: "Guest" },
+];
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const slugify = (text: string) =>
+  text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName));
+
 /**
- * Account and workspace settings. Every change is held until you save:
- * changed fields get a dot and their own reset, sections with changes are
- * marked, and the save bar rises with the count. Escape discards.
+ * Account and workspace settings. Search jumps to any setting, form changes
+ * are held until you save (⌘S) with a dot and reset on each, members can be
+ * invited, re-roled and removed with undo, and billing shows seats in use.
  */
-export function Settings({ values: initial, locations, sessions: initialSessions, className }: SettingsProps) {
+export function Settings({ values: initial, sessions: initialSessions, passkeys: initialPasskeys, members: initialMembers, invites: initialInvites, billing, invoices, timeZones, takenSlugs, className }: SettingsProps) {
+  const reduce = useReducedMotion();
   const [saved, setSaved] = React.useState(initial);
   const [values, setValues] = React.useState(initial);
   const [section, setSection] = React.useState<Section>("profile");
+  const [query, setQuery] = React.useState("");
+  const [hit, setHit] = React.useState(0);
+  const [flash, setFlash] = React.useState<string | null>(null);
   const [sessions, setSessions] = React.useState(initialSessions);
-  const reduce = useReducedMotion();
-  const changed = (Object.keys(values) as (keyof SettingsValues)[]).filter((k) => values[k] !== saved[k]);
+  const [passkeys, setPasskeys] = React.useState(initialPasskeys);
+  const [members, setMembers] = React.useState(initialMembers);
+  const [invites, setInvites] = React.useState(initialInvites);
+  const [notice, setNotice] = React.useState<{ id: number; text: string; undo?: () => void } | null>(null);
+  const [checked, setChecked] = React.useState<{ slug: string; taken: boolean } | null>(null);
+  const ids = React.useRef(0);
+  const scroller = React.useRef<HTMLDivElement>(null);
+  const search = React.useRef<HTMLInputElement>(null);
 
+  const slugCheck: "idle" | "checking" | "free" | "taken" =
+    values.slug === saved.slug || values.slug.length < 3 ? "idle" : checked?.slug !== values.slug ? "checking" : checked.taken ? "taken" : "free";
+  const changed = (Object.keys(values) as (keyof SettingsValues)[]).filter((k) => !same(values[k], saved[k]));
+  const errors: Partial<Record<keyof SettingsValues, string>> = {};
+  if (!values.name.trim()) errors.name = "Add your name";
+  if (!EMAIL.test(values.email)) errors.email = "That email looks incomplete";
+  if (values.bio.length > 160) errors.bio = `${values.bio.length - 160} characters over`;
+  if (!values.workspace.trim()) errors.workspace = "Give the workspace a name";
+  if (values.slug.length < 3) errors.slug = "At least 3 characters";
+  else if (slugCheck === "taken") errors.slug = "Already in use";
+  if (values.locations.some((l) => !l.trim())) errors.locations = "Name every location";
+
+  const say = (text: string, undo?: () => void) => setNotice({ id: ++ids.current, text, undo });
   const set = <K extends keyof SettingsValues>(key: K, value: SettingsValues[K]) => setValues((v) => ({ ...v, [key]: value }));
   const reset = (key: keyof SettingsValues) => setValues((v) => ({ ...v, [key]: saved[key] }));
-  const field = (key: keyof SettingsValues, label: string, control: React.ReactNode) => (
-    <Field className="flex flex-col gap-1.5">
-      <div className="flex items-center gap-2">
-        <FieldLabel className="text-sm">{label}</FieldLabel>
-        <AnimatePresence>
-          {changed.includes(key) && (
-            <motion.span animate={{ opacity: 1, scale: 1 }} className="flex items-center gap-1" exit={{ opacity: 0, scale: 0.8 }} initial={reduce ? false : { opacity: 0, scale: 0.8 }}>
-              <span className="size-1.5 rounded-full bg-primary" />
-              <button aria-label={`Reset ${label}`} className="focus-ring rounded p-0.5 text-muted-foreground hover:text-foreground" onClick={() => reset(key)} type="button">
-                <RotateCcwIcon className="size-3" variant="stroke" />
-              </button>
-            </motion.span>
-          )}
-        </AnimatePresence>
-      </div>
-      {control}
-    </Field>
+
+  React.useEffect(() => {
+    if (!notice) return;
+    const id = setTimeout(() => setNotice(null), 5000);
+    return () => clearTimeout(id);
+  }, [notice]);
+
+  // Check the workspace address a moment after typing stops.
+  React.useEffect(() => {
+    if (values.slug === saved.slug || values.slug.length < 3) return;
+    const slug = values.slug;
+    const id = setTimeout(() => setChecked({ slug, taken: takenSlugs.includes(slug) }), 600);
+    return () => clearTimeout(id);
+  }, [values.slug, saved.slug, takenSlugs]);
+
+  React.useEffect(() => {
+    if (!flash) return;
+    const id = setTimeout(() => setFlash(null), 1400);
+    return () => clearTimeout(id);
+  }, [flash]);
+
+  const results = query.trim()
+    ? INDEX.filter((i) => `${i.label} ${i.words} ${i.section}`.toLowerCase().includes(query.trim().toLowerCase()))
+    : [];
+
+  const go = (target: (typeof INDEX)[number]) => {
+    setSection(target.section);
+    setQuery("");
+    // Wait for the section to swap in before scrolling to the setting.
+    setTimeout(() => {
+      const el = scroller.current?.querySelector(`[data-setting="${target.id}"]`);
+      el?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+      setFlash(target.id);
+      const control = el?.querySelector<HTMLElement>("input, textarea, button[role=switch], button");
+      control?.focus({ preventScroll: true });
+    }, 220);
+  };
+
+  const save = async () => {
+    if (Object.keys(errors).length) {
+      const first = INDEX.find((i) => i.id === Object.keys(errors)[0]);
+      if (first) go(first);
+      throw new Error("invalid");
+    }
+    await new Promise((r) => setTimeout(r, 700));
+    setSaved(values);
+  };
+
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === "/" && !typing(event.target)) {
+      event.preventDefault();
+      search.current?.focus();
+    } else if (event.key === "Escape" && changed.length && !typing(event.target)) {
+      setValues(saved);
+    }
+  };
+
+  /* ----- shared field chrome ----- */
+  const dirtyMark = (key: keyof SettingsValues, label: string) => (
+    <AnimatePresence>
+      {changed.includes(key) && (
+        <motion.span
+          animate={{ opacity: 1, scale: 1 }}
+          className="flex items-center gap-1"
+          exit={{ opacity: 0, scale: 0.8 }}
+          initial={reduce ? false : { opacity: 0, scale: 0.8 }}
+          transition={{ duration: duration.fast }}
+        >
+          <span className="size-1.5 rounded-full bg-primary" />
+          <button aria-label={`Reset ${label}`} className="focus-ring rounded p-0.5 text-muted-foreground hover:text-foreground" onClick={() => reset(key)} title="Reset" type="button">
+            <RotateCcwIcon className="size-3" variant="stroke" />
+          </button>
+        </motion.span>
+      )}
+    </AnimatePresence>
   );
 
-  const toggle = (key: keyof SettingsValues, label: string, hint: string) => (
-    <div className="flex items-center gap-4 py-3">
-      <div className="min-w-0 flex-1">
-        <p className="flex items-center gap-2 text-sm">
-          {label}
-          {changed.includes(key) && <span className="size-1.5 rounded-full bg-primary" />}
-        </p>
-        <p className="text-muted-foreground text-xs">{hint}</p>
-      </div>
-      <Switch aria-label={label} checked={values[key] as boolean} onCheckedChange={(c) => set(key, c as never)} />
+  const row = (id: string, children: React.ReactNode) => (
+    <div className={cn("-mx-2 rounded-lg px-2 transition-[background-color,box-shadow] duration-(--duration-slow)", flash === id && "bg-primary/8 ring-2 ring-primary/30")} data-setting={id}>
+      {children}
     </div>
   );
 
-  const segmented = (key: "location" | "currency" | "weekStart", options: string[]) => (
-    <SegmentedControl aria-label={key} onValueChange={(v) => v && set(key, v as string)} value={values[key]}>
+  const field = (key: keyof SettingsValues, label: string, control: React.ReactNode, hint?: React.ReactNode) =>
+    row(
+      key,
+      <Field className="flex flex-col gap-1.5 py-1">
+        <div className="flex min-h-5 items-center gap-2">
+          <FieldLabel className="text-sm">{label}</FieldLabel>
+          {dirtyMark(key, label)}
+          {hint && <span className="ml-auto text-muted-foreground text-xs tabular-nums">{hint}</span>}
+        </div>
+        {control}
+        <AnimatePresence initial={false}>
+          {errors[key] && changed.includes(key) && (
+            <motion.p
+              animate={{ height: "auto", opacity: 1 }}
+              className="overflow-hidden text-destructive text-xs"
+              exit={{ height: 0, opacity: 0 }}
+              initial={reduce ? false : { height: 0, opacity: 0 }}
+              role="alert"
+              transition={{ duration: duration.fast, ease: ease.out }}
+            >
+              {errors[key]}
+            </motion.p>
+          )}
+        </AnimatePresence>
+      </Field>,
+    );
+
+  const segmented = (key: "weekStart" | "location" | "dateFormat", options: string[]) => (
+    <SegmentedControl aria-label={key} className="max-w-full overflow-x-auto" onValueChange={(v) => v && set(key, v as string)} value={values[key]}>
       {options.map((o) => (
         <SegmentedControlItem key={o} value={o}>
           {o}
@@ -109,110 +314,842 @@ export function Settings({ values: initial, locations, sessions: initialSessions
     </SegmentedControl>
   );
 
+  /* ----- members ----- */
+  const [memberQuery, setMemberQuery] = React.useState("");
+  const [inviteOpen, setInviteOpen] = React.useState(false);
+  const [inviteEmails, setInviteEmails] = React.useState<string[]>([]);
+  const [inviteRole, setInviteRole] = React.useState<MemberRole>("Member");
+  const [resent, setResent] = React.useState<string | null>(null);
+  const shownMembers = members.filter((m) => `${m.name} ${m.email} ${m.role}`.toLowerCase().includes(memberQuery.toLowerCase()));
+  const seatsUsed = members.length + invites.length;
+
+  const setRole = (email: string, role: MemberRole) => {
+    const before = members;
+    setMembers((list) => list.map((m) => (m.email === email ? { ...m, role } : m)));
+    const who = members.find((m) => m.email === email)?.name ?? email;
+    say(`${who} is now ${role === "Admin" ? "an" : "a"} ${role.toLowerCase()}`, () => setMembers(before));
+  };
+  const removeMember = (email: string) => {
+    const before = members;
+    const who = members.find((m) => m.email === email)?.name ?? email;
+    setMembers((list) => list.filter((m) => m.email !== email));
+    say(`Removed ${who}`, () => setMembers(before));
+  };
+  const badEmails = inviteEmails.filter((e) => !EMAIL.test(e)).length;
+  const sendInvites = () => {
+    const fresh = inviteEmails.filter((e) => EMAIL.test(e)).filter((e) => !members.some((m) => m.email === e) && !invites.some((i) => i.email === e));
+    setInvites((list) => [...fresh.map((email) => ({ email, role: inviteRole, sent: "Just now" })), ...list]);
+    setInviteOpen(false);
+    setInviteEmails([]);
+    say(fresh.length === 1 ? `Invite sent to ${fresh[0]}` : `${fresh.length} invites sent`);
+  };
+
+  /* ----- delete workspace ----- */
+  const [deleteOpen, setDeleteOpen] = React.useState(false);
+  const [deleteText, setDeleteText] = React.useState("");
+  const [scheduled, setScheduled] = React.useState(false);
+
+  const groups = ["Account", "Workspace"] as const;
+  const current = SECTIONS.find((s) => s.id === section);
+
   return (
-    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Escape discards anywhere in the form
-    <div
-      className={cn("relative grid h-[34rem] overflow-hidden rounded-2xl border bg-background md:grid-cols-[12rem_1fr]", className)}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && changed.length) setValues(saved);
-      }}
-    >
-      <nav aria-label="Settings" className="flex flex-col gap-0.5 border-r bg-sunken p-2 max-md:hidden">
-        {SECTIONS.map((s) => {
-          const dirty = s.keys.some((k) => changed.includes(k));
-          return (
-            <button
-              aria-current={section === s.id ? "page" : undefined}
-              className={cn("focus-ring relative flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm", section === s.id ? "text-foreground" : "text-muted-foreground hover:text-foreground")}
-              key={s.id}
-              onClick={() => setSection(s.id)}
-              type="button"
-            >
-              {section === s.id && <motion.span className="absolute inset-0 rounded-md bg-background shadow-xs" layoutId="settings-section" transition={reduce ? { duration: 0 } : spring.snappy} />}
-              <s.Icon className="relative size-4" />
-              <span className="relative">{s.name}</span>
-              {dirty && <span className="relative ml-auto size-1.5 rounded-full bg-primary" />}
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- settings shortcuts work anywhere inside
+    <div className={cn("relative grid h-[38rem] overflow-hidden rounded-2xl border bg-background md:grid-cols-[14rem_1fr]", className)} onKeyDown={onKeyDown}>
+      {/* Navigation */}
+      <nav aria-label="Settings" className="flex min-h-0 flex-col gap-3 border-r bg-sunken p-2 max-md:hidden">
+        <label className="flex h-8 items-center gap-2 rounded-md border bg-background px-2 text-sm focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25">
+          <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
+          <input
+            aria-label="Search settings"
+            className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setHit(0);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                event.preventDefault();
+                if (results.length) setHit((h) => (h + (event.key === "ArrowDown" ? 1 : results.length - 1)) % results.length);
+              } else if (event.key === "Enter" && results[hit]) {
+                event.preventDefault();
+                go(results[hit]);
+              } else if (event.key === "Escape") {
+                setQuery("");
+                event.currentTarget.blur();
+              }
+            }}
+            placeholder="Search settings"
+            ref={search}
+            value={query}
+          />
+          {query ? (
+            <button aria-label="Clear search" className="text-muted-foreground hover:text-foreground" onClick={() => setQuery("")} type="button">
+              <XIcon className="size-3" variant="stroke" />
             </button>
-          );
-        })}
+          ) : (
+            <Kbd>/</Kbd>
+          )}
+        </label>
+
+        {query.trim() ? (
+          <div className="flex flex-col gap-0.5" role="listbox">
+            {results.length === 0 && <p className="px-2 py-4 text-center text-muted-foreground text-xs">Nothing matches “{query}”</p>}
+            {results.map((r, i) => (
+              <button
+                aria-selected={i === hit}
+                className={cn("flex flex-col rounded-md px-2 py-1.5 text-left", i === hit ? "bg-background shadow-xs" : "hover:bg-background/60")}
+                key={r.id}
+                onClick={() => go(r)}
+                onMouseEnter={() => setHit(i)}
+                role="option"
+                type="button"
+              >
+                <span className="text-sm">{r.label}</span>
+                <span className="text-muted-foreground text-xs">{SECTIONS.find((s) => s.id === r.section)?.name}</span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          groups.map((g) => (
+            <div className="flex flex-col gap-0.5" key={g}>
+              <p className="px-2 pb-1 text-muted-foreground text-xs">{g}</p>
+              {SECTIONS.filter((s) => s.group === g).map((s) => {
+                const dirty = s.keys.some((k) => changed.includes(k));
+                const bad = s.keys.some((k) => errors[k] && changed.includes(k));
+                return (
+                  <button
+                    aria-current={section === s.id ? "page" : undefined}
+                    className={cn("focus-ring relative flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm", section === s.id ? "text-foreground" : "text-muted-foreground hover:text-foreground")}
+                    key={s.id}
+                    onClick={() => setSection(s.id)}
+                    type="button"
+                  >
+                    {section === s.id && <motion.span className="absolute inset-0 rounded-md bg-background shadow-xs" layoutId="settings-section" transition={reduce ? { duration: 0 } : spring.snappy} />}
+                    <s.Icon className="relative size-4" />
+                    <span className="relative">{s.name}</span>
+                    {s.id === "members" && <span className="relative ml-auto text-muted-foreground text-xs tabular-nums">{members.length}</span>}
+                    {dirty && <span className={cn("relative ml-auto size-1.5 rounded-full", bad ? "bg-destructive" : "bg-primary")} />}
+                  </button>
+                );
+              })}
+            </div>
+          ))
+        )}
       </nav>
 
-      <div className="min-h-0 overflow-y-auto">
-        <AnimatePresence initial={false} mode="wait">
-          <motion.div animate={{ opacity: 1, y: 0 }} className="flex max-w-xl flex-col gap-5 p-6 pb-24" exit={{ opacity: 0, y: -4 }} initial={reduce ? false : { opacity: 0, y: 4 }} key={section} transition={{ duration: 0.15 }}>
-            <h1 className="font-semibold text-lg tracking-tight">{SECTIONS.find((s) => s.id === section)?.name}</h1>
-            {section === "profile" && (
-              <>
-                <div className="flex items-center gap-3">
-                  <GradientAvatar name={values.name || "?"} size="xl" />
-                  <p className="text-muted-foreground text-xs">Your avatar follows your name.</p>
-                </div>
-                {field("name", "Name", <Input onChange={(e) => set("name", e.target.value)} value={values.name} />)}
-                {field("email", "Email", <Input onChange={(e) => set("email", e.target.value)} type="email" value={values.email} />)}
-                {field("bio", "About", <Textarea onChange={(e) => set("bio", e.target.value)} rows={3} value={values.bio} />)}
-              </>
-            )}
-            {section === "workspace" && (
-              <>
-                {field("workspace", "Workspace name", <Input onChange={(e) => set("workspace", e.target.value)} value={values.workspace} />)}
-                {field("location", "Default location", segmented("location", locations))}
-                {field("currency", "Currency", segmented("currency", ["EUR", "GBP", "USD"]))}
-                {field("weekStart", "Week starts on", segmented("weekStart", ["Monday", "Sunday"]))}
-              </>
-            )}
-            {section === "notifications" && (
-              <div className="flex flex-col divide-y">
-                {toggle("notifyBookings", "New bookings", "When a member books a room or desk")}
-                {toggle("notifyPayments", "Failed payments", "When a card is declined")}
-                {toggle("notifyMentions", "Mentions", "When someone mentions you")}
-                {toggle("digest", "Morning digest", "A summary of the day at 8:00")}
-              </div>
-            )}
-            {section === "security" && (
-              <>
-                <div className="divide-y rounded-xl border px-4">{toggle("twoFactor", "Two-step sign-in", "Ask for a code from your phone at sign-in")}</div>
-                <div className="flex flex-col gap-2">
-                  <h2 className="font-medium text-sm">Signed in on</h2>
-                  <ul className="divide-y rounded-xl border">
+      {/* Content */}
+      <div className="flex min-h-0 flex-col">
+        <div className="flex shrink-0 gap-1 overflow-x-auto border-b p-2 md:hidden">
+          {SECTIONS.map((s) => (
+            <Button className="shrink-0" key={s.id} onClick={() => setSection(s.id)} size="xs" variant={section === s.id ? "secondary" : "ghost"}>
+              {s.name}
+              {s.keys.some((k) => changed.includes(k)) && <span className="size-1.5 rounded-full bg-primary" />}
+            </Button>
+          ))}
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto" ref={scroller}>
+          <AnimatePresence initial={false} mode="wait">
+            <motion.div
+              animate={{ opacity: 1, y: 0 }}
+              className="flex max-w-2xl flex-col gap-6 p-6 pb-28"
+              exit={{ opacity: 0, y: -4 }}
+              initial={reduce ? false : { opacity: 0, y: 4 }}
+              key={section}
+              transition={{ duration: duration.fast, ease: ease.out }}
+            >
+              <h1 className="font-semibold text-lg tracking-tight">{current?.name}</h1>
+
+              {section === "profile" && (
+                <>
+                  <div className="flex items-center gap-4">
+                    <GradientAvatar name={values.name || "?"} size="xl" />
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-sm">{values.name || "Your name"}</p>
+                      <p className="text-muted-foreground text-xs">Your avatar follows your name.</p>
+                    </div>
+                  </div>
+                  {field("name", "Name", <Input aria-invalid={!!errors.name} onChange={(e) => set("name", e.target.value)} value={values.name} />)}
+                  {field("email", "Email", <Input aria-invalid={!!errors.email && changed.includes("email")} onChange={(e) => set("email", e.target.value)} type="email" value={values.email} />)}
+                  {field(
+                    "bio",
+                    "About",
+                    <Textarea aria-invalid={!!errors.bio} className="resize-none" onChange={(e) => set("bio", e.target.value)} rows={3} value={values.bio} />,
+                    <span className={cn(values.bio.length > 160 && "text-destructive")}>{160 - values.bio.length}</span>,
+                  )}
+                </>
+              )}
+
+              {section === "preferences" && (
+                <>
+                  {field(
+                    "timeZone",
+                    "Time zone",
+                    <Menu>
+                      <MenuTrigger render={<Button className="w-64 justify-between font-normal" variant="outline" />}>
+                        {values.timeZone.replace("_", " ")}
+                        <ChevronDownIcon className="size-3.5 text-muted-foreground" variant="stroke" />
+                      </MenuTrigger>
+                      <MenuContent className="w-64">
+                        <MenuRadioGroup onValueChange={(v) => set("timeZone", v as string)} value={values.timeZone}>
+                          {timeZones.map((z) => (
+                            <MenuRadioItem key={z} value={z}>
+                              {z.replace("_", " ")}
+                            </MenuRadioItem>
+                          ))}
+                        </MenuRadioGroup>
+                      </MenuContent>
+                    </Menu>,
+                  )}
+                  {field("dateFormat", "Date format", segmented("dateFormat", ["24 Dec 2026", "24/12/2026", "2026-12-24"]))}
+                  {field("weekStart", "Week starts on", segmented("weekStart", ["Monday", "Sunday"]))}
+                  {field("location", "Default location", segmented("location", values.locations.filter(Boolean)))}
+                </>
+              )}
+
+              {section === "notifications" &&
+                row(
+                  "notify",
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center gap-2">
+                      <h2 className="font-medium text-sm">Alerts</h2>
+                      {dirtyMark("notify", "alerts")}
+                    </div>
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="text-muted-foreground text-xs">
+                          <th className="py-1.5 text-left font-normal">When</th>
+                          <th className="w-16 py-1.5 font-normal">Email</th>
+                          <th className="w-16 py-1.5 font-normal">Push</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y border-t">
+                        {EVENTS.map((e) => (
+                          <tr key={e.id}>
+                            <td className="py-2.5">
+                              <p>{e.name}</p>
+                              <p className="text-muted-foreground text-xs">{e.hint}</p>
+                            </td>
+                            {(["email", "push"] as Channel[]).map((c) => (
+                              <td className="text-center" key={c}>
+                                <Checkbox
+                                  aria-label={`${e.name} by ${c}`}
+                                  checked={values.notify[e.id].includes(c)}
+                                  className="mx-auto"
+                                  onCheckedChange={(on) =>
+                                    set("notify", { ...values.notify, [e.id]: on ? [...values.notify[e.id], c] : values.notify[e.id].filter((x) => x !== c) })
+                                  }
+                                />
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    <div className="flex gap-2 pt-1">
+                      <Button
+                        onClick={() => set("notify", Object.fromEntries(EVENTS.map((e) => [e.id, ["email", "push"]])) as SettingsValues["notify"])}
+                        size="xs"
+                        variant="ghost"
+                      >
+                        All on
+                      </Button>
+                      <Button onClick={() => set("notify", Object.fromEntries(EVENTS.map((e) => [e.id, [] as Channel[]])) as SettingsValues["notify"])} size="xs" variant="ghost">
+                        All off
+                      </Button>
+                    </div>
+                  </div>,
+                )}
+              {section === "notifications" &&
+                row(
+                  "quietHours",
+                  <div className="flex flex-col gap-3 rounded-xl border p-4">
+                    <div className="flex items-center gap-4">
+                      <div className="min-w-0 flex-1">
+                        <p className="flex items-center gap-2 text-sm">
+                          Quiet hours {dirtyMark("quietHours", "quiet hours")}
+                        </p>
+                        <p className="text-muted-foreground text-xs">Push alerts wait until the morning. Email still arrives.</p>
+                      </div>
+                      <Switch aria-label="Quiet hours" checked={values.quietHours} onCheckedChange={(on) => set("quietHours", on)} />
+                    </div>
                     <AnimatePresence initial={false}>
-                      {sessions.map((s) => (
-                        <motion.li animate={{ height: "auto", opacity: 1 }} className="overflow-hidden" exit={{ height: 0, opacity: 0 }} key={s.id} transition={spring.snappy}>
-                          <div className="flex items-center gap-3 px-4 py-2.5">
-                            <div className="min-w-0 flex-1">
-                              <p className="text-sm">
-                                {s.device}
-                                {s.current && <span className="ml-2 text-success text-xs">This device</span>}
-                              </p>
-                              <p className="text-muted-foreground text-xs">
-                                {s.place} · {s.seen}
-                              </p>
-                            </div>
-                            {!s.current && (
-                              <Button onClick={() => setSessions((all) => all.filter((x) => x.id !== s.id))} size="sm" variant="ghost">
-                                Sign out
-                              </Button>
-                            )}
+                      {values.quietHours && (
+                        <motion.div
+                          animate={{ height: "auto", opacity: 1 }}
+                          className="overflow-hidden"
+                          exit={{ height: 0, opacity: 0 }}
+                          initial={reduce ? false : { height: 0, opacity: 0 }}
+                          transition={{ duration: duration.base, ease: ease.out }}
+                        >
+                          <div className="flex items-center gap-2 text-sm">
+                            From
+                            <Input aria-label="Quiet from" className="w-28 font-mono" onChange={(e) => set("quietFrom", e.target.value)} type="time" value={values.quietFrom} />
+                            to
+                            <Input aria-label="Quiet until" className="w-28 font-mono" onChange={(e) => set("quietTo", e.target.value)} type="time" value={values.quietTo} />
                           </div>
-                        </motion.li>
-                      ))}
+                        </motion.div>
+                      )}
                     </AnimatePresence>
-                  </ul>
-                </div>
-              </>
-            )}
-          </motion.div>
-        </AnimatePresence>
+                  </div>,
+                )}
+
+              {section === "security" && (
+                <>
+                  {row(
+                    "twoFactor",
+                    <div className="flex items-center gap-4 rounded-xl border p-4">
+                      <div className="min-w-0 flex-1">
+                        <p className="flex items-center gap-2 text-sm">
+                          Two-step sign-in {dirtyMark("twoFactor", "two-step sign-in")}
+                        </p>
+                        <p className="text-muted-foreground text-xs">Ask for a code from your phone when you sign in.</p>
+                      </div>
+                      <Switch aria-label="Two-step sign-in" checked={values.twoFactor} onCheckedChange={(on) => set("twoFactor", on)} />
+                    </div>,
+                  )}
+                  {row(
+                    "passkeys",
+                    <div className="flex flex-col gap-2">
+                      <div className="flex items-center justify-between">
+                        <h2 className="font-medium text-sm">Passkeys</h2>
+                        <Button
+                          className="gap-1.5"
+                          onClick={() => {
+                            setPasskeys((list) => [...list, { added: "Today", id: `pk${++ids.current}`, name: "Windows Hello" }]);
+                            say("Passkey added");
+                          }}
+                          size="xs"
+                          variant="outline"
+                        >
+                          <PlusIcon className="size-3" variant="stroke" /> Add passkey
+                        </Button>
+                      </div>
+                      <ul className="divide-y rounded-xl border">
+                        <AnimatePresence initial={false}>
+                          {passkeys.map((k) => (
+                            <motion.li animate={{ height: "auto", opacity: 1 }} className="overflow-hidden" exit={{ height: 0, opacity: 0 }} initial={reduce ? false : { height: 0, opacity: 0 }} key={k.id} transition={spring.snappy}>
+                              <div className="flex items-center gap-3 px-4 py-2.5">
+                                <FingerprintIcon className="size-4 text-muted-foreground" />
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate text-sm">{k.name}</p>
+                                  <p className="text-muted-foreground text-xs">Added {k.added}</p>
+                                </div>
+                                <Button
+                                  aria-label={`Remove ${k.name}`}
+                                  onClick={() => {
+                                    const before = passkeys;
+                                    setPasskeys((list) => list.filter((x) => x.id !== k.id));
+                                    say(`Removed ${k.name}`, () => setPasskeys(before));
+                                  }}
+                                  size="icon-sm"
+                                  variant="ghost"
+                                >
+                                  <Trash2Icon className="size-3.5" />
+                                </Button>
+                              </div>
+                            </motion.li>
+                          ))}
+                        </AnimatePresence>
+                        {passkeys.length === 0 && <li className="px-4 py-4 text-center text-muted-foreground text-sm">No passkeys yet</li>}
+                      </ul>
+                    </div>,
+                  )}
+                  {row(
+                    "sessions",
+                    <div className="flex flex-col gap-2">
+                      <div className="flex items-center justify-between">
+                        <h2 className="font-medium text-sm">Signed in on</h2>
+                        {sessions.length > 1 && (
+                          <Button
+                            onClick={() => {
+                              const before = sessions;
+                              setSessions((all) => all.filter((s) => s.current));
+                              say(`Signed out of ${before.length - 1} other devices`, () => setSessions(before));
+                            }}
+                            size="xs"
+                            variant="ghost"
+                          >
+                            Sign out of others
+                          </Button>
+                        )}
+                      </div>
+                      <ul className="divide-y rounded-xl border">
+                        <AnimatePresence initial={false}>
+                          {sessions.map((s) => (
+                            <motion.li animate={{ height: "auto", opacity: 1 }} className="overflow-hidden" exit={{ height: 0, opacity: 0 }} key={s.id} transition={spring.snappy}>
+                              <div className="flex items-center gap-3 px-4 py-2.5">
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate text-sm">
+                                    {s.device}
+                                    {s.current && <span className="ml-2 text-success text-xs">This device</span>}
+                                  </p>
+                                  <p className="text-muted-foreground text-xs">
+                                    {s.place} · {s.seen}
+                                  </p>
+                                </div>
+                                {!s.current && (
+                                  <Button
+                                    onClick={() => {
+                                      const before = sessions;
+                                      setSessions((all) => all.filter((x) => x.id !== s.id));
+                                      say(`Signed out of ${s.device}`, () => setSessions(before));
+                                    }}
+                                    size="sm"
+                                    variant="ghost"
+                                  >
+                                    Sign out
+                                  </Button>
+                                )}
+                              </div>
+                            </motion.li>
+                          ))}
+                        </AnimatePresence>
+                      </ul>
+                    </div>,
+                  )}
+                </>
+              )}
+
+              {section === "general" && (
+                <>
+                  <div className="flex items-center gap-4">
+                    <span className="grid size-12 place-items-center rounded-xl bg-primary font-semibold text-lg text-primary-foreground">{(values.workspace.trim()[0] ?? "?").toUpperCase()}</span>
+                    <p className="text-muted-foreground text-xs">The mark follows the workspace name.</p>
+                  </div>
+                  {field(
+                    "workspace",
+                    "Workspace name",
+                    <Input
+                      aria-invalid={!!errors.workspace}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        // Keep the address in step while it still matches the old name.
+                        setValues((v) => ({ ...v, slug: v.slug === slugify(v.workspace) ? slugify(next) : v.slug, workspace: next }));
+                      }}
+                      value={values.workspace}
+                    />,
+                  )}
+                  {field(
+                    "slug",
+                    "Workspace address",
+                    <div className="flex h-9 items-center overflow-hidden rounded-md border bg-background text-sm focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25 aria-invalid:border-destructive" aria-invalid={!!errors.slug && changed.includes("slug")}>
+                      <span className="flex h-full items-center border-r bg-muted px-2.5 text-muted-foreground">meridian.app/</span>
+                      <input aria-label="Workspace address" className="h-full min-w-0 flex-1 bg-transparent px-2.5 font-mono outline-none" onChange={(e) => set("slug", slugify(e.target.value))} value={values.slug} />
+                      <span className="flex w-24 items-center justify-end gap-1 pr-2.5 text-xs">
+                        {slugCheck === "checking" && <LoaderCircleIcon className="size-3.5 animate-spin text-muted-foreground" variant="stroke" />}
+                        {slugCheck === "free" && (
+                          <span className="flex items-center gap-1 text-success">
+                            <CheckIcon className="size-3.5" variant="stroke" /> Available
+                          </span>
+                        )}
+                      </span>
+                    </div>,
+                  )}
+                  {row(
+                    "locations",
+                    <div className="flex flex-col gap-2">
+                      <div className="flex items-center gap-2">
+                        <h2 className="font-medium text-sm">Locations</h2>
+                        {dirtyMark("locations", "locations")}
+                        <span className="ml-auto text-muted-foreground text-xs tabular-nums">{values.locations.length}</span>
+                      </div>
+                      <ul className="divide-y rounded-xl border">
+                        <AnimatePresence initial={false}>
+                          {values.locations.map((l, i) => (
+                            <motion.li
+                              animate={{ opacity: 1 }}
+                              className="group flex items-center gap-2 px-3 py-1.5"
+                              exit={{ opacity: 0 }}
+                              initial={reduce ? false : { opacity: 0 }}
+                              // oxlint-disable-next-line react/no-array-index-key -- names change as you type, so the slot is the identity
+                              key={i}
+                              layout={reduce ? false : "position"}
+                              transition={spring.snappy}
+                            >
+                              <BuildingIcon className="size-4 shrink-0 text-muted-foreground" />
+                              <input
+                                aria-label={`Location ${i + 1}`}
+                                className="h-7 min-w-0 flex-1 rounded bg-transparent px-1 text-sm outline-none focus-visible:bg-muted"
+                                onChange={(e) => set("locations", values.locations.map((x, j) => (j === i ? e.target.value : x)))}
+                                onKeyDown={(e) => {
+                                  if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+                                    e.preventDefault();
+                                    const j = i + (e.key === "ArrowUp" ? -1 : 1);
+                                    if (j < 0 || j >= values.locations.length) return;
+                                    const next = [...values.locations];
+                                    [next[i], next[j]] = [next[j] as string, next[i] as string];
+                                    set("locations", next);
+                                    requestAnimationFrame(() => (e.currentTarget.closest("ul")?.querySelectorAll("input")[j] as HTMLInputElement | undefined)?.focus());
+                                  }
+                                }}
+                                placeholder="Name this location"
+                                value={l}
+                              />
+                              <span className="flex opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+                                <Button
+                                  aria-label="Move up"
+                                  disabled={i === 0}
+                                  onClick={() => {
+                                    const next = [...values.locations];
+                                    [next[i - 1], next[i]] = [next[i] as string, next[i - 1] as string];
+                                    set("locations", next);
+                                  }}
+                                  size="icon-xs"
+                                  variant="ghost"
+                                >
+                                  <ArrowUpIcon className="size-3" variant="stroke" />
+                                </Button>
+                                <Button
+                                  aria-label="Move down"
+                                  disabled={i === values.locations.length - 1}
+                                  onClick={() => {
+                                    const next = [...values.locations];
+                                    [next[i + 1], next[i]] = [next[i] as string, next[i + 1] as string];
+                                    set("locations", next);
+                                  }}
+                                  size="icon-xs"
+                                  variant="ghost"
+                                >
+                                  <ArrowDownIcon className="size-3" variant="stroke" />
+                                </Button>
+                                <Button
+                                  aria-label={`Remove ${l || "location"}`}
+                                  disabled={values.locations.length === 1}
+                                  onClick={() => set("locations", values.locations.filter((_, j) => j !== i))}
+                                  size="icon-xs"
+                                  variant="ghost"
+                                >
+                                  <XIcon className="size-3" variant="stroke" />
+                                </Button>
+                              </span>
+                            </motion.li>
+                          ))}
+                        </AnimatePresence>
+                      </ul>
+                      <div className="flex items-center justify-between">
+                        <Button
+                          className="gap-1.5 self-start"
+                          onClick={() => {
+                            set("locations", [...values.locations, ""]);
+                            requestAnimationFrame(() => {
+                              const inputs = scroller.current?.querySelectorAll<HTMLInputElement>('[data-setting="locations"] input');
+                              inputs?.[inputs.length - 1]?.focus();
+                            });
+                          }}
+                          size="xs"
+                          variant="ghost"
+                        >
+                          <PlusIcon className="size-3" variant="stroke" /> Add location
+                        </Button>
+                        <span className="text-muted-foreground text-xs max-sm:hidden">
+                          <Kbd>⌥↑</Kbd> <Kbd>⌥↓</Kbd> reorder
+                        </span>
+                      </div>
+                      {errors.locations && changed.includes("locations") && <p className="text-destructive text-xs">{errors.locations}</p>}
+                    </div>,
+                  )}
+                  {row(
+                    "danger",
+                    <div className="flex items-center gap-4 rounded-xl border border-destructive/30 p-4">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm">{scheduled ? "Deletion scheduled" : "Delete workspace"}</p>
+                        <p className="text-muted-foreground text-xs">
+                          {scheduled ? "Everything goes in 30 days. Cancel any time before then." : "Bookings, members, invoices and files go after 30 days."}
+                        </p>
+                      </div>
+                      {scheduled ? (
+                        <Button onClick={() => setScheduled(false)} size="sm" variant="outline">
+                          Cancel deletion
+                        </Button>
+                      ) : (
+                        <Button onClick={() => setDeleteOpen(true)} size="sm" variant="destructive">
+                          Delete
+                        </Button>
+                      )}
+                    </div>,
+                  )}
+                </>
+              )}
+
+              {section === "members" &&
+                row(
+                  "members",
+                  <div className="flex flex-col gap-3">
+                    <div className="flex items-center gap-2">
+                      <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border px-2 text-sm focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25">
+                        <SearchIcon className="size-3.5 text-muted-foreground" />
+                        <input aria-label="Search members" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" onChange={(e) => setMemberQuery(e.target.value)} placeholder="Search people" value={memberQuery} />
+                      </label>
+                      <Button className="gap-1.5" onClick={() => setInviteOpen(true)} size="sm">
+                        <PlusIcon className="size-3.5" variant="stroke" /> Invite
+                      </Button>
+                    </div>
+                    <ul className="divide-y rounded-xl border">
+                      <AnimatePresence initial={false}>
+                        {shownMembers.map((m) => (
+                          <motion.li animate={{ height: "auto", opacity: 1 }} className="overflow-hidden" exit={{ height: 0, opacity: 0 }} key={m.email} transition={spring.snappy}>
+                            <div className="flex items-center gap-3 px-3 py-2">
+                              <GradientAvatar name={m.name} size="sm" />
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm">{m.name}</p>
+                                <p className="truncate text-muted-foreground text-xs">{m.email}</p>
+                              </div>
+                              <span className="w-20 shrink-0 text-right text-muted-foreground text-xs max-sm:hidden">{m.seen}</span>
+                              {m.role === "Owner" ? (
+                                <span className="w-24 shrink-0 px-2 text-right text-muted-foreground text-xs">Owner</span>
+                              ) : (
+                                <Menu>
+                                  <MenuTrigger render={<Button className="w-24 shrink-0 justify-between gap-1 font-normal" size="xs" variant="ghost" />}>
+                                    {m.role}
+                                    <ChevronDownIcon className="size-3 text-muted-foreground" variant="stroke" />
+                                  </MenuTrigger>
+                                  <MenuContent align="end" className="w-60">
+                                    <MenuRadioGroup onValueChange={(v) => setRole(m.email, v as MemberRole)} value={m.role}>
+                                      {ROLES.map((r) => (
+                                        <MenuRadioItem key={r.id} value={r.id}>
+                                          <span className="flex flex-col">
+                                            <span>{r.id}</span>
+                                            <span className="text-muted-foreground text-xs">{r.hint}</span>
+                                          </span>
+                                        </MenuRadioItem>
+                                      ))}
+                                    </MenuRadioGroup>
+                                    <MenuSeparator />
+                                    <MenuItem className="text-destructive" onSelect={() => removeMember(m.email)}>
+                                      Remove from workspace
+                                    </MenuItem>
+                                  </MenuContent>
+                                </Menu>
+                              )}
+                            </div>
+                          </motion.li>
+                        ))}
+                      </AnimatePresence>
+                      {shownMembers.length === 0 && (
+                        <li className="flex flex-col items-center gap-2 px-4 py-6 text-center text-muted-foreground text-sm">
+                          No one matches “{memberQuery}”
+                          <Button onClick={() => setMemberQuery("")} size="xs" variant="outline">
+                            Clear search
+                          </Button>
+                        </li>
+                      )}
+                    </ul>
+                    {invites.length > 0 && (
+                      <div className="flex flex-col gap-2">
+                        <h2 className="font-medium text-sm">
+                          Pending invites <span className="text-muted-foreground tabular-nums">{invites.length}</span>
+                        </h2>
+                        <ul className="divide-y rounded-xl border border-dashed">
+                          <AnimatePresence initial={false}>
+                            {invites.map((inv) => (
+                              <motion.li animate={{ height: "auto", opacity: 1 }} className="overflow-hidden" exit={{ height: 0, opacity: 0 }} initial={reduce ? false : { height: 0, opacity: 0 }} key={inv.email} transition={spring.snappy}>
+                                <div className="flex items-center gap-3 px-3 py-2">
+                                  <span className="grid size-6 place-items-center rounded-full border border-dashed text-muted-foreground text-xs">{inv.email[0]?.toUpperCase()}</span>
+                                  <div className="min-w-0 flex-1">
+                                    <p className="truncate text-sm">{inv.email}</p>
+                                    <p className="text-muted-foreground text-xs">
+                                      {inv.role} · sent {inv.sent}
+                                    </p>
+                                  </div>
+                                  <Button
+                                    disabled={resent === inv.email}
+                                    onClick={() => {
+                                      setResent(inv.email);
+                                      setTimeout(() => setResent(null), 1800);
+                                    }}
+                                    size="xs"
+                                    variant="ghost"
+                                  >
+                                    {resent === inv.email ? (
+                                      <>
+                                        <CheckIcon className="size-3 text-success" variant="stroke" /> Sent
+                                      </>
+                                    ) : (
+                                      "Resend"
+                                    )}
+                                  </Button>
+                                  <Button
+                                    onClick={() => {
+                                      const before = invites;
+                                      setInvites((list) => list.filter((x) => x.email !== inv.email));
+                                      say(`Invite to ${inv.email} withdrawn`, () => setInvites(before));
+                                    }}
+                                    size="xs"
+                                    variant="ghost"
+                                  >
+                                    Revoke
+                                  </Button>
+                                </div>
+                              </motion.li>
+                            ))}
+                          </AnimatePresence>
+                        </ul>
+                      </div>
+                    )}
+                    <p className="text-muted-foreground text-xs tabular-nums">
+                      {seatsUsed} of {billing.seats} seats in use
+                    </p>
+                  </div>,
+                )}
+
+              {section === "billing" && (
+                <>
+                  {row(
+                    "plan",
+                    <div className="flex flex-col gap-4 rounded-xl border p-4">
+                      <div className="flex items-start gap-4">
+                        <div className="min-w-0 flex-1">
+                          <p className="font-medium text-sm">{billing.plan} plan</p>
+                          <p className="text-muted-foreground text-xs">
+                            {billing.price} per seat a month · renews {billing.renews}
+                          </p>
+                        </div>
+                        <Button onClick={() => say("Plans open in a new tab in the real app")} size="sm" variant="outline">
+                          Change plan
+                        </Button>
+                      </div>
+                      <Meter aria-label="Seats in use" max={billing.seats} value={seatsUsed}>
+                        <span className="text-muted-foreground text-xs">Seats</span>
+                        <span className="text-xs tabular-nums">
+                          {seatsUsed} of {billing.seats}
+                        </span>
+                      </Meter>
+                      <div className="flex items-center gap-3 border-t pt-3 text-sm">
+                        <CreditCardIcon className="size-4 text-muted-foreground" />
+                        <span className="flex-1">{billing.card}</span>
+                        <Button onClick={() => say("Card details open in a secure window in the real app")} size="xs" variant="ghost">
+                          Update
+                        </Button>
+                      </div>
+                    </div>,
+                  )}
+                  {row(
+                    "invoices",
+                    <div className="flex flex-col gap-2">
+                      <h2 className="font-medium text-sm">Invoices</h2>
+                      <ul className="divide-y rounded-xl border">
+                        {invoices.map((inv) => (
+                          <li className="flex items-center gap-3 px-3 py-2 text-sm" key={inv.id}>
+                            <span className="w-16 text-muted-foreground">{inv.date}</span>
+                            <span className="flex-1 font-mono text-muted-foreground text-xs">{inv.id}</span>
+                            <span className={cn("rounded-full px-2 py-0.5 text-xs", inv.status === "Paid" ? "bg-success/12 text-success" : inv.status === "Due" ? "bg-status-amber/15 text-status-amber" : "bg-muted text-muted-foreground")}>
+                              {inv.status}
+                            </span>
+                            <span className="w-20 text-right tabular-nums">{inv.amount}</span>
+                            <Button aria-label={`Download ${inv.id}`} onClick={() => say(`${inv.id}.pdf downloaded`)} size="icon-sm" variant="ghost">
+                              <DownloadIcon className="size-3.5" />
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>,
+                  )}
+                </>
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </div>
       </div>
 
-      <SaveBar
-        changes={changed.length}
-        className="md:left-[calc(12rem+1rem)]"
-        onDiscard={() => setValues(saved)}
-        onSave={async () => {
-          await new Promise((r) => setTimeout(r, 700));
-          setSaved(values);
+      <AnimatePresence>
+        {notice && (
+          <motion.div
+            animate={{ opacity: 1, y: 0 }}
+            className="absolute bottom-3 left-3 z-30 flex items-center gap-3 rounded-lg border bg-popover px-3 py-2 text-sm shadow-lg md:left-[calc(14rem+0.75rem)]"
+            exit={{ opacity: 0, y: 6 }}
+            initial={reduce ? false : { opacity: 0, y: 6 }}
+            key={notice.id}
+            role="status"
+            transition={{ duration: duration.fast, ease: ease.out }}
+          >
+            <span className="max-w-72 truncate">{notice.text}</span>
+            {notice.undo && (
+              <button
+                className="font-medium text-primary hover:underline"
+                onClick={() => {
+                  notice.undo?.();
+                  setNotice(null);
+                }}
+                type="button"
+              >
+                Undo
+              </button>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <SaveBar changes={changed.length} className="md:left-[calc(14rem+1rem)]" onDiscard={() => setValues(saved)} onSave={save} />
+
+      <Dialog onOpenChange={setInviteOpen} open={inviteOpen}>
+        <DialogContent className="w-[min(28rem,92vw)]">
+          <DialogHeader>
+            <DialogTitle>Invite to {values.workspace}</DialogTitle>
+            <DialogDescription>
+              {billing.seats - seatsUsed} seats left on the {billing.plan} plan.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody className="flex flex-col gap-4">
+            <TagInput
+              aria-label="Emails"
+              max={Math.max(1, billing.seats - seatsUsed)}
+              onValueChange={setInviteEmails}
+              placeholder="Emails, separated by commas"
+              validate={(e) => (EMAIL.test(e) ? undefined : "Not an email")}
+              value={inviteEmails}
+            />
+            <SegmentedControl aria-label="Role" onValueChange={(v) => v && setInviteRole(v as MemberRole)} value={inviteRole}>
+              {ROLES.map((r) => (
+                <SegmentedControlItem key={r.id} value={r.id}>
+                  {r.id}
+                </SegmentedControlItem>
+              ))}
+            </SegmentedControl>
+            <p className="text-muted-foreground text-xs">{ROLES.find((r) => r.id === inviteRole)?.hint}</p>
+          </DialogBody>
+          <DialogFooter>
+            <Button onClick={() => setInviteOpen(false)} variant="ghost">
+              Cancel
+            </Button>
+            <Button disabled={inviteEmails.length === 0 || badEmails > 0} onClick={sendInvites}>
+              {badEmails > 0 ? `Fix ${badEmails} ${badEmails === 1 ? "email" : "emails"}` : inviteEmails.length > 1 ? `Send ${inviteEmails.length} invites` : "Send invite"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog
+        onOpenChange={(open) => {
+          setDeleteOpen(open);
+          if (!open) setDeleteText("");
         }}
-      />
+        open={deleteOpen}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {saved.workspace}?</AlertDialogTitle>
+            <AlertDialogDescription>Members lose access now and everything is removed after 30 days. Type the workspace name to confirm.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <Input aria-label="Workspace name to confirm" onChange={(e) => setDeleteText(e.target.value)} placeholder={saved.workspace} value={deleteText} />
+          <AlertDialogFooter>
+            <Button onClick={() => setDeleteOpen(false)} variant="ghost">
+              Keep it
+            </Button>
+            <Button
+              disabled={deleteText.trim() !== saved.workspace}
+              onClick={() => {
+                setDeleteOpen(false);
+                setDeleteText("");
+                setScheduled(true);
+                say("Workspace scheduled for deletion", () => setScheduled(false));
+              }}
+              variant="destructive"
+            >
+              Delete workspace
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

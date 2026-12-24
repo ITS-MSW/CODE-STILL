@@ -30,8 +30,13 @@ export function SaveBar({ changes, onSave, onDiscard, className }: SaveBarProps)
   const save = React.useCallback(async () => {
     if (state === "saving") return;
     setState("saving");
-    await onSave();
-    setState("saved");
+    try {
+      await onSave();
+      setState("saved");
+    } catch {
+      // A refused save (say, a field to fix) leaves the bar ready to try again.
+      setState("idle");
+    }
   }, [onSave, state]);
 
   React.useEffect(() => {

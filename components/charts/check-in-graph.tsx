@@ -1,0 +1,189 @@
+"use client";
+
+import * as React from "react";
+import { cn } from "@/lib/utils";
+
+export interface CheckInGraphProps {
+  /** One row per week, Monday first, seven counts each. */
+  weeks: number[][];
+  /** The Monday of the first week, as a UTC date. */
+  start: Date;
+  noun?: [string, string];
+  "aria-label": string;
+  className?: string;
+}
+
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const LEVELS = ["bg-muted", "bg-chart-1/20", "bg-chart-1/40", "bg-chart-1/65", "bg-chart-1"];
+const CHECK_INS: [string, string] = ["check-in", "check-ins"];
+const order = (a: number, b: number): [number, number] => [Math.min(a, b), Math.max(a, b)];
+const fmt = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+
+/**
+ * A year of visits, a square a day. Drag across the weeks to total them:
+ * the readout gives the count, the weekly pace and how that compares with
+ * the year, so a busy stretch or a quiet one explains itself. From the
+ * keyboard, the arrows move a week at a time and Shift widens the span.
+ */
+export function CheckInGraph({ weeks, start, noun = CHECK_INS, "aria-label": label, className }: CheckInGraphProps) {
+  const gridRef = React.useRef<HTMLDivElement>(null);
+  const [span, setSpan] = React.useState<[number, number] | null>(null);
+  const [hover, setHover] = React.useState<[number, number] | null>(null);
+  const anchor = React.useRef<number | null>(null);
+
+  const totals = weeks.map((w) => w.reduce((a, b) => a + b, 0));
+  const year = totals.reduce((a, b) => a + b, 0);
+  const perWeek = year / weeks.length;
+  const busiest = Math.max(...weeks.flat(), 1);
+  const level = (n: number) => (n === 0 ? 0 : Math.min(4, Math.ceil((n / busiest) * 4)));
+  const weekStart = (i: number) => new Date(start.getTime() + i * 7 * 86_400_000);
+
+  const weekAt = (clientX: number) => {
+    const box = gridRef.current?.getBoundingClientRect();
+    if (!box) return 0;
+    return Math.min(weeks.length - 1, Math.max(0, Math.floor(((clientX - box.left) / box.width) * weeks.length)));
+  };
+
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (event.key === "Escape") setSpan(null);
+    if (!step) return;
+    event.preventDefault();
+    const last = weeks.length - 1;
+    if (!span) return setSpan([0, 0]);
+    if (event.shiftKey) setSpan(order(span[0], Math.max(0, Math.min(last, span[1] + step))));
+    else setSpan([Math.max(0, Math.min(last, span[0] + step)), Math.max(0, Math.min(last, span[0] + step))]);
+  };
+
+  const sum = span ? totals.slice(span[0], span[1] + 1).reduce((a, b) => a + b, 0) : 0;
+  const count = span ? span[1] - span[0] + 1 : 0;
+  const pace = count ? sum / count : 0;
+  const delta = perWeek ? Math.round(((pace - perWeek) / perWeek) * 100) : 0;
+
+  // A month label over the first week that starts in that month. A week
+  // that began in the month before only gets one if it has room.
+  const months = weeks
+    .flatMap((_, i) => {
+      const d = weekStart(i);
+      const prev = i ? weekStart(i - 1).getUTCMonth() : -1;
+      return d.getUTCMonth() === prev ? [] : [{ i, label: d.toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" }) }];
+    })
+    .filter((m, k, all) => !all[k + 1] || all[k + 1].i - m.i > 2);
+
+  return (
+    <div className={cn("flex flex-col gap-2.5", className)}>
+      <div aria-live="polite" className="flex min-h-5 items-baseline justify-between gap-3 text-sm">
+        {span ? (
+          <span>
+            <span className="font-medium tabular-nums">{sum.toLocaleString("en-GB")}</span>{" "}
+            <span className="text-muted-foreground">
+              {sum === 1 ? noun[0] : noun[1]} · {Math.round(pace)} a week
+            </span>{" "}
+            <span className={cn("text-xs tabular-nums", delta >= 0 ? "text-success" : "text-destructive")}>
+              {delta >= 0 ? "+" : ""}
+              {delta}% on the year
+            </span>
+          </span>
+        ) : hover ? (
+          <span className="text-muted-foreground">
+            <span className="font-medium text-foreground tabular-nums">{weeks[hover[0]][hover[1]]}</span> on {DAYS[hover[1]]}{" "}
+            {fmt(new Date(weekStart(hover[0]).getTime() + hover[1] * 86_400_000))}
+          </span>
+        ) : (
+          <span className="text-muted-foreground">
+            {year.toLocaleString("en-GB")} {noun[1]} this year · drag across weeks to total them
+          </span>
+        )}
+        {span && (
+          <span className="shrink-0 text-muted-foreground text-xs tabular-nums">
+            {fmt(weekStart(span[0]))} to {fmt(new Date(weekStart(span[1]).getTime() + 6 * 86_400_000))}
+          </span>
+        )}
+      </div>
+
+      <div className="flex gap-1.5">
+        <div aria-hidden className="mt-4 grid grid-rows-7 gap-[3px] font-mono text-[9px] text-muted-foreground leading-none">
+          {DAYS.map((d, i) => (
+            <span className="flex h-full items-center" key={d}>
+              {i % 2 === 0 ? d.slice(0, 1) : ""}
+            </span>
+          ))}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div aria-hidden className="relative mb-1 h-3 font-mono text-[9px] text-muted-foreground">
+            {months.map((m) => (
+              <span className="absolute" key={m.i} style={{ left: `${(m.i / weeks.length) * 100}%` }}>
+                {m.label}
+              </span>
+            ))}
+          </div>
+          {/* One tab stop: the arrows pick weeks and Shift widens the span. */}
+          {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
+          <div
+            aria-label={`${label}. Arrow keys pick a week, Shift and the arrows widen the span.`}
+            className="relative grid touch-none select-none grid-flow-col grid-rows-7 gap-[3px] rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            onDoubleClick={() => setSpan(null)}
+            onKeyDown={onKeyDown}
+            onLostPointerCapture={() => {
+              anchor.current = null;
+            }}
+            onPointerDown={(event) => {
+              event.currentTarget.setPointerCapture(event.pointerId);
+              const at = weekAt(event.clientX);
+              anchor.current = at;
+              setSpan([at, at]);
+            }}
+            onPointerLeave={() => setHover(null)}
+            onPointerMove={(event) => {
+              if (anchor.current !== null) setSpan(order(anchor.current, weekAt(event.clientX)));
+            }}
+            onPointerUp={() => {
+              anchor.current = null;
+            }}
+            ref={gridRef}
+            aria-roledescription="activity graph"
+            role="application"
+            style={{ gridTemplateColumns: `repeat(${weeks.length}, minmax(0, 1fr))` }}
+            // role="application" is interactive; the linter does not know it.
+            // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+            tabIndex={0}
+          >
+            {weeks.map((week, w) =>
+              week.map((n, d) => {
+                const inSpan = span && w >= span[0] && w <= span[1];
+                return (
+                  <div
+                    className={cn(
+                      "aspect-square rounded-[2px] transition-opacity duration-(--duration-base) ease-out",
+                      LEVELS[level(n)],
+                      span && !inSpan && "opacity-30",
+                    )}
+                    // Cells are positional: week and weekday.
+                    // oxlint-disable-next-line react/no-array-index-key
+                    key={`${w}-${d}`}
+                    onPointerEnter={() => setHover([w, d])}
+                  />
+                );
+              }),
+            )}
+            {span && (
+              <div
+                aria-hidden
+                className="pointer-events-none absolute -inset-y-1 rounded-[4px] ring-1 ring-chart-1/60 transition-[left,width] duration-(--duration-fast) ease-out"
+                style={{ left: `calc(${(span[0] / weeks.length) * 100}% - 2px)`, width: `calc(${(count / weeks.length) * 100}% + 1px)` }}
+              />
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div aria-hidden className="flex items-center justify-end gap-1 text-[10px] text-muted-foreground">
+        Less
+        {LEVELS.map((c) => (
+          <span className={cn("size-2.5 rounded-[2px]", c)} key={c} />
+        ))}
+        More
+      </div>
+    </div>
+  );
+}

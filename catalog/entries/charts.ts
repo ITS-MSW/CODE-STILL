@@ -8,6 +8,10 @@ import PieChartPreview from "../previews/charts/pie-chart";
 import RingChartPreview from "../previews/charts/ring-chart";
 import SparklinePreview from "../previews/charts/sparkline";
 import WaterfallChartPreview from "../previews/charts/waterfall-chart";
+import RangeHistogramPreview from "../previews/charts/range-histogram";
+import LassoScatterPreview from "../previews/charts/lasso-scatter";
+import UptimeStripPreview from "../previews/charts/uptime-strip";
+import CheckInGraphPreview from "../previews/charts/check-in-graph";
 import type { Entry } from "../types";
 
 const chart = (...names: string[]) => names.map((n) => `components/charts/bklit/${n}.tsx`);
@@ -24,4 +28,8 @@ export const charts: Entry[] = [
   { Preview: RingChartPreview, aka: ["progress", "capacity"], category: "Amounts and shares", dependencies: d3, description: "Concentric rings, each filled toward its own goal, like desks booked against capacity.", files: chart("ring-chart", "ring", "ring-center"), name: "Ring Chart", noWorstCase: true, section: "charts", size: "sm", slug: "ring-chart" },
   { Preview: FunnelChartPreview, aka: ["pipeline", "conversion"], category: "Amounts and shares", dependencies: d3, description: "Stages that narrow, like enquiries to signed memberships, with the drop between them.", files: chart("funnel-chart"), name: "Funnel Chart", noWorstCase: true, section: "charts", size: "md", slug: "funnel-chart" },
   { Preview: GaugeChartPreview, aka: ["meter", "score"], category: "Amounts and shares", dependencies: d3, description: "One value against its range, drawn as notches.", files: chart("gauge"), name: "Gauge", noWorstCase: true, section: "charts", size: "sm", slug: "gauge-chart" },
+  { Preview: RangeHistogramPreview, aka: ["histogram", "brush", "distribution", "filter"], category: "Over time", dependencies: [], description: "Bars of a spread, like meeting lengths. Brush a range to filter the chart next to it; the median follows you.", files: ["components/charts/range-histogram.tsx"], name: "Range Histogram", noWorstCase: true, section: "charts", size: "md", slug: "range-histogram" },
+  { Preview: LassoScatterPreview, aka: ["scatter", "lasso", "selection"], category: "Relationships", dependencies: ["d3-scale"], description: "Circle the points you mean with a freehand loop, and the summary does the sums. Shift adds another loop.", files: ["components/charts/lasso-scatter.tsx"], name: "Lasso Scatter", noWorstCase: true, section: "charts", size: "lg", slug: "lasso-scatter" },
+  { Preview: UptimeStripPreview, aka: ["uptime", "status", "incidents"], category: "Status", dependencies: ["motion"], description: "A bar a day. ] jumps to the next incident, and Enter pins its note so you can compare them.", files: ["components/charts/uptime-strip.tsx"], name: "Uptime Strip", noWorstCase: true, section: "charts", size: "md", slug: "uptime-strip" },
+  { Preview: CheckInGraphPreview, aka: ["contribution graph", "activity", "calendar"], category: "Over time", dependencies: [], description: "A year of visits. Drag across weeks to total them, with the weekly pace against the year.", files: ["components/charts/check-in-graph.tsx"], name: "Check-in Graph", noWorstCase: true, section: "charts", size: "lg", slug: "check-in-graph" },
 ];

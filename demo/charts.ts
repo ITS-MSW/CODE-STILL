@@ -81,3 +81,57 @@ export const checkIns = (() => {
     }),
   );
 })();
+
+/** What members pay for, by product, in December. */
+export const productMix = [
+  { label: "Private offices", value: 182_400 },
+  { label: "Dedicated desks", value: 96_300 },
+  { label: "Hot desks", value: 58_700 },
+  { label: "Meeting rooms", value: 31_900 },
+  { label: "Event space", value: 18_200 },
+  { label: "Virtual office", value: 7_600 },
+];
+
+/** Share of each month's new members still here N months later. */
+export const retention = (() => {
+  const rand = seeded(41);
+  const cohorts = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  return cohorts.map((month, row) => {
+    const size = 30 + Math.floor(rand() * 40);
+    let kept = 1;
+    const cells = Array.from({ length: cohorts.length - row }, (__, col) => {
+      if (col === 0) return 1;
+      // August is when leases end, so every cohort dips that calendar month.
+      const august = (row + col) % 12 === 7;
+      kept *= 1 - (0.015 + rand() * 0.045 + (august ? 0.06 : 0));
+      return Math.round(kept * 100) / 100;
+    });
+    return { cells, month, size };
+  });
+})();
+
+/** Tours to signed members, this quarter, with why people stopped. */
+export const tourFlow = {
+  lost: [
+    { from: 0, reason: "No-show", value: 46 },
+    { from: 1, reason: "Too far from home", value: 58 },
+    { from: 2, reason: "Price", value: 31 },
+    { from: 3, reason: "Chose a rival", value: 12 },
+  ],
+  stages: [
+    { label: "Tours booked", value: 312 },
+    { label: "Toured", value: 266 },
+    { label: "Proposal sent", value: 208 },
+    { label: "Trial week", value: 177 },
+    { label: "Signed", value: 165 },
+  ],
+};
+
+/** People through the doors at Atlas House in a given minute of the day. */
+export function doorCount(minute: number) {
+  const rand = seeded(minute * 7919);
+  rand();
+  // Busier around the hour, when meetings change over.
+  const changeover = minute % 60 < 6 || minute % 60 > 56 ? 1.8 : 1;
+  return Math.round((4 + rand() * 9) * changeover);
+}

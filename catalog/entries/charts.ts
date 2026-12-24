@@ -12,6 +12,11 @@ import RangeHistogramPreview from "../previews/charts/range-histogram";
 import LassoScatterPreview from "../previews/charts/lasso-scatter";
 import UptimeStripPreview from "../previews/charts/uptime-strip";
 import CheckInGraphPreview from "../previews/charts/check-in-graph";
+import TurningDonutPreview from "../previews/charts/turning-donut";
+import CapacityGaugePreview from "../previews/charts/capacity-gauge";
+import RetentionGridPreview from "../previews/charts/retention-grid";
+import LiveTrafficPreview from "../previews/charts/live-traffic";
+import JourneyFlowPreview from "../previews/charts/journey-flow";
 import type { Entry } from "../types";
 
 const chart = (...names: string[]) => names.map((n) => `components/charts/bklit/${n}.tsx`);
@@ -32,4 +37,9 @@ export const charts: Entry[] = [
   { Preview: LassoScatterPreview, aka: ["scatter", "lasso", "selection"], category: "Relationships", dependencies: ["d3-scale"], description: "Circle the points you mean with a freehand loop, and the summary does the sums. Shift adds another loop.", files: ["components/charts/lasso-scatter.tsx"], name: "Lasso Scatter", noWorstCase: true, section: "charts", size: "lg", slug: "lasso-scatter" },
   { Preview: UptimeStripPreview, aka: ["uptime", "status", "incidents"], category: "Status", dependencies: ["motion"], description: "A bar a day. ] jumps to the next incident, and Enter pins its note so you can compare them.", files: ["components/charts/uptime-strip.tsx"], name: "Uptime Strip", noWorstCase: true, section: "charts", size: "md", slug: "uptime-strip" },
   { Preview: CheckInGraphPreview, aka: ["contribution graph", "activity", "calendar"], category: "Over time", dependencies: [], description: "A year of visits. Drag across weeks to total them, with the weekly pace against the year.", files: ["components/charts/check-in-graph.tsx"], name: "Check-in Graph", noWorstCase: true, section: "charts", size: "lg", slug: "check-in-graph" },
+  { Preview: TurningDonutPreview, aka: ["donut", "pie", "mix", "share"], category: "Amounts and shares", dependencies: ["d3-shape"], description: "Slices of a total. Pick one, or slide down the legend, and the ring turns to bring it to the top.", files: ["components/charts/turning-donut.tsx"], name: "Turning Donut", noWorstCase: true, section: "charts", size: "md", slug: "turning-donut" },
+  { Preview: CapacityGaugePreview, aka: ["gauge", "occupancy", "threshold"], category: "Amounts and shares", dependencies: [], description: "How full a place is, with a busy line you drag round the dial yourself. Past it, the arc turns amber.", files: ["components/charts/capacity-gauge.tsx"], name: "Capacity Gauge", noWorstCase: true, section: "charts", size: "sm", slug: "capacity-gauge" },
+  { Preview: RetentionGridPreview, aka: ["cohort", "retention", "churn"], category: "Over time", dependencies: [], description: "Cohorts by month joined. Hover a cell to light every cohort in that same calendar month.", files: ["components/charts/retention-grid.tsx"], name: "Retention Grid", noWorstCase: true, section: "charts", size: "lg", slug: "retention-grid" },
+  { Preview: LiveTrafficPreview, aka: ["live", "realtime", "stream"], category: "Status", dependencies: ["motion"], description: "A bar a minute, sliding in. Point at it to hold it still; let go and it catches up in one slide.", files: ["components/charts/live-traffic.tsx"], name: "Live Traffic", noWorstCase: true, section: "charts", size: "md", slug: "live-traffic" },
+  { Preview: JourneyFlowPreview, aka: ["sankey", "funnel", "conversion", "flow"], category: "Amounts and shares", dependencies: [], description: "From tour to member, with each loss peeling off with its reason. Point at a step to trace who got there.", files: ["components/charts/journey-flow.tsx"], name: "Journey Flow", noWorstCase: true, section: "charts", size: "lg", slug: "journey-flow" },
 ];

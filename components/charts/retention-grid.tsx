@@ -1,0 +1,107 @@
+"use client";
+
+import * as React from "react";
+import { cn } from "@/lib/utils";
+
+export interface Cohort {
+  /** When the cohort joined, like "Mar". */
+  month: string;
+  size: number;
+  /** Share still here after 0, 1, 2… months. The first is always 1. */
+  cells: number[];
+}
+
+export interface RetentionGridProps {
+  cohorts: Cohort[];
+  className?: string;
+}
+
+const shade = (v: number) =>
+  v >= 0.95 ? "bg-chart-1 text-primary-foreground"
+  : v >= 0.85 ? "bg-chart-1/75 text-primary-foreground"
+  : v >= 0.75 ? "bg-chart-1/50"
+  : v >= 0.65 ? "bg-chart-1/30"
+  : "bg-chart-1/15";
+
+/**
+ * Who stays, cohort by cohort. Rows are the month people joined, columns
+ * are months since. The trick is the other axis: hover any cell and the
+ * grid lights up the diagonal through it, every cohort in that same
+ * calendar month, so a month that hurt everyone stands out at once.
+ */
+export function RetentionGrid({ cohorts, className }: RetentionGridProps) {
+  const [cell, setCell] = React.useState<[number, number] | null>(null);
+  const months = cohorts.map((c) => c.month);
+  const width = Math.max(...cohorts.map((c) => c.cells.length));
+  // The calendar month of a cell is its cohort's month plus the months since.
+  const calendar = cell ? (cell[0] + cell[1]) % months.length : null;
+  const onDiagonal = (row: number, col: number) => calendar !== null && (row + col) % months.length === calendar;
+  const diagonal = calendar !== null ? cohorts.flatMap((c, r) => c.cells.filter((_, col) => col > 0 && (r + col) % months.length === calendar)) : [];
+  const lowest = diagonal.length ? Math.min(...diagonal) : null;
+  const highest = diagonal.length ? Math.max(...diagonal) : null;
+
+  return (
+    <div className={cn("flex flex-col gap-3", className)}>
+      <p aria-live="polite" className="min-h-5 text-sm">
+        {cell && calendar !== null ? (
+          <>
+            <span className="font-medium">{cohorts[cell[0]].month} joiners</span>{" "}
+            <span className="text-muted-foreground">
+              kept {Math.round(cohorts[cell[0]].cells[cell[1]] * 100)}% after {cell[1]} {cell[1] === 1 ? "month" : "months"}.
+            </span>{" "}
+            {lowest !== null && highest !== null && (
+              <span className="text-muted-foreground">
+                In {months[calendar]}, every cohort kept {Math.round(lowest * 100)} to {Math.round(highest * 100)}%.
+              </span>
+            )}
+          </>
+        ) : (
+          <span className="text-muted-foreground">Hover a cell to follow its calendar month down the diagonal</span>
+        )}
+      </p>
+      <table className="w-full table-fixed border-separate border-spacing-[3px] text-[10px]" onPointerLeave={() => setCell(null)}>
+        <thead>
+          <tr className="text-muted-foreground">
+            <th className="w-16 text-left font-normal">Joined</th>
+            {Array.from({ length: width }, (_, i) => (
+              // Column headers are positional.
+              // oxlint-disable-next-line react/no-array-index-key
+              <th className="font-mono font-normal" key={i}>
+                {i === 0 ? "M0" : i}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {cohorts.map((c, r) => (
+            <tr key={c.month}>
+              <th className="text-left font-normal">
+                <span className="text-foreground">{c.month}</span> <span className="text-muted-foreground tabular-nums">{c.size}</span>
+              </th>
+              {Array.from({ length: width }, (_, col) => {
+                const v = c.cells[col];
+                const lit = onDiagonal(r, col);
+                return (
+                  <td
+                    className={cn(
+                      "h-6 rounded-[3px] text-center font-mono tabular-nums transition-[opacity,box-shadow] duration-(--duration-fast) ease-out",
+                      v === undefined ? "bg-transparent" : shade(v),
+                      calendar !== null && v !== undefined && !lit && "opacity-30",
+                      lit && v !== undefined && "ring-1 ring-foreground/60",
+                    )}
+                    // Cells are positional: cohort and month since.
+                    // oxlint-disable-next-line react/no-array-index-key
+                    key={col}
+                    onPointerEnter={() => v !== undefined && setCell([r, col])}
+                  >
+                    {v !== undefined && col > 0 ? Math.round(v * 100) : ""}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLinkIcon, MonitorIcon, MoonIcon, RotateCwIcon, SmartphoneIcon, SunIcon, TabletIcon } from "@/components/base/icons";
+import { ExternalLinkIcon, MaximizeIcon, MinimizeIcon, MonitorIcon, MoonIcon, RotateCwIcon, SmartphoneIcon, SunIcon, TabletIcon } from "@/components/base/icons";
 import { useTheme } from "next-themes";
 import * as React from "react";
 import { Button } from "@/components/base/button";
@@ -16,11 +16,13 @@ const WIDTHS = { desktop: "100%", tablet: "768px", phone: "390px" } as const;
 type Width = keyof typeof WIDTHS;
 type View = "preview" | "code";
 
+const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName));
+
 /**
  * The item preview: an isolated iframe with real breakpoints, plus a toolbar
- * for code, data (demo or worst case), theme, width, replay.
+ * for code, data (demo or worst case), theme, width, replay and full screen.
  * Screens get an app-sized canvas, 16:10 of the page width, so they read as
- * a real app.
+ * a real app. F or the button opens the preview over the whole page.
  */
 export function PreviewFrame({
   slug,
@@ -47,6 +49,7 @@ export function PreviewFrame({
   const frameTheme = theme ?? (resolvedTheme === "dark" ? "dark" : "light");
   const [contentHeight, setContentHeight] = React.useState(0);
   const [appHeight, setAppHeight] = React.useState(app ? 720 : 0);
+  const [full, setFull] = React.useState(false);
   const box = React.useRef<HTMLElement>(null);
 
   // A screen's canvas follows the page width at 16:10, within laptop-like bounds.
@@ -60,6 +63,38 @@ export function PreviewFrame({
     return () => observer.disconnect();
   }, [app]);
 
+  // Full screen swaps in place, with a view transition where the browser has one.
+  const toggleFull = React.useCallback(() => {
+    const flip = () => setFull((f) => !f);
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+    if (doc.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) doc.startViewTransition(flip);
+    else flip();
+  }, []);
+
+  React.useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (typing(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === "f" || event.key === "F") {
+        event.preventDefault();
+        toggleFull();
+      } else if (event.key === "Escape" && full) {
+        event.preventDefault();
+        toggleFull();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [full, toggleFull]);
+
+  React.useEffect(() => {
+    if (!full) return;
+    const html = document.documentElement;
+    const before = html.style.overflow;
+    html.style.overflow = "hidden";
+    return () => {
+      html.style.overflow = before;
+    };
+  }, [full]);
 
   // The preview reports its own height; the frame grows to show all of it.
   React.useEffect(() => {
@@ -86,8 +121,9 @@ export function PreviewFrame({
   return (
     <section
       aria-label="Live preview"
-      className="flex flex-col overflow-hidden rounded-xl border bg-card shadow-sm"
+      className={cn("flex flex-col overflow-hidden border bg-card", full ? "fixed inset-0 z-50 rounded-none border-0" : "rounded-xl shadow-sm")}
       ref={box}
+      style={{ viewTransitionName: "preview-frame" }}
     >
       <div className="flex flex-wrap items-center gap-2 border-b bg-card px-2 py-1.5">
         <SegmentedControl aria-label="View" onValueChange={(v) => v && setView(v as View)} value={view}>
@@ -157,10 +193,17 @@ export function PreviewFrame({
         >
           <ExternalLinkIcon />
         </Hint>
+        <Hint
+          label={full ? "Exit full screen" : "Full screen"}
+          shortcut={full ? "Esc" : "F"}
+          render={<Button aria-label={full ? "Exit full screen" : "Full screen"} aria-pressed={full} onClick={toggleFull} size="icon-sm" variant="ghost" />}
+        >
+          {full ? <MinimizeIcon /> : <MaximizeIcon />}
+        </Hint>
       </div>
       <div
-        className="relative transition-[height] duration-(--duration-base) ease-out"
-        style={{ height: app ? Math.max(appHeight, contentHeight) : Math.max(height, contentHeight) }}
+        className={cn("relative", full ? "min-h-0 flex-1" : "transition-[height] duration-(--duration-base) ease-out")}
+        style={full ? undefined : { height: app ? Math.max(appHeight, contentHeight) : Math.max(height, contentHeight) }}
       >
         <div className={cn("absolute inset-0 flex justify-center stage", view === "code" && "invisible")}>
           {/* Our own same-origin preview route; it reads the parent theme, so no sandbox. */}

@@ -187,6 +187,8 @@ import {
   ZapOff as ZapOffDuotone,
   GripVertical as GripVerticalDuotone,
   FaceSmilePlus as FaceSmilePlusDuotone,
+  Maximize as MaximizeDuotone,
+  Minimize as MinimizeDuotone,
 } from "@keyline-icons/react/duotone";
 import {
   Archive as ArchiveFill,
@@ -376,6 +378,8 @@ import {
   ZapOff as ZapOffFill,
   GripVertical as GripVerticalFill,
   FaceSmilePlus as FaceSmilePlusFill,
+  Maximize as MaximizeFill,
+  Minimize as MinimizeFill,
 } from "@keyline-icons/react/fill";
 import {
   Archive as ArchiveStroke,
@@ -439,6 +443,8 @@ import {
   Users as UsersStroke,
   Workflow as WorkflowStroke,
   X as XStroke,
+  Maximize as MaximizeStroke,
+  Minimize as MinimizeStroke,
   FaceSmilePlus as FaceSmilePlusStroke,
   GripVertical as GripVerticalStroke,
   AlarmClock as AlarmClockStroke,
@@ -786,3 +792,5 @@ export const ZapOffIcon = icon("ZapOffIcon", { duotone: ZapOffDuotone, fill: Zap
 export const PenSquareIcon = icon("PenSquareIcon", { duotone: SquarePenDuotone, fill: SquarePenFill, stroke: SquarePenStroke });
 export const GripVerticalIcon = icon("GripVerticalIcon", { duotone: GripVerticalDuotone, fill: GripVerticalFill, stroke: GripVerticalStroke });
 export const SmilePlusIcon = icon("SmilePlusIcon", { duotone: FaceSmilePlusDuotone, fill: FaceSmilePlusFill, stroke: FaceSmilePlusStroke });
+export const MaximizeIcon = icon("MaximizeIcon", { duotone: MaximizeDuotone, fill: MaximizeFill, stroke: MaximizeStroke });
+export const MinimizeIcon = icon("MinimizeIcon", { duotone: MinimizeDuotone, fill: MinimizeFill, stroke: MinimizeStroke });

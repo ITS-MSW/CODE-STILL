@@ -1,0 +1,60 @@
+import type { AgentApprovalsProps } from "@/components/screens/agent-approvals";
+
+/** What Meridian's agents want to do on Dec 24, 2026. */
+export const agentApprovals: Omit<AgentApprovalsProps, "className"> = {
+  proposals: [
+    {
+      action: "reminder",
+      agent: "Ledger",
+      confidence: 0.92,
+      draft: "Hi Erik,\n\nA quick reminder that invoice INV-2378 for €6,240 was due on Nov 30. You can pay it from the member portal.\n\nThanks,\nNoah",
+      fields: [["Invoice", "INV-2378"], ["Amount", "€6,240"], ["Overdue", "24 days"], ["To", "erik@fjordrobotics.no"]],
+      id: "p1",
+      target: "Fjord Robotics",
+      title: "Send a payment reminder",
+      why: "The invoice is 24 days overdue, the first reminder went out on Dec 8 and nothing came back. Fjord usually pays within a week of a reminder.",
+    },
+    {
+      action: "reminder",
+      agent: "Ledger",
+      confidence: 0.88,
+      draft: "Hi Kasia,\n\nInvoice INV-2391 for €1,180 was due on Dec 15. You can pay it from the member portal.\n\nThanks,\nNoah",
+      fields: [["Invoice", "INV-2391"], ["Amount", "€1,180"], ["Overdue", "9 days"], ["To", "kasia@vistula.pl"]],
+      id: "p2",
+      target: "Vistula Software",
+      title: "Send a payment reminder",
+      why: "First reminder for this invoice. Vistula has paid every invoice this year, usually a few days late.",
+    },
+    {
+      action: "credit",
+      agent: "Atlas",
+      confidence: 0.74,
+      fields: [["Member", "Lotus Commerce"], ["Credit", "€310"], ["Reason", "No heating in office 3.2"], ["Applied to", "January invoice"]],
+      id: "p3",
+      target: "Lotus Commerce",
+      title: "Give a credit for the heating outage",
+      why: "Office 3.2 had no heating for 2 days (OPS-479). The house rules give a pro-rata credit for an office that can't be used. 2 of 22 working days of €6,200 is about €310 after rounding.",
+    },
+    {
+      action: "booking",
+      agent: "Atlas",
+      confidence: 0.81,
+      fields: [["Room", "Library, Riverside"], ["When", "Today, 9:30 to 14:00"], ["For", "Lotus Commerce, 6 people"], ["Cost", "Free, covered by the credit"]],
+      id: "p4",
+      target: "Lotus Commerce",
+      title: "Move Lotus to the Library until 14:00",
+      why: "The contractor arrives at 14:00. The Library is free until then and seats 8.",
+    },
+    {
+      action: "reminder",
+      agent: "Ledger",
+      confidence: 0.9,
+      draft: "Hi Ahmet,\n\nA reminder that invoice INV-2384 for €2,050 was due on Dec 10. You can pay it from the member portal.\n\nThanks,\nNoah",
+      fields: [["Invoice", "INV-2384"], ["Amount", "€2,050"], ["Overdue", "14 days"], ["To", "ahmet@heritage-mfg.com"]],
+      id: "p5",
+      target: "Heritage Manufacturing",
+      title: "Send a payment reminder",
+      why: "14 days overdue and no reply to the Dec 12 reminder.",
+    },
+  ],
+};

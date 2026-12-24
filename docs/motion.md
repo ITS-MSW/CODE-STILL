@@ -29,6 +29,14 @@ Used by Tabs and SegmentedControl through `components/base/glide-pill.tsx`.
 - On release it looks `glide.throwMs` ahead along the throw and settles there. A drag never also clicks.
 - Keyboard and screen readers go through UI SDK; the pill only follows the chosen item. Reduced motion: it jumps, with no press.
 
+## The Still dither
+
+`components/base/still-dither.tsx`. Ordered dots in the current text colour, the library's one texture. Use it sparingly:
+
+- **Allowed:** a loading area (`StillLoad`, which thins the dots away into the content) and the backdrop of an empty state (`StillDither shape="pool"`).
+- **Not allowed:** cards, page backgrounds, buttons, charts or anything at rest that has nothing to say. It's a signal, not a decoration.
+- It drifts only while loading. Everywhere else it is still. Reduced motion: no drift, no thinning.
+
 ## The slider
 
 - The track thickens while dragging.

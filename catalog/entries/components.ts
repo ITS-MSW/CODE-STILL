@@ -4,6 +4,7 @@ import AlertDialogPreview from "../previews/components/alert-dialog";
 import AutocompletePreview from "../previews/components/autocomplete";
 import BreadcrumbPreview from "../previews/components/breadcrumb";
 import ButtonPreview from "../previews/components/button";
+import CaesuraButtonPreview from "../previews/components/caesura-button";
 import CalendarPreview from "../previews/components/calendar";
 import CardPreview from "../previews/components/card";
 import CheckboxPreview from "../previews/components/checkbox";
@@ -70,6 +71,7 @@ const base = ["@ui-sdk/react"];
 export const components: Entry[] = [
   // Actions
   { Preview: ButtonPreview, category: "Actions", dependencies: base, description: "Primary, outline, secondary, ghost and destructive actions in five sizes, with a pending state that waits for its action.", files: ui("button", "spinner"), name: "Button", section: "components", slug: "button", size: "md" },
+  { Preview: CaesuraButtonPreview, aka: ["confirm", "undo", "hold to confirm", "send", "delete"], category: "Actions", dependencies: ["motion"], description: "A pause before anything that sends, pays or deletes: it breathes before acting so you can stop it, then leaves a ‖ Undo for five seconds.", files: ui("caesura-button"), name: "Caesura Button", noWorstCase: true, section: "components", size: "md", slug: "caesura-button" },
   { Preview: ButtonGroupPreview, category: "Actions", dependencies: base, description: "Buttons fused into one control, like a split button or a record's action bar.", files: ui("button-group"), name: "Button Group", section: "components", slug: "button-group", size: "sm", noWorstCase: true },
   { Preview: ToggleGroupPreview, aka: ["view switcher"], category: "Actions", dependencies: base, description: "Pressable toggles for view switches and favorites.", files: ui("toggle"), name: "Toggle Group", section: "components", slug: "toggle-group", size: "sm", noWorstCase: true },
   { Preview: SegmentedControlPreview, aka: ["tabs", "switch"], category: "Actions", dependencies: base, description: "A pill track whose indicator glides to the chosen option. Week or month, monthly or annual.", files: ui("segmented-control"), name: "Segmented Control", section: "components", slug: "segmented-control", size: "sm" },

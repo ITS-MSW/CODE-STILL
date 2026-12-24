@@ -15,7 +15,8 @@ const UNDO_MS = 5000;
 const NOTE_MS = 1500;
 
 /**
- * EXPERIMENT: the Caesura, a pause before a response.
+ * The Caesura, a pause before a response. Use it for actions that send,
+ * pay or delete: anything that is hard to take back once it leaves.
  *
  * One button that changes shape instead of swapping pieces:
  * - Press: it rounds into a pill, the label morphs to the pending wording,
@@ -25,7 +26,8 @@ const NOTE_MS = 1500;
  *   The ‖ drains over five seconds; hovering or focusing it holds it.
  * - Then the ‖ folds back into the button and the button rests.
  *
- * Shown on /experiments only; not used by the library yet.
+ * Keyboard: Enter or Space presses, Escape stops the breath, Tab reaches
+ * the ‖ Undo. The state is read out through a polite live region.
  */
 export function CaesuraButton({
   children,
@@ -37,6 +39,9 @@ export function CaesuraButton({
   onUndo,
   breath = 1600,
   variant = "default",
+  size = "default",
+  disabled,
+  className,
 }: {
   children: React.ReactNode;
   /** The label while it breathes, like "Sending". */
@@ -47,8 +52,12 @@ export function CaesuraButton({
   undone?: string;
   onAct: () => void;
   onUndo?: () => void;
+  /** How long the breath lasts before the action runs, in ms. */
   breath?: number;
   variant?: "default" | "destructive";
+  size?: "sm" | "default" | "lg";
+  disabled?: boolean;
+  className?: string;
 }) {
   const [phase, setPhase] = React.useState<Phase>("idle");
   const [held, setHeld] = React.useState(false);
@@ -93,7 +102,7 @@ export function CaesuraButton({
   const pill = phase === "breathing";
   const quiet = phase === "stopped" || phase === "undone";
   const split = phase === "done" && Boolean(onUndo);
-  const tone = buttonVariants({ variant });
+  const tone = buttonVariants({ size, variant });
   const announce =
     phase === "breathing"
       ? `${pending}. Press again or Escape to stop.`
@@ -105,14 +114,16 @@ export function CaesuraButton({
 
   return (
     <MotionConfig transition={reduce ? { duration: 0 } : spring.snappy}>
-      <motion.span className="inline-flex items-center" layout>
+      <motion.span className={cn("inline-flex items-center", className)} layout>
         <motion.button
           animate={{ borderRadius: pill ? 999 : split ? "8px 3px 3px 8px" : "8px 8px 8px 8px" }}
           className={cn(
             tone,
             "z-10 overflow-hidden px-3",
             quiet && "border-input bg-card text-muted-foreground shadow-none hover:not-data-disabled:bg-card",
+            disabled && "cursor-not-allowed opacity-50",
           )}
+          disabled={disabled}
           initial={false}
           layout
           onClick={press}

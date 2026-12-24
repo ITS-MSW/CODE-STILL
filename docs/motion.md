@@ -29,6 +29,14 @@ Used by Tabs and SegmentedControl through `components/base/glide-pill.tsx`.
 - On release it looks `glide.throwMs` ahead along the throw and settles there. A drag never also clicks.
 - Keyboard and screen readers go through UI SDK; the pill only follows the chosen item. Reduced motion: it jumps, with no press.
 
+## The Caesura button
+
+`components/base/caesura-button.tsx`, for actions that send, pay or delete.
+
+- Press: the button rounds into a pill, its label blurs into the pending wording, and a breath fills it from the left (`breath`, 1600ms). Press again or Escape to stop it.
+- When it completes, the action runs, the label morphs to the past tense and a ‖ Undo splits off the right edge. A line under it drains over five seconds; hover or focus holds it.
+- Then the Undo folds back in and the button settles. Reduced motion: no fill sweep or blur, the timing stays.
+
 ## The slider
 
 - The track thickens while dragging.

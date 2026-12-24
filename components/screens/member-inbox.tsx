@@ -4,16 +4,36 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Button } from "@/components/base/button";
 import { CaesuraButton } from "@/components/base/caesura-button";
+import { FilterChips } from "@/components/base/filter-chips";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
-import { CheckIcon, ClockIcon } from "@/components/base/icons";
+import { ArchiveIcon, CheckIcon, ClockIcon, InboxIcon, NotebookPenIcon, PanelRightIcon, SearchIcon, StarIcon, XIcon } from "@/components/base/icons";
 import { Kbd } from "@/components/base/kbd";
+import { Menu, MenuContent, MenuItem, MenuItemIcon, MenuTrigger } from "@/components/base/menu";
 import { Notch, NotchProvider, useNotch } from "@/components/base/notch";
+import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import { StatusDot, type StatusTone } from "@/components/base/status-pill";
-import { Textarea } from "@/components/base/textarea";
-import { spring } from "@/lib/motion";
+import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export type InboxTopic = "access" | "billing" | "space" | "guests";
+type Folder = "open" | "snoozed" | "done";
+
+export interface InboxEntry {
+  id: string;
+  kind: "in" | "out" | "note";
+  who: string;
+  at: string;
+  text: string;
+}
+
+export interface InboxMember {
+  plan: string;
+  seats: number;
+  since: string;
+  /** Unpaid amount, already formatted. */
+  owes?: string;
+  contact: string;
+}
 
 export interface InboxMessage {
   id: string;
@@ -24,13 +44,22 @@ export interface InboxMessage {
   body: string;
   /** When it arrived, in words: "09:12", "Yesterday". */
   at: string;
+  /** Minutes the member has been waiting for an answer. */
+  waiting: number;
   topic: InboxTopic;
+  /** Earlier back and forth, oldest first. The body is the newest message. */
+  earlier?: InboxEntry[];
+  member?: InboxMember;
+  assignee?: string;
+  starred?: boolean;
 }
 
 export interface MemberInboxProps {
   messages: InboxMessage[];
-  /** Ready-made replies for each topic, offered as chips. */
+  /** Ready-made replies for each topic. `{first}` becomes the member's first name. */
   replies: Record<InboxTopic, string[]>;
+  team: string[];
+  me: string;
   className?: string;
 }
 
@@ -40,14 +69,15 @@ const TOPIC: Record<InboxTopic, { label: string; tone: StatusTone }> = {
   guests: { label: "Guests", tone: "teal" },
   space: { label: "Space", tone: "blue" },
 };
-
-const LATER = ["Later today", "Tomorrow", "Next week"] as const;
+const LATER = ["In 3 hours", "Tomorrow", "Next week"] as const;
+const waited = (m: number) => (m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`);
+const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName));
 
 /**
- * The front desk's inbox of member requests, cleared from the keyboard.
- * J and K move, E marks done, S snoozes, R writes a reply with a ready-made
- * start. Everything you clear slides away and reports in the Notch with an
- * Undo; the count runs down to nothing waiting.
+ * The front desk's inbox of member requests, run like a real help desk.
+ * J and K move, E closes, S snoozes, R replies, N writes an internal note,
+ * I shows who the member is. Inbox, Snoozed and Done keep everything, so a
+ * closed request can always be reopened, and the Notch offers Undo.
  */
 export function MemberInbox(props: MemberInboxProps) {
   return (
@@ -57,45 +87,59 @@ export function MemberInbox(props: MemberInboxProps) {
   );
 }
 
-function Inbox({ messages, replies, className }: MemberInboxProps) {
-  const [items, setItems] = React.useState(messages);
-  const [active, setActive] = React.useState(messages[0]?.id ?? null);
+function Inbox({ messages, replies, team, me, className }: MemberInboxProps) {
+  const [items, setItems] = React.useState(messages.map((m) => ({ ...m, folder: "open" as Folder, thread: [...(m.earlier ?? []), { at: m.at, id: `${m.id}-in`, kind: "in" as const, text: m.body, who: m.from }] })));
+  const [folder, setFolder] = React.useState<Folder>("open");
+  const [active, setActive] = React.useState<string | null>(messages[0]?.id ?? null);
+  const [topic, setTopic] = React.useState<InboxTopic | null>(null);
+  const [mine, setMine] = React.useState(false);
+  const [query, setQuery] = React.useState("");
+  const [composer, setComposer] = React.useState<{ mode: "reply" | "note"; text: string } | null>(null);
   const [snoozing, setSnoozing] = React.useState(false);
-  const [reply, setReply] = React.useState<string | null>(null);
-  const [snoozed, setSnoozed] = React.useState(0);
+  const [context, setContext] = React.useState(true);
   const notch = useNotch();
   const reduce = useReducedMotion();
   const list = React.useRef<HTMLUListElement>(null);
-  const index = items.findIndex((m) => m.id === active);
-  const open = items[index];
+  // The composer opens with the caret after the ready-made text.
+  const focusEnd = React.useCallback((el: HTMLTextAreaElement | null) => {
+    el?.focus();
+    el?.setSelectionRange(el.value.length, el.value.length);
+  }, []);
+  const search = React.useRef<HTMLInputElement>(null);
 
-  const move = (by: number) => {
-    const next = items[Math.min(items.length - 1, Math.max(0, index + by))];
-    if (!next) return;
-    setActive(next.id);
+  const q = query.trim().toLowerCase();
+  const inFolder = items.filter((m) => m.folder === folder);
+  const shown = inFolder
+    .filter((m) => (!topic || m.topic === topic) && (!mine || m.assignee === me) && (!q || `${m.from} ${m.company} ${m.subject} ${m.body}`.toLowerCase().includes(q)))
+    .toSorted((a, b) => Number(b.starred ?? 0) - Number(a.starred ?? 0));
+  const open = shown.find((m) => m.id === active) ?? shown[0] ?? null;
+  const index = shown.findIndex((m) => m.id === open?.id);
+  const first = open?.from.split(" ")[0] ?? "";
+
+  const select = (id: string | undefined, focus = true) => {
+    if (!id) return;
+    setActive(id);
+    setComposer(null);
     setSnoozing(false);
-    setReply(null);
-    list.current?.querySelector<HTMLElement>(`[data-id="${next.id}"]`)?.focus();
+    if (focus) requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(`[data-id="${id}"]`)?.focus());
   };
 
-  const clear = (message: InboxMessage, title: string) => {
-    const at = items.indexOf(message);
-    const rest = items.filter((m) => m.id !== message.id);
-    const next = rest[Math.min(at, rest.length - 1)];
-    setItems(rest);
-    setActive(next?.id ?? null);
-    // Keep the keyboard in the list once the cleared row is gone.
-    requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(`[data-id="${next?.id}"]`)?.focus({ preventScroll: true }));
-    setSnoozing(false);
-    setReply(null);
+  const update = (id: string, patch: Partial<(typeof items)[number]>) => setItems((all) => all.map((m) => (m.id === id ? { ...m, ...patch } : m)));
+
+  const moveTo = (id: string, to: Folder, title: string, extra: Partial<(typeof items)[number]> = {}) => {
+    const before = items.find((m) => m.id === id);
+    if (!before) return;
+    const rest = shown.filter((m) => m.id !== id);
+    const next = rest[Math.min(index, rest.length - 1)];
+    update(id, { folder: to, ...extra });
+    select(next?.id);
     notch.show({
       action: {
         label: "Undo",
         onAction: () => {
-          setItems((now) => [...now.slice(0, at), message, ...now.slice(at)]);
-          setActive(message.id);
-          setReply(null);
-          setSnoozing(false);
+          setItems((all) => all.map((m) => (m.id === id ? before : m)));
+          setFolder(before.folder);
+          setActive(id);
         },
       },
       kind: "message",
@@ -103,174 +147,423 @@ function Inbox({ messages, replies, className }: MemberInboxProps) {
     });
   };
 
+  const send = () => {
+    if (!open || !composer?.text.trim()) return;
+    const entry: InboxEntry = { at: "Now", id: `${open.id}-${open.thread.length}`, kind: composer.mode === "note" ? "note" : "out", text: composer.text.trim(), who: me };
+    if (composer.mode === "note") {
+      update(open.id, { thread: [...open.thread, entry] });
+      setComposer(null);
+      notch.show({ kind: "message", title: "Note added for the team" });
+    } else moveTo(open.id, "done", `Replied to ${open.from}`, { thread: [...open.thread, entry], waiting: 0 });
+  };
+
+  const startReply = (mode: "reply" | "note") => setComposer({ mode, text: mode === "reply" ? (replies[open?.topic ?? "space"][0] ?? "").replaceAll("{first}", first) : "" });
+
   const onKey = (event: React.KeyboardEvent) => {
-    if ((event.target as HTMLElement).closest("textarea, input") || !open) return;
-    const key = event.key.toLowerCase();
-    if (key === "j" || event.key === "ArrowDown") move(1);
-    else if (key === "k" || event.key === "ArrowUp") move(-1);
-    else if (key === "e") clear(open, `Done: ${open.subject}`);
-    else if (key === "s") setSnoozing((s) => !s);
-    else if (key === "r") setReply(replies[open.topic][0] ?? "");
-    else if (snoozing && ["1", "2", "3"].includes(key)) snooze(open, LATER[Number(key) - 1]);
+    if (typing(event.target)) return;
+    const k = event.key.toLowerCase();
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (k === "/") search.current?.focus();
+    else if (k === "j" || event.key === "ArrowDown") select(shown[Math.min(shown.length - 1, index + 1)]?.id);
+    else if (k === "k" || event.key === "ArrowUp") select(shown[Math.max(0, index - 1)]?.id);
+    else if (k === "i") setContext((c) => !c);
+    else if (k === "g") setFolder((f) => (f === "open" ? "snoozed" : f === "snoozed" ? "done" : "open"));
+    else if (!open) return;
+    else if (k === "e") moveTo(open.id, folder === "done" ? "open" : "done", folder === "done" ? `Reopened: ${open.subject}` : `Closed: ${open.subject}`);
+    else if (k === "s") setSnoozing((s) => !s);
+    else if (snoozing && ["1", "2", "3"].includes(k)) moveTo(open.id, "snoozed", `Snoozed: ${LATER[Number(k) - 1]?.toLowerCase()}`);
+    else if (k === "r") startReply("reply");
+    else if (k === "n") startReply("note");
+    else if (k === "f") update(open.id, { starred: !open.starred });
+    else if (k === "a") update(open.id, { assignee: me });
     else return;
     event.preventDefault();
   };
 
-  const snooze = (message: InboxMessage, when: string) => {
-    setSnoozed((n) => n + 1);
-    clear(message, `Snoozed until ${when.toLowerCase()}`);
-  };
+  const counts = { done: items.filter((m) => m.folder === "done").length, open: items.filter((m) => m.folder === "open").length, snoozed: items.filter((m) => m.folder === "snoozed").length };
 
   return (
-    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- shortcuts for the list and the open message inside it
-    <div className={cn("relative flex min-h-[30rem] flex-col overflow-hidden rounded-2xl border bg-background", className)} onKeyDown={onKey}>
-      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b px-4">
-        <div className="flex items-baseline gap-2">
-          <h1 className="font-semibold text-base tracking-tight">Member requests</h1>
-          <p aria-live="polite" className="text-muted-foreground text-sm">
-            {items.length ? `${items.length} waiting` : "Nothing waiting"}
-            {snoozed > 0 && ` · ${snoozed} snoozed`}
-          </p>
-        </div>
-        <p className="flex gap-1 text-muted-foreground text-xs max-sm:hidden">
-          <Kbd>J</Kbd>
-          <Kbd>K</Kbd>
-          <Kbd>E</Kbd>
-          <Kbd>S</Kbd>
-          <Kbd>R</Kbd>
-        </p>
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- the inbox's shortcuts work anywhere inside it
+    <div className={cn("relative flex h-[38rem] flex-col overflow-hidden rounded-2xl border bg-background", className)} onKeyDown={onKey}>
+      <header className="flex h-14 shrink-0 items-center gap-3 border-b px-4">
+        <h1 className="font-semibold text-base">Member requests</h1>
+        <SegmentedControl aria-label="Folder" className="max-sm:hidden" onValueChange={(v) => v && setFolder(v as Folder)} value={folder}>
+          {(["open", "snoozed", "done"] as const).map((f) => (
+            <SegmentedControlItem key={f} size="sm" value={f}>
+              {f === "open" ? "Inbox" : f === "snoozed" ? "Snoozed" : "Done"}
+              <span className="ml-1 font-mono text-2xs text-muted-foreground tabular-nums">{counts[f]}</span>
+            </SegmentedControlItem>
+          ))}
+        </SegmentedControl>
         <Notch className="-top-px" position="absolute" />
+          <button
+            aria-pressed={mine}
+            className={cn("focus-ring ml-auto flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm transition-colors", mine ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground")}
+            onClick={() => setMine((v) => !v)}
+            type="button"
+          >
+            <GradientAvatar name={me} size="xs" /> Mine
+          </button>
+        <Button aria-label={context ? "Hide member details" : "Show member details"} aria-pressed={context} className="max-lg:hidden" onClick={() => setContext((c) => !c)} size="icon" variant="ghost">
+          <PanelRightIcon />
+        </Button>
       </header>
-      <div className="grid flex-1 md:grid-cols-[22rem_1fr]">
-      <section className="flex flex-col border-r max-md:border-r-0 max-md:border-b">
-        <ul aria-label="Requests" className="flex flex-1 flex-col gap-0.5 p-2" ref={list}>
-          <AnimatePresence initial={false}>
-            {items.map((m) => (
-              <motion.li
-                animate={{ height: "auto", opacity: 1, x: 0 }}
-                exit={{ height: 0, opacity: 0, x: reduce ? 0 : 40 }}
-                initial={reduce ? false : { height: 0, opacity: 0 }}
-                key={m.id}
-                layout={reduce ? false : "position"}
-                transition={spring.snappy}
-              >
-                <button
-                  aria-current={active === m.id}
-                  className={cn(
-                    "focus-ring flex w-full flex-col gap-0.5 rounded-lg px-3 py-2 text-left transition-colors duration-(--duration-fast)",
-                    active === m.id ? "bg-selected/60" : "hover:bg-accent/60",
-                  )}
-                  data-id={m.id}
-                  onClick={() => {
-                    setActive(m.id);
-                    setSnoozing(false);
-                    setReply(null);
-                  }}
-                  type="button"
-                >
-                  <span className="flex items-center gap-2 text-sm">
-                    <StatusDot tone={TOPIC[m.topic].tone} />
-                    <span className="truncate font-medium">{m.from}</span>
-                    <span className="ml-auto shrink-0 text-muted-foreground text-xs">{m.at}</span>
-                  </span>
-                  <span className="truncate pl-3.5 text-sm">{m.subject}</span>
-                  <span className="truncate pl-3.5 text-muted-foreground text-xs">
-                    {m.company} · {m.location}
-                  </span>
-                </button>
-              </motion.li>
-            ))}
-          </AnimatePresence>
-          {items.length === 0 && (
-            <li className="flex flex-1 flex-col items-center justify-center gap-2 py-12 text-center">
-              <CheckIcon className="size-6 text-success" variant="stroke" />
-              <p className="font-medium text-sm">Every request is handled</p>
-              <p className="text-muted-foreground text-xs">Snoozed ones come back when you asked.</p>
-            </li>
-          )}
-        </ul>
-      </section>
 
-      <section aria-label="Open request" className="flex min-w-0 flex-col p-5">
-        <AnimatePresence initial={false} mode="wait">
-          {open && (
-            <motion.article
-              animate={{ opacity: 1, y: 0 }}
-              className="flex flex-1 flex-col gap-4"
-              exit={{ opacity: 0, y: -4 }}
-              initial={reduce ? false : { opacity: 0, y: 6 }}
-              key={open.id}
-              transition={{ duration: 0.16 }}
-            >
-              <header className="flex items-start gap-3">
-                <GradientAvatar name={open.from} size="md" />
+      <div className={cn("grid min-h-0 flex-1", context ? "md:grid-cols-[20rem_minmax(0,1fr)] lg:grid-cols-[20rem_minmax(0,1fr)_16rem]" : "md:grid-cols-[20rem_minmax(0,1fr)]")}>
+        <section className="flex min-h-0 flex-col border-r max-md:border-r-0">
+          <div className="flex flex-col gap-2 border-b p-2">
+            <label className="flex h-8 items-center gap-2 rounded-md border bg-sunken px-2.5 text-sm transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20">
+              <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" variant="stroke" />
+              <input
+                aria-label="Search requests"
+                className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") setQuery("");
+                  else if (event.key === "ArrowDown" || event.key === "Enter") {
+                    event.preventDefault();
+                    select(shown[0]?.id);
+                  }
+                }}
+                placeholder="Search"
+                ref={search}
+                value={query}
+              />
+              {query ? (
+                <button aria-label="Clear search" className="text-muted-foreground hover:text-foreground" onClick={() => setQuery("")} type="button">
+                  <XIcon className="size-3.5" variant="stroke" />
+                </button>
+              ) : (
+                <Kbd>/</Kbd>
+              )}
+            </label>
+            <div className="flex items-center">
+              <FilterChips
+                aria-label="Topic"
+                className="min-w-0 flex-1 flex-nowrap overflow-x-auto [scrollbar-width:none]"
+                onValueChange={setTopic}
+                options={(Object.keys(TOPIC) as InboxTopic[]).map((t) => ({ count: inFolder.filter((m) => m.topic === t).length, label: TOPIC[t].label, value: t }))}
+                value={topic}
+              />
+            </div>
+          </div>
+          <ul aria-label="Requests" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2" ref={list}>
+            <AnimatePresence initial={false}>
+              {shown.map((m) => (
+                <motion.li
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0, x: reduce ? 0 : 24 }}
+                  initial={reduce ? false : { opacity: 0 }}
+                  key={m.id}
+                  layout={reduce ? false : "position"}
+                  transition={{ duration: duration.base, ease: ease.out }}
+                >
+                  <button
+                    aria-current={open?.id === m.id}
+                    className={cn(
+                      "focus-ring group flex w-full flex-col gap-0.5 rounded-lg px-3 py-2 text-left transition-colors duration-75",
+                      open?.id === m.id ? "bg-selected/60" : "hover:bg-accent/50",
+                    )}
+                    data-id={m.id}
+                    onClick={() => select(m.id, false)}
+                    type="button"
+                  >
+                    <span className="flex items-center gap-2 text-sm">
+                      <StatusDot tone={TOPIC[m.topic].tone} />
+                      <span className="truncate font-medium">{m.from}</span>
+                      {m.starred && <StarIcon className="size-3 shrink-0 text-status-amber" variant="fill" />}
+                      {m.assignee && <GradientAvatar className="shrink-0" name={m.assignee} size="xs" />}
+                      <span
+                        className={cn(
+                          "ml-auto shrink-0 font-mono text-2xs tabular-nums",
+                          m.folder !== "open" ? "text-muted-foreground" : m.waiting >= 1440 ? "text-destructive-foreground" : m.waiting >= 120 ? "text-status-amber" : "text-muted-foreground",
+                        )}
+                        title={m.folder === "open" ? `Waiting ${waited(m.waiting)}` : undefined}
+                      >
+                        {m.folder === "open" ? waited(m.waiting) : m.at}
+                      </span>
+                    </span>
+                    <span className="truncate pl-3.5 text-sm">{m.subject}</span>
+                    <span className="truncate pl-3.5 text-muted-foreground text-xs">
+                      {m.company} · {m.location}
+                    </span>
+                  </button>
+                </motion.li>
+              ))}
+            </AnimatePresence>
+            {shown.length === 0 && (
+              <li className="flex flex-1 flex-col items-center justify-center gap-2 py-12 text-center">
+                {folder === "open" && !q && !topic && !mine ? (
+                  <>
+                    <CheckIcon className="size-6 text-success" variant="stroke" />
+                    <p className="font-medium text-sm">Every request is handled</p>
+                    {counts.snoozed > 0 && (
+                      <Button onClick={() => setFolder("snoozed")} size="sm" variant="ghost">
+                        {counts.snoozed} snoozed
+                      </Button>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <p className="text-muted-foreground text-sm">Nothing here</p>
+                    {(q || topic || mine) && (
+                      <Button
+                        onClick={() => {
+                          setQuery("");
+                          setTopic(null);
+                          setMine(false);
+                        }}
+                        size="sm"
+                        variant="outline"
+                      >
+                        Clear filters
+                      </Button>
+                    )}
+                  </>
+                )}
+              </li>
+            )}
+          </ul>
+        </section>
+
+        <section aria-label="Open request" className="flex min-h-0 min-w-0 flex-col max-md:hidden">
+          {open ? (
+            <>
+              <header className="flex shrink-0 items-start gap-3 border-b px-5 py-3">
                 <div className="min-w-0 flex-1">
-                  <h2 className="font-semibold text-base tracking-tight">{open.subject}</h2>
-                  <p className="text-muted-foreground text-sm">
-                    {open.from}, {open.company} · {open.location} · {open.at}
+                  <h2 className="truncate font-semibold text-base">{open.subject}</h2>
+                  <p className="truncate text-muted-foreground text-xs">
+                    {open.from} · {open.company} · {open.location}
                   </p>
                 </div>
-                <span className="flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs">
-                  <StatusDot tone={TOPIC[open.topic].tone} /> {TOPIC[open.topic].label}
-                </span>
+                <Button aria-label={open.starred ? "Unstar" : "Star"} aria-pressed={open.starred} onClick={() => update(open.id, { starred: !open.starred })} size="icon-sm" title="Star (F)" variant="ghost">
+                  <StarIcon className={cn(open.starred && "text-status-amber")} variant={open.starred ? "fill" : "duotone"} />
+                </Button>
+                <Menu>
+                  <MenuTrigger render={<Button size="sm" variant="outline" />}>
+                    {open.assignee ? <GradientAvatar name={open.assignee} size="xs" /> : null}
+                    {open.assignee ? (open.assignee === me ? "You" : open.assignee.split(" ")[0]) : "Assign"}
+                  </MenuTrigger>
+                  <MenuContent align="end" className="w-48">
+                    {team.map((p) => (
+                      <MenuItem key={p} onSelect={() => update(open.id, { assignee: p })} value={p}>
+                        <MenuItemIcon>
+                          <GradientAvatar name={p} size="xs" />
+                        </MenuItemIcon>
+                        {p === me ? `${p} (you)` : p}
+                      </MenuItem>
+                    ))}
+                  </MenuContent>
+                </Menu>
+                <Menu>
+                  <MenuTrigger render={<Button size="sm" variant="outline" />}>
+                    <StatusDot tone={TOPIC[open.topic].tone} /> {TOPIC[open.topic].label}
+                  </MenuTrigger>
+                  <MenuContent align="end" className="w-40">
+                    {(Object.keys(TOPIC) as InboxTopic[]).map((t) => (
+                      <MenuItem key={t} onSelect={() => update(open.id, { topic: t })} value={t}>
+                        <MenuItemIcon>
+                          <StatusDot tone={TOPIC[t].tone} />
+                        </MenuItemIcon>
+                        {TOPIC[t].label}
+                      </MenuItem>
+                    ))}
+                  </MenuContent>
+                </Menu>
               </header>
-              <p className="max-w-prose whitespace-pre-line text-pretty text-sm leading-relaxed">{open.body}</p>
 
-              <div className="mt-auto flex flex-col gap-3">
-                {reply !== null && (
-                  <div className="flex flex-col gap-2 rounded-xl border bg-card p-3">
-                    <div className="flex flex-wrap gap-1.5">
-                      {replies[open.topic].map((r) => (
-                        <button
-                          className={cn("focus-ring rounded-full border px-2.5 py-0.5 text-xs transition-colors", reply === r ? "border-primary/50 bg-primary/10" : "hover:bg-accent")}
-                          key={r}
-                          onClick={() => setReply(r)}
-                          type="button"
-                        >
-                          {r.split(" ").slice(0, 5).join(" ")}…
-                        </button>
-                      ))}
+              <ol className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
+                {open.thread.map((e) => (
+                  <li className={cn("flex gap-3", e.kind !== "in" && "flex-row-reverse")} key={e.id}>
+                    <GradientAvatar className="mt-0.5 shrink-0" name={e.who} size="md" />
+                    <div
+                      className={cn(
+                        "max-w-[min(32rem,85%)] rounded-xl px-3.5 py-2.5",
+                        e.kind === "in" && "rounded-tl-sm border bg-card",
+                        e.kind === "out" && "rounded-tr-sm bg-primary/10",
+                        e.kind === "note" && "rounded-tr-sm border border-status-amber/40 border-dashed bg-status-amber/8",
+                      )}
+                    >
+                      <p className="mb-1 flex items-baseline gap-2 text-xs">
+                        <span className="font-medium">{e.who === me ? "You" : e.who}</span>
+                        <span className="text-muted-foreground">{e.at}</span>
+                        {e.kind === "note" && <span className="text-status-amber">Internal note</span>}
+                      </p>
+                      <p className="whitespace-pre-line text-pretty break-words text-sm leading-relaxed">{e.text}</p>
                     </div>
-                    <Textarea aria-label={`Reply to ${open.from}`} onChange={(event) => setReply(event.target.value)} rows={3} value={reply} />
-                    <div className="flex justify-end gap-2">
-                      <Button onClick={() => setReply(null)} size="sm" variant="ghost">
+                  </li>
+                ))}
+              </ol>
+
+              <div className="shrink-0 border-t p-3">
+                {composer ? (
+                    <form
+                      className={cn("flex flex-col gap-2 rounded-xl border p-2.5", composer.mode === "note" ? "border-status-amber/40 border-dashed bg-status-amber/5" : "bg-card")}
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        send();
+                      }}
+                    >
+                      <div className="flex items-center gap-2">
+                        <SegmentedControl aria-label="Write" onValueChange={(v) => v && setComposer((c) => (c ? { ...c, mode: v as "reply" | "note" } : c))} value={composer.mode}>
+                          <SegmentedControlItem size="sm" value="reply">
+                            Reply
+                          </SegmentedControlItem>
+                          <SegmentedControlItem size="sm" value="note">
+                            Note
+                          </SegmentedControlItem>
+                        </SegmentedControl>
+                        {composer.mode === "reply" && (
+                          <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none]">
+                            {replies[open.topic].map((r) => {
+                              const text = r.replaceAll("{first}", first);
+                              return (
+                                <button
+                                  className={cn("focus-ring shrink-0 rounded-full border px-2.5 py-0.5 text-xs transition-colors", composer.text === text ? "border-primary/50 bg-primary/10" : "hover:bg-accent")}
+                                  key={r}
+                                  onClick={() => setComposer({ mode: "reply", text })}
+                                  title={text}
+                                  type="button"
+                                >
+                                  {text.split(" ").slice(0, 4).join(" ")}…
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                      <textarea
+                        aria-label={composer.mode === "note" ? "Note for the team" : `Reply to ${open.from}`}
+                        className="field-sizing-content max-h-40 min-h-16 w-full resize-none bg-transparent px-1 text-sm outline-none placeholder:text-muted-foreground"
+                        onChange={(event) => setComposer({ ...composer, text: event.target.value })}
+                        onKeyDown={(event) => {
+                          if (event.key === "Escape") setComposer(null);
+                          else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                            event.preventDefault();
+                            event.currentTarget.form?.requestSubmit();
+                          }
+                        }}
+                        placeholder={composer.mode === "note" ? "Only your team sees this" : `Write to ${first}`}
+                        ref={focusEnd}
+                        value={composer.text}
+                      />
+                      <div className="flex items-center gap-2">
+                        <span className="text-muted-foreground text-xs">{composer.mode === "reply" ? "Sending closes the request" : "Stays open"}</span>
+                        <Button className="ml-auto" onClick={() => setComposer(null)} size="sm" type="button" variant="ghost">
+                          Cancel
+                        </Button>
+                        {composer.mode === "reply" ? (
+                          <CaesuraButton disabled={!composer.text.trim()} done="Sent" onAct={send} pending="Sending" size="sm">
+                            Send <Kbd className="bg-primary-foreground/15 text-primary-foreground">⌘↵</Kbd>
+                          </CaesuraButton>
+                        ) : (
+                          <Button disabled={!composer.text.trim()} size="sm" type="submit">
+                            Add note
+                          </Button>
+                        )}
+                      </div>
+                    </form>
+                  ) : snoozing ? (
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      <ClockIcon className="size-4 text-muted-foreground" />
+                      Snooze until
+                      {LATER.map((when, i) => (
+                        <Button key={when} onClick={() => moveTo(open.id, "snoozed", `Snoozed: ${when.toLowerCase()}`)} size="sm" variant="outline">
+                          {when} <Kbd>{i + 1}</Kbd>
+                        </Button>
+                      ))}
+                      <Button className="ml-auto" onClick={() => setSnoozing(false)} size="sm" variant="ghost">
                         Cancel
                       </Button>
-                      <CaesuraButton done="Sent" onAct={() => clear(open, `Reply sent to ${open.from}`)} pending="Sending" size="sm">
-                        Send reply
-                      </CaesuraButton>
                     </div>
-                  </div>
-                )}
-                {snoozing && (
-                  <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3 text-sm">
-                    <ClockIcon className="size-4 text-muted-foreground" />
-                    Snooze until
-                    {LATER.map((when, i) => (
-                      <Button key={when} onClick={() => snooze(open, when)} size="sm" variant="outline">
-                        {when} <Kbd>{i + 1}</Kbd>
-                      </Button>
-                    ))}
-                  </div>
-                )}
-                {reply === null && !snoozing && (
-                  <div className="flex flex-wrap gap-2">
-                    <Button onClick={() => setReply(replies[open.topic][0] ?? "")} size="sm">
-                      Reply <Kbd className="border-current/25 bg-transparent text-current">R</Kbd>
-                    </Button>
-                    <Button onClick={() => clear(open, `Done: ${open.subject}`)} size="sm" variant="outline">
-                      Done <Kbd>E</Kbd>
-                    </Button>
-                    <Button onClick={() => setSnoozing(true)} size="sm" variant="outline">
-                      Snooze <Kbd>S</Kbd>
-                    </Button>
-                  </div>
-                )}
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {folder !== "done" ? (
+                        <>
+                          <Button onClick={() => startReply("reply")} size="sm">
+                            Reply <Kbd className="bg-primary-foreground/15 text-primary-foreground">R</Kbd>
+                          </Button>
+                          <Button onClick={() => startReply("note")} size="sm" variant="outline">
+                            <NotebookPenIcon className="size-3.5" /> Note <Kbd>N</Kbd>
+                          </Button>
+                          <Button onClick={() => moveTo(open.id, "done", `Closed: ${open.subject}`)} size="sm" variant="outline">
+                            <ArchiveIcon className="size-3.5" /> Close <Kbd>E</Kbd>
+                          </Button>
+                          {folder === "open" && (
+                            <Button onClick={() => setSnoozing(true)} size="sm" variant="outline">
+                              <ClockIcon className="size-3.5" /> Snooze <Kbd>S</Kbd>
+                            </Button>
+                          )}
+                          {folder === "snoozed" && (
+                            <Button onClick={() => moveTo(open.id, "open", `Back in the inbox: ${open.subject}`)} size="sm" variant="outline">
+                              <InboxIcon className="size-3.5" /> Wake now
+                            </Button>
+                          )}
+                        </>
+                      ) : (
+                        <Button onClick={() => moveTo(open.id, "open", `Reopened: ${open.subject}`)} size="sm" variant="outline">
+                          <InboxIcon className="size-3.5" /> Reopen <Kbd>E</Kbd>
+                        </Button>
+                      )}
+                    </div>
+                  )}
               </div>
-            </motion.article>
+            </>
+          ) : (
+            <p className="m-auto text-muted-foreground text-sm">Pick a request</p>
           )}
-        </AnimatePresence>
-      </section>
+        </section>
+
+        {context && (
+          <aside aria-label="Member" className="flex min-h-0 flex-col gap-4 overflow-y-auto border-l bg-sunken p-4 max-lg:hidden">
+            {open ? (
+              <>
+                <div className="flex items-center gap-2.5">
+                  <GradientAvatar name={open.company} size="lg" />
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-sm">{open.company}</p>
+                    <p className="truncate text-muted-foreground text-xs">{open.location}</p>
+                  </div>
+                </div>
+                {open.member && (
+                  <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs">
+                    <dt className="text-muted-foreground">Plan</dt>
+                    <dd className="text-right">{open.member.plan}</dd>
+                    <dt className="text-muted-foreground">Seats</dt>
+                    <dd className="text-right tabular-nums">{open.member.seats}</dd>
+                    <dt className="text-muted-foreground">Member since</dt>
+                    <dd className="text-right">{open.member.since}</dd>
+                    <dt className="text-muted-foreground">Main contact</dt>
+                    <dd className="truncate text-right">{open.member.contact}</dd>
+                    <dt className="text-muted-foreground">Unpaid</dt>
+                    <dd className={cn("text-right tabular-nums", open.member.owes ? "text-destructive-foreground" : "text-muted-foreground")}>{open.member.owes ?? "Nothing"}</dd>
+                  </dl>
+                )}
+                <div className="flex flex-col gap-1.5 border-t pt-3">
+                  <p className="font-medium text-xs">Other requests</p>
+                  {items
+                    .filter((m) => m.company === open.company && m.id !== open.id)
+                    .map((m) => (
+                      <button
+                        className="flex items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs hover:bg-background/70"
+                        key={m.id}
+                        onClick={() => {
+                          setFolder(m.folder);
+                          setActive(m.id);
+                        }}
+                        type="button"
+                      >
+                        <StatusDot tone={TOPIC[m.topic].tone} />
+                        <span className="min-w-0 flex-1 truncate">{m.subject}</span>
+                        <span className="text-muted-foreground">{m.folder === "done" ? "Done" : m.folder === "snoozed" ? "Snoozed" : "Open"}</span>
+                      </button>
+                    ))}
+                  {items.every((m) => m.company !== open.company || m.id === open.id) && <p className="text-muted-foreground text-xs">None</p>}
+                </div>
+              </>
+            ) : null}
+          </aside>
+        )}
       </div>
     </div>
   );

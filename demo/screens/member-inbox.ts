@@ -1,5 +1,6 @@
 import type { MemberInboxProps } from "@/components/screens/member-inbox";
 
+
 /** Requests waiting at the front desk on Thursday Dec 24, 2026. */
 export const memberInbox: Omit<MemberInboxProps, "className"> = {
   messages: [
@@ -10,8 +11,10 @@ export const memberInbox: Omit<MemberInboxProps, "className"> = {
       from: "Tomás Reyes",
       id: "m1",
       location: "Atlas House",
+      member: { contact: "Tomás Reyes", plan: "Dedicated desks", seats: 12, since: "Mar 2025" },
       subject: "Badge won't open the 4th floor",
       topic: "access",
+      waiting: 28,
     },
     {
       at: "10:15",
@@ -20,8 +23,17 @@ export const memberInbox: Omit<MemberInboxProps, "className"> = {
       from: "Karin Solberg",
       id: "m2",
       location: "Canal Studio",
+      assignee: "Noah Berger",
+      earlier: [
+        { at: "Dec 2", id: "m2-a", kind: "in", text: "We'd like to go from 18 to 15 seats from December, please.", who: "Karin Solberg" },
+        { at: "Dec 2", id: "m2-b", kind: "out", text: "Done, 15 seats from December 1. Thanks Karin!", who: "Noah Berger" },
+        { at: "Dec 3", id: "m2-c", kind: "note", text: "Changed in the contract but not in billing yet. Need to tell finance.", who: "Noah Berger" },
+      ],
+      member: { contact: "Karin Solberg", owes: "€6,240", plan: "Studio", seats: 15, since: "Jun 2024" },
+      starred: true,
       subject: "December invoice has 18 seats, we have 15",
       topic: "billing",
+      waiting: 155,
     },
     {
       at: "09:40",
@@ -30,8 +42,10 @@ export const memberInbox: Omit<MemberInboxProps, "className"> = {
       from: "Mei Lin",
       id: "m3",
       location: "Atlas House",
+      member: { contact: "Mei Lin", plan: "Private office", seats: 22, since: "Jan 2024" },
       subject: "Three guests tomorrow at 10",
       topic: "guests",
+      waiting: 70,
     },
     {
       at: "Yesterday",
@@ -40,8 +54,11 @@ export const memberInbox: Omit<MemberInboxProps, "className"> = {
       from: "Ana Ferreira",
       id: "m4",
       location: "Riverside",
+      assignee: "Lena Fischer",
+      member: { contact: "Ana Ferreira", plan: "Private office", seats: 15, since: "Sep 2025" },
       subject: "Heating off in office 3.2",
       topic: "space",
+      waiting: 1500,
     },
     {
       at: "Yesterday",
@@ -50,14 +67,30 @@ export const memberInbox: Omit<MemberInboxProps, "className"> = {
       from: "Piotr Nowak",
       id: "m5",
       location: "Riverside",
+      member: { contact: "Piotr Nowak", owes: "€1,180", plan: "Dedicated desks", seats: 6, since: "Feb 2025" },
       subject: "Two more desks from January",
       topic: "space",
+      waiting: 1320,
+    },
+    {
+      at: "Mon",
+      body: "Could we book the studio for a demo on the 30th, 9 to 12? About 10 people.",
+      company: "Fjord Robotics",
+      from: "Erik Lund",
+      id: "m6",
+      location: "Canal Studio",
+      member: { contact: "Karin Solberg", owes: "€6,240", plan: "Studio", seats: 15, since: "Jun 2024" },
+      subject: "Studio for a demo on the 30th",
+      topic: "space",
+      waiting: 4300,
     },
   ],
+  me: "Inès Laurent",
+  team: ["Inès Laurent", "Noah Berger", "Lena Fischer", "Karim Haddad", "Salma Idrissi"],
   replies: {
-    access: ["Thanks for flagging it. I've reset your badge for the 4th floor, it should work now.", "Could you swing by the front desk? We'll reissue your badge in two minutes."],
-    billing: ["You're right, sorry about that. A corrected invoice for 15 seats is on its way today.", "Thanks, I'm checking with our finance team and will come back to you by tomorrow."],
-    guests: ["All three are on the list for tomorrow at 10. They'll get a pass at the front desk.", "Done. Could you send me their companies too, for the passes?"],
-    space: ["Thanks for telling us. Someone from building operations will come by this afternoon.", "Good news, we have room for that. I'll send you a few options to choose from."],
+    access: ["Hi {first}, thanks for flagging it. I've reset your badge for the 4th floor, it should work now.", "Could you swing by the front desk? We'll reissue your badge in two minutes."],
+    billing: ["Hi {first}, you're right, sorry about that. A corrected invoice for 15 seats is on its way today.", "Thanks, I'm checking with our finance team and will come back to you by tomorrow."],
+    guests: ["Hi {first}, all three are on the list for tomorrow at 10. They'll get a pass at the front desk.", "Done. Could you send me their companies too, for the passes?"],
+    space: ["Hi {first}, thanks for telling us. Someone from building operations will come by this afternoon.", "Good news, we have room for that. I'll send you a few options to choose from."],
   },
 };

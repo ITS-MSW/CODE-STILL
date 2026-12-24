@@ -18,6 +18,7 @@ import WebhookInspectorPreview from "../previews/blocks/webhook-inspector";
 import EnvEditorPreview from "../previews/blocks/env-editor";
 import SignInFlowPreview from "../previews/blocks/sign-in-flow";
 import InviteAcceptPreview from "../previews/blocks/invite-accept";
+import PasswordResetPreview from "../previews/blocks/password-reset";
 import type { Entry } from "../types";
 
 const block = (...names: string[]) => names.map((n) => `components/blocks/${n}.tsx`);
@@ -47,6 +48,7 @@ export const blocks: Entry[] = [
   // Sign-in
   { Preview: SignInFlowPreview, aka: ["login", "sign in", "sso", "auth", "two-factor"], category: "Sign-in", dependencies: ["motion"], description: "One card that changes shape: it spots single sign-on from the email domain as you type, fixes likely typos, then code and an optional second step.", files: block("sign-in-flow"), name: "Sign-in Flow", noWorstCase: true, section: "blocks", size: "md", slug: "sign-in-flow" },
   { Preview: InviteAcceptPreview, aka: ["invitation", "join team", "onboarding"], category: "Sign-in", dependencies: ["motion"], description: "An invite that shows who you'd join. Accept and your avatar slides into the row beside them.", files: block("invite-accept"), name: "Invite Accept", noWorstCase: true, section: "blocks", size: "sm", slug: "invite-accept" },
+  { Preview: PasswordResetPreview, aka: ["forgot password", "reset", "recovery"], category: "Sign-in", dependencies: ["motion"], description: "Request, check your inbox with a direct link to your mail app, then a new password whose confirm field turns green as it matches.", files: block("password-reset"), name: "Password Reset", noWorstCase: true, section: "blocks", size: "sm", slug: "password-reset" },
   // Status
   { Preview: ErrorPagePreview, aka: ["403", "500", "503", "maintenance", "forbidden"], category: "Status", dependencies: ["motion"], description: "403, 500 and maintenance pages: the way out first, a reference to copy, progress while you wait.", files: ["components/blocks/error-page.tsx"], name: "Error Page", noWorstCase: true, section: "blocks", size: "md", slug: "error-page" },
 ];

@@ -19,6 +19,15 @@ import UptimeBarsPreview from "../previews/charts/uptime-bars";
 import LiveTrafficPreview from "../previews/charts/live-traffic";
 import LatencyHistogramPreview from "../previews/charts/latency-histogram";
 import TokenBudgetPreview from "../previews/charts/token-budget";
+import StackedExplorerPreview from "../previews/charts/stacked-explorer";
+import RadialGaugePreview from "../previews/charts/radial-gauge";
+import CohortGridPreview from "../previews/charts/cohort-grid";
+import QuotaRingPreview from "../previews/charts/quota-ring";
+import StreakHeatmapPreview from "../previews/charts/streak-heatmap";
+import SparklineTablePreview from "../previews/charts/sparkline-table";
+import CreditGaugePreview from "../previews/charts/credit-gauge";
+import DriftChartPreview from "../previews/charts/drift-chart";
+import FlameProfilePreview from "../previews/charts/flame-profile";
 import type { Entry } from "../types";
 
 const chart = (...names: string[]) => names.map((n) => `components/charts/bklit/${n}.tsx`);
@@ -48,4 +57,15 @@ export const charts: Entry[] = [
   { Preview: LiveTrafficPreview, aka: ["realtime", "streaming"], category: "Operations", dependencies: ["motion", "d3-scale", "d3-shape"], description: "A line that glides in as each sample lands, with a value badge on its tip and a pause.", files: ["components/charts/live-traffic.tsx"], name: "Live Line", noWorstCase: true, section: "charts", size: "sm", slug: "live-traffic" },
   { Preview: LatencyHistogramPreview, aka: ["histogram", "percentile", "p95"], category: "Operations", dependencies: ["motion"], description: "Latency with p50, p95 and p99 marked; drag a brush to count requests in any window.", files: ["components/charts/latency-histogram.tsx"], name: "Latency Histogram", noWorstCase: true, section: "charts", size: "md", slug: "latency-histogram" },
   { Preview: TokenBudgetPreview, aka: ["context window", "treemap", "tokens"], category: "Operations", dependencies: ["motion"], description: "What fills a model’s context, as cells or a treemap, with Compact to fold old turns.", files: ["components/charts/token-budget.tsx"], name: "Token Budget", noWorstCase: true, section: "charts", size: "sm", slug: "token-budget" },
+  // Analytics
+  { Preview: StackedExplorerPreview, aka: ["stacked bar", "breakdown"], category: "Analytics", dependencies: ["motion"], description: "Twelve months of stacked bars you can re-cut by measure and slice, with a table that follows.", files: ["components/charts/stacked-explorer.tsx"], name: "Stacked Explorer", noWorstCase: true, section: "charts", size: "md", slug: "stacked-explorer" },
+  { Preview: RadialGaugePreview, aka: ["dial", "threshold"], category: "Analytics", dependencies: ["motion"], description: "A dial with threshold bands and a target notch; the needle springs to each reading.", files: ["components/charts/radial-gauge.tsx"], name: "Radial Gauge", noWorstCase: true, section: "charts", size: "sm", slug: "radial-gauge" },
+  { Preview: CohortGridPreview, aka: ["retention", "cohort", "triangle"], category: "Analytics", dependencies: ["motion"], description: "Retention by signup week; arrow through cells, compare to the average, switch to head count.", files: ["components/charts/cohort-grid.tsx"], name: "Cohort Grid", noWorstCase: true, section: "charts", size: "md", slug: "cohort-grid" },
+  { Preview: QuotaRingPreview, aka: ["usage", "limit"], category: "Analytics", dependencies: ["motion"], description: "Small usage rings that turn amber, then red, with a breakdown and a countdown to reset.", files: ["components/charts/quota-ring.tsx"], name: "Quota Rings", noWorstCase: true, section: "charts", size: "sm", slug: "quota-ring" },
+  // Activity
+  { Preview: StreakHeatmapPreview, aka: ["calendar heatmap", "contributions"], category: "Activity", dependencies: ["motion"], description: "A year of daily activity; hover a day to see its streak, or a streak to light its run.", files: ["components/charts/streak-heatmap.tsx"], name: "Streak Heatmap", noWorstCase: true, section: "charts", size: "full", slug: "streak-heatmap" },
+  { Preview: SparklineTablePreview, aka: ["table", "trend"], category: "Activity", dependencies: ["motion"], description: "Rows with their own sparkline, a delta that knows which way is better, and sortable columns.", files: ["components/charts/sparkline-table.tsx"], name: "Sparkline Table", noWorstCase: true, section: "charts", size: "md", slug: "sparkline-table" },
+  { Preview: CreditGaugePreview, aka: ["billing", "usage", "credits"], category: "Activity", dependencies: ["motion"], description: "Where this month’s credits went, with a warning line, a hard limit and daily spend.", files: ["components/charts/credit-gauge.tsx"], name: "Credit Gauge", noWorstCase: true, section: "charts", size: "sm", slug: "credit-gauge" },
+  { Preview: DriftChartPreview, aka: ["plan vs actual", "gantt"], category: "Activity", dependencies: ["motion"], description: "A plan as dashed outlines with the real work filling in; overruns push the finish line.", files: ["components/charts/drift-chart.tsx"], name: "Drift Chart", noWorstCase: true, section: "charts", size: "md", slug: "drift-chart" },
+  { Preview: FlameProfilePreview, aka: ["flame graph", "profiler"], category: "Activity", dependencies: ["motion"], description: "A run as stacked frames as wide as they took; switch the lens to tokens or cost.", files: ["components/charts/flame-profile.tsx"], name: "Flame Profile", noWorstCase: true, section: "charts", size: "sm", slug: "flame-profile" },
 ];

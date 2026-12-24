@@ -70,6 +70,12 @@ import {
   Download as DownloadDuotone,
   CircleX as CircleXDuotone,
   Minimize2 as Minimize2Duotone,
+  Flame as FlameDuotone,
+  Trophy as TrophyDuotone,
+  Send as SendDuotone,
+  OctagonAlert as OctagonAlertDuotone,
+  ArrowUp as ArrowUpDuotone,
+  ArrowDown as ArrowDownDuotone,
 } from "@keyline-icons/react/duotone";
 import {
   Archive as ArchiveFill,
@@ -142,6 +148,12 @@ import {
   Download as DownloadFill,
   CircleX as CircleXFill,
   Minimize2 as Minimize2Fill,
+  Flame as FlameFill,
+  Trophy as TrophyFill,
+  Send as SendFill,
+  OctagonAlert as OctagonAlertFill,
+  ArrowUp as ArrowUpFill,
+  ArrowDown as ArrowDownFill,
 } from "@keyline-icons/react/fill";
 import {
   Archive as ArchiveStroke,
@@ -205,6 +217,12 @@ import {
   Users as UsersStroke,
   Workflow as WorkflowStroke,
   X as XStroke,
+  Flame as FlameStroke,
+  Trophy as TrophyStroke,
+  Send as SendStroke,
+  OctagonAlert as OctagonAlertStroke,
+  ArrowUp as ArrowUpStroke,
+  ArrowDown as ArrowDownStroke,
   CircleX as CircleXStroke,
   Minimize2 as Minimize2Stroke,
   Download as DownloadStroke,
@@ -314,3 +332,9 @@ export const UndoIcon = icon("UndoIcon", { duotone: UndoDuotone, fill: UndoFill,
 export const DownloadIcon = icon("DownloadIcon", { duotone: DownloadDuotone, fill: DownloadFill, stroke: DownloadStroke });
 export const CircleXIcon = icon("CircleXIcon", { duotone: CircleXDuotone, fill: CircleXFill, stroke: CircleXStroke });
 export const ShrinkIcon = icon("ShrinkIcon", { duotone: Minimize2Duotone, fill: Minimize2Fill, stroke: Minimize2Stroke });
+export const FlameIcon = icon("FlameIcon", { duotone: FlameDuotone, fill: FlameFill, stroke: FlameStroke });
+export const TrophyIcon = icon("TrophyIcon", { duotone: TrophyDuotone, fill: TrophyFill, stroke: TrophyStroke });
+export const SendIcon = icon("SendIcon", { duotone: SendDuotone, fill: SendFill, stroke: SendStroke });
+export const OctagonAlertIcon = icon("OctagonAlertIcon", { duotone: OctagonAlertDuotone, fill: OctagonAlertFill, stroke: OctagonAlertStroke });
+export const ArrowUpIcon = icon("ArrowUpIcon", { duotone: ArrowUpDuotone, fill: ArrowUpFill, stroke: ArrowUpStroke });
+export const ArrowDownIcon = icon("ArrowDownIcon", { duotone: ArrowDownDuotone, fill: ArrowDownFill, stroke: ArrowDownStroke });

@@ -57,6 +57,10 @@ import RatingPreview from "../previews/components/rating";
 import SlotPickerPreview from "../previews/components/slot-picker";
 import SuggestedEditsPreview from "../previews/components/suggested-edits";
 import UploadQueuePreview from "../previews/components/upload-queue";
+import ColourFieldPreview from "../previews/components/colour-field";
+import PhoneFieldPreview from "../previews/components/phone-field";
+import SignaturePadPreview from "../previews/components/signature-pad";
+import ShortcutHintsPreview from "../previews/components/shortcut-hints";
 import type { Entry } from "../types";
 
 const ui = (...names: string[]) => names.map((n) => `components/base/${n}.tsx`);
@@ -133,4 +137,8 @@ export const components: Entry[] = [
   { Preview: SlotPickerPreview, aka: ["time range", "booking", "room booking"], category: "Forms", dependencies: ["motion"], description: "A day as a strip: drag across free time to book it. It stops at the next booking, and arrows move or resize it.", files: ui("slot-picker"), name: "Slot Picker", noWorstCase: true, section: "components", size: "md", slug: "slot-picker" },
   { Preview: SuggestedEditsPreview, aka: ["track changes", "review", "redline"], category: "Forms", dependencies: ["motion"], description: "Proposed changes shown in place. A accepts, R rejects, and accepted words dry from violet into plain text.", files: ui("suggested-edits"), name: "Suggested Edits", noWorstCase: true, section: "components", size: "md", slug: "suggested-edits" },
   { Preview: UploadQueuePreview, aka: ["file upload", "dropzone", "attachments"], category: "Forms", dependencies: ["motion"], description: "Files on their way up. Drag waiting files to change what uploads next; finished ones fold into a stack.", files: ui("upload-queue"), name: "Upload Queue", noWorstCase: true, section: "components", size: "md", slug: "upload-queue" },
+  { Preview: ColourFieldPreview, aka: ["color picker", "palette", "contrast"], category: "Forms", dependencies: ["@ui-sdk/react"], description: "Palette first. Hover a swatch to see it on a real button, with contrast on your light and dark backgrounds.", files: ui("colour-field"), name: "Colour Field", noWorstCase: true, section: "components", size: "sm", slug: "colour-field" },
+  { Preview: PhoneFieldPreview, aka: ["telephone", "country code", "mobile"], category: "Forms", dependencies: ["motion"], description: "Type a + and a dial code and the country follows, its flag turning over, and the digits space themselves.", files: ui("phone-field"), name: "Phone Field", noWorstCase: true, section: "components", size: "sm", slug: "phone-field" },
+  { Preview: SignaturePadPreview, aka: ["sign", "e-signature", "agreement"], category: "Forms", dependencies: ["motion"], description: "Draw with a finger, mouse or pen: slow strokes pool ink. On Sign, the signature draws itself once more.", files: ui("signature-pad"), name: "Signature Pad", noWorstCase: true, section: "components", size: "md", slug: "signature-pad" },
+  { Preview: ShortcutHintsPreview, aka: ["keyboard shortcuts", "hotkeys", "key tips"], category: "Overlays", dependencies: ["@ui-sdk/react"], description: "Hold Option and every control with a shortcut shows its key in place; press the letter to use it.", files: ui("shortcut-hints"), name: "Shortcut Hints", noWorstCase: true, section: "components", size: "md", slug: "shortcut-hints" },
 ];

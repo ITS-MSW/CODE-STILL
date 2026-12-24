@@ -164,6 +164,7 @@
   --animate-nudge: nudge 0.32s var(--ease-out);
   --animate-drop: drop var(--duration-slow) var(--ease-out) both;
   --animate-ink-dry: ink-dry 1.2s var(--ease-out) both;
+  --animate-sign-draw: sign-draw 1ms both;
 
   /* Type scale: back-office density (13px UI text) */
   --text-2xs: 0.6875rem;
@@ -251,6 +252,13 @@
   @keyframes ink-dry {
     from {
       color: var(--color-primary);
+    }
+  }
+
+  /* One segment of a signature replay: hidden until its turn. */
+  @keyframes sign-draw {
+    from {
+      opacity: 0;
     }
   }
 

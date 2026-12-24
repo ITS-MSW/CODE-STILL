@@ -3,19 +3,30 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Button } from "@/components/base/button";
+import { ContentSwap } from "@/components/base/content-swap";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
-import { CalendarDaysIcon, PackageIcon, PartyPopperIcon, RotateCcwIcon, UserIcon } from "@/components/base/icons";
+import { CalendarDaysIcon, CheckIcon, LoaderCircleIcon, LogOutIcon, MoreHorizontalIcon, PackageIcon, PartyPopperIcon, PlusIcon, RotateCcwIcon, SearchIcon, UserIcon, XIcon } from "@/components/base/icons";
+import { Input } from "@/components/base/input";
+import { Kbd } from "@/components/base/kbd";
+import { Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from "@/components/base/menu";
 import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export type ArrivalKind = "tour" | "guest" | "delivery" | "event";
 
+export type ArrivalStatus = "expected" | "here" | "out" | "cancelled";
+
 export interface Arrival {
+  id: string;
   minute: number;
   kind: ArrivalKind;
   who: string;
   note: string;
   host: string;
+  /** Expected unless said otherwise. */
+  status?: ArrivalStatus;
+  /** Minutes from midnight when they checked in. */
+  checkedAt?: number;
 }
 
 export interface FrontDeskProps {
@@ -30,10 +41,13 @@ export interface FrontDeskProps {
   hourly: number[];
   rooms: { total: number; inUse: number[] };
   arrivals: Arrival[];
+  /** People and members a walk-in can be here to see. */
+  hosts: string[];
   className?: string;
 }
 
 const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(Math.round(m % 60)).padStart(2, "0")}`;
+const statusOf = (a: Arrival) => a.status ?? "expected";
 const icon = { delivery: PackageIcon, event: PartyPopperIcon, guest: UserIcon, tour: CalendarDaysIcon };
 const tint = { delivery: "bg-chart-3", event: "bg-chart-4", guest: "bg-chart-2", tour: "bg-chart-1" };
 const label = { delivery: "Delivery", event: "Event", guest: "Guest", tour: "Tour" };
@@ -43,10 +57,23 @@ const plural = { delivery: "Deliveries", event: "Events", guest: "Guests", tour:
  * A front desk's day in one screen, with time you can drag. Pull the
  * marker along the day and the whole screen moves with it: how full the
  * building was, which rooms were taken, who had arrived and who was still
- * to come. "Back to now" snaps everything to the present.
+ * to come. "Back to now" snaps everything to the present. At now, the desk
+ * works: check people in (a badge prints and the host hears), sign for
+ * deliveries, see who is running late, add a walk-in and check people out.
  */
-export function FrontDesk({ location, date, now, opens, capacity, hourly, rooms, arrivals, className }: FrontDeskProps) {
+export function FrontDesk({ location, date, now, opens, capacity, hourly, rooms, arrivals: initialArrivals, hosts, className }: FrontDeskProps) {
+  const [arrivals, setArrivals] = React.useState(initialArrivals);
   const [at, setAt] = React.useState(now);
+  const [query, setQuery] = React.useState("");
+  const [printing, setPrinting] = React.useState<string | null>(null);
+  const [walkIn, setWalkIn] = React.useState(false);
+  const [walkName, setWalkName] = React.useState("");
+  const [walkHost, setWalkHost] = React.useState(hosts[0] ?? "");
+  const [notice, setNotice] = React.useState<{ id: number; text: string; undo?: () => void } | null>(null);
+  const searchRef = React.useRef<HTMLInputElement>(null);
+  const rootRef = React.useRef<HTMLDivElement>(null);
+  // A row that moves lists takes its button with it, so hand focus to the desk first.
+  const keepFocus = () => rootRef.current?.focus({ preventScroll: true });
   const [filter, setFilter] = React.useState<ArrivalKind | null>(null);
   const stripRef = React.useRef<HTMLDivElement>(null);
   const dragging = React.useRef(false);
@@ -64,9 +91,61 @@ export function FrontDesk({ location, date, now, opens, capacity, hourly, rooms,
   };
   const people = read(hourly, at);
   const roomsUsed = read(rooms.inUse, at);
-  const shown = arrivals.filter((a) => !filter || a.kind === filter);
+  const q = query.trim().toLowerCase();
+  const shown = arrivals.filter((a) => (!filter || a.kind === filter) && a.status !== "cancelled" && (!q || `${a.who} ${a.host} ${a.note}`.toLowerCase().includes(q)));
   const done = shown.filter((a) => a.minute <= at);
   const next = shown.filter((a) => a.minute > at);
+  const late = shown.filter((a) => statusOf(a) === "expected" && a.minute < now);
+  const upcoming = shown.filter((a) => statusOf(a) === "expected" && a.minute >= now);
+  const here = shown.filter((a) => statusOf(a) === "here");
+  const left = shown.filter((a) => statusOf(a) === "out");
+
+  const say = (text: string, undo?: () => void) => setNotice((n) => ({ id: (n?.id ?? 0) + 1, text, undo }));
+  React.useEffect(() => {
+    if (!notice) return;
+    const id = setTimeout(() => setNotice(null), 4500);
+    return () => clearTimeout(id);
+  }, [notice]);
+  React.useEffect(() => {
+    if (!printing) return;
+    const id = setTimeout(() => setPrinting(null), 900);
+    return () => clearTimeout(id);
+  }, [printing]);
+
+  const patch = (id: string, change: Partial<Arrival>) => {
+    setArrivals((list) => list.map((a) => (a.id === id ? { ...a, ...change } : a)));
+    keepFocus();
+  };
+  const checkIn = (a: Arrival) => {
+    const before = arrivals;
+    patch(a.id, { checkedAt: now, status: "here" });
+    if (a.kind === "delivery") say(`Signed for ${a.who}. ${a.note.replace(/^\d+ boxes for /, "")} has been told.`, () => setArrivals(before));
+    else if (a.kind === "event") say(`Doors open for ${a.who}. ${a.host.split(" ")[0]} has been told.`, () => setArrivals(before));
+    else {
+      setPrinting(a.id);
+      say(`${a.who} checked in and the badge is printing. ${a.host === "Front desk" ? "" : `${a.host.split(" ")[0]} has been told.`}`, () => setArrivals(before));
+    }
+  };
+  const checkOut = (a: Arrival) => {
+    const before = arrivals;
+    patch(a.id, { status: "out" });
+    say(`${a.who} checked out`, () => setArrivals(before));
+  };
+  const cancel = (a: Arrival) => {
+    const before = arrivals;
+    patch(a.id, { status: "cancelled" });
+    say(`${a.who}'s visit cancelled`, () => setArrivals(before));
+  };
+  const addWalkIn = () => {
+    const name = walkName.trim();
+    if (!name) return;
+    const id = `walk-${arrivals.length + 1}`;
+    setArrivals((list) => [...list, { checkedAt: now, host: walkHost, id, kind: "guest", minute: now, note: "Walk-in", status: "here", who: name }]);
+    setPrinting(id);
+    setWalkIn(false);
+    setWalkName("");
+    say(`${name} checked in. ${walkHost.split(" ")[0]} has been told.`);
+  };
   const pct = (m: number) => `${((m - opens) / span) * 100}%`;
 
   const fromPointer = (clientX: number) => {
@@ -77,7 +156,23 @@ export function FrontDesk({ location, date, now, opens, capacity, hourly, rooms,
   };
 
   return (
-    <div className={cn("flex flex-col gap-5 rounded-2xl border bg-background p-5", className)}>
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- / searches and N adds a walk-in anywhere inside the desk
+    <div
+      className={cn("relative flex flex-col gap-5 rounded-2xl border bg-background p-5 outline-none", className)}
+      onKeyDown={(event) => {
+        const typing = event.target instanceof HTMLElement && /^(input|textarea)$/i.test(event.target.tagName);
+        if (typing || event.metaKey || event.ctrlKey) return;
+        if (event.key === "/") {
+          event.preventDefault();
+          searchRef.current?.focus();
+        } else if (event.key.toLowerCase() === "n" && live) {
+          event.preventDefault();
+          setWalkIn(true);
+        }
+      }}
+      ref={rootRef}
+      tabIndex={-1}
+    >
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-col">
           <h1 className="font-semibold text-lg tracking-tight">{location} front desk</h1>
@@ -218,25 +313,210 @@ export function FrontDesk({ location, date, now, opens, capacity, hourly, rooms,
         </div>
       </section>
 
-      <div className="grid gap-3 md:grid-cols-2">
-        <ArrivalList empty="Nobody else is due" items={next} reduce={reduce} title={`Coming up · ${next.length}`} />
-        <ArrivalList dim empty="Nobody yet" reduce={reduce} items={done.toReversed()} title={`Already here · ${done.length}`} />
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border bg-card px-2.5 text-sm focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25 sm:max-w-xs">
+          <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" variant="stroke" />
+          <input
+            aria-label="Find a visitor"
+            className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => event.key === "Escape" && setQuery("")}
+            placeholder="Find a visitor or host"
+            ref={searchRef}
+            value={query}
+          />
+          {query ? (
+            <button aria-label="Clear" className="text-muted-foreground hover:text-foreground" onClick={() => setQuery("")} type="button">
+              <XIcon className="size-3" variant="stroke" />
+            </button>
+          ) : (
+            <Kbd>/</Kbd>
+          )}
+        </label>
+        {live && (
+          <Button className="ml-auto gap-1.5" onClick={() => setWalkIn((w) => !w)} size="sm" variant={walkIn ? "secondary" : "default"}>
+            <PlusIcon className="size-3.5" variant="stroke" /> Walk-in <Kbd className="border-current/20 bg-transparent text-current">N</Kbd>
+          </Button>
+        )}
       </div>
+
+      <AnimatePresence initial={false}>
+        {walkIn && live && (
+          <motion.form
+            animate={{ height: "auto", opacity: 1 }}
+            className="overflow-hidden"
+            exit={{ height: 0, opacity: 0 }}
+            initial={reduce ? false : { height: 0, opacity: 0 }}
+            onSubmit={(event) => {
+              event.preventDefault();
+              addWalkIn();
+            }}
+            transition={{ duration: duration.base, ease: ease.out }}
+          >
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed bg-card p-3">
+              <Input aria-label="Visitor's name" className="min-w-40 flex-1" onChange={(event) => setWalkName(event.target.value)} placeholder="Visitor's name" ref={focusOnMount} value={walkName} />
+              <span className="text-muted-foreground text-sm">to see</span>
+              <Menu>
+                <MenuTrigger render={<Button className="gap-1.5 font-normal" size="sm" type="button" variant="outline" />}>
+                  <GradientAvatar name={walkHost} size="xs" />
+                  {walkHost}
+                </MenuTrigger>
+                <MenuContent className="w-56">
+                  <MenuRadioGroup onValueChange={(v) => setWalkHost(v as string)} value={walkHost}>
+                    {hosts.map((h) => (
+                      <MenuRadioItem key={h} value={h}>
+                        {h}
+                      </MenuRadioItem>
+                    ))}
+                  </MenuRadioGroup>
+                </MenuContent>
+              </Menu>
+              <Button disabled={!walkName.trim()} size="sm" type="submit">
+                Check in
+              </Button>
+              <Button aria-label="Cancel" onClick={() => setWalkIn(false)} size="icon-sm" type="button" variant="ghost">
+                <XIcon className="size-3.5" variant="stroke" />
+              </Button>
+            </div>
+          </motion.form>
+        )}
+      </AnimatePresence>
+
+      <ContentSwap className="grid gap-3 md:grid-cols-2" id={live ? "live" : "past"}>
+        {live ? (
+          <>
+            <div className="flex flex-col gap-3">
+              {late.length > 0 && (
+                <ArrivalList
+                  renderActions={(a) => <Actions a={a} onCancel={cancel} onCheckIn={checkIn} />}
+                  empty=""
+                  items={late}
+                  renderMeta={(a) => <span className="text-status-amber">{now - a.minute} min late</span>}
+                  reduce={reduce}
+                  title={`Running late · ${late.length}`}
+                  tone="late"
+                />
+              )}
+              <ArrivalList renderActions={(a) => <Actions a={a} onCancel={cancel} onCheckIn={checkIn} />} empty={q ? "No one matches" : "Nobody else is due"} items={upcoming} reduce={reduce} title={`Coming up · ${upcoming.length}`} />
+            </div>
+            <div className="flex flex-col gap-3">
+              <ArrivalList
+                renderActions={(a) =>
+                  printing === a.id ? (
+                    <span className="flex items-center gap-1.5 text-muted-foreground text-xs">
+                      <LoaderCircleIcon className="size-3.5 animate-spin" variant="stroke" /> Badge
+                    </span>
+                  ) : a.kind === "delivery" ? (
+                    <span className="flex items-center gap-1 text-success text-xs">
+                      <CheckIcon className="size-3" variant="stroke" /> Signed
+                    </span>
+                  ) : (
+                    <Button className="gap-1 opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onClick={() => checkOut(a)} size="xs" variant="ghost">
+                      <LogOutIcon className="size-3" /> Out
+                    </Button>
+                  )
+                }
+                empty={q ? "No one matches" : "Nobody yet"}
+                items={here.toReversed()}
+                renderMeta={(a) => (a.checkedAt !== undefined ? `in at ${clock(a.checkedAt)}` : "")}
+                reduce={reduce}
+                title={`Here · ${here.length}`}
+              />
+              {left.length > 0 && <ArrivalList dim empty="" items={left} reduce={reduce} title={`Left · ${left.length}`} />}
+            </div>
+          </>
+        ) : (
+          <>
+            <ArrivalList empty="Nobody else is due" items={next} reduce={reduce} title={`Coming up · ${next.length}`} />
+            <ArrivalList dim empty="Nobody yet" items={done.toReversed()} reduce={reduce} title={`Already here · ${done.length}`} />
+          </>
+        )}
+      </ContentSwap>
+
+      <AnimatePresence>
+        {notice && (
+          <motion.div
+            animate={{ opacity: 1, y: 0 }}
+            className="sticky bottom-3 z-30 flex max-w-full items-center gap-3 self-center rounded-lg border bg-popover px-3 py-2 text-sm shadow-lg"
+            exit={{ opacity: 0, y: 6 }}
+            initial={reduce ? false : { opacity: 0, y: 6 }}
+            key={notice.id}
+            role="status"
+            transition={{ duration: duration.fast, ease: ease.out }}
+          >
+            <span className="truncate">{notice.text}</span>
+            {notice.undo && (
+              <button
+                className="shrink-0 font-medium text-primary hover:underline"
+                onClick={() => {
+                  notice.undo?.();
+                  setNotice(null);
+                }}
+                type="button"
+              >
+                Undo
+              </button>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
 
-function ArrivalList({ title, items, empty, dim, reduce }: { title: string; items: Arrival[]; empty: string; dim?: boolean; reduce: boolean | null }) {
+const focusOnMount = (el: HTMLInputElement | null) => el?.focus();
+
+function Actions({ a, onCheckIn, onCancel }: { a: Arrival; onCheckIn: (a: Arrival) => void; onCancel: (a: Arrival) => void }) {
   return (
-    <section className="flex flex-col gap-1 rounded-xl border bg-card p-3">
+    <span className="flex shrink-0 items-center gap-0.5">
+      <Button onClick={() => onCheckIn(a)} size="xs" variant="outline">
+        {a.kind === "delivery" ? "Sign for" : a.kind === "event" ? "Open doors" : "Check in"}
+      </Button>
+      <Menu>
+        <MenuTrigger render={<Button aria-label={`More for ${a.who}`} size="icon-xs" variant="ghost" />}>
+          <MoreHorizontalIcon className="size-3.5" />
+        </MenuTrigger>
+        <MenuContent align="end" className="w-44">
+          <MenuItem onSelect={() => {}}>Message {a.host === "Front desk" ? "the team" : a.host.split(" ")[0]}</MenuItem>
+          <MenuSeparator />
+          <MenuItem className="text-destructive" onSelect={() => onCancel(a)}>
+            Cancel visit
+          </MenuItem>
+        </MenuContent>
+      </Menu>
+    </span>
+  );
+}
+
+function ArrivalList({
+  title,
+  items,
+  empty,
+  dim,
+  reduce,
+  tone,
+  renderActions,
+  renderMeta,
+}: {
+  title: string;
+  items: Arrival[];
+  empty: string;
+  dim?: boolean;
+  reduce: boolean | null;
+  tone?: "late";
+  renderActions?: (a: Arrival) => React.ReactNode;
+  renderMeta?: (a: Arrival) => React.ReactNode;
+}) {
+  return (
+    <section className={cn("flex flex-col gap-1 rounded-xl border bg-card p-3", tone === "late" && "border-status-amber/40 bg-status-amber/5")}>
       <p className="px-1 pb-1 font-medium text-muted-foreground text-xs">{title}</p>
-      {items.length === 0 && <p className="px-1 py-3 text-muted-foreground text-sm">{empty}</p>}
+      {items.length === 0 && empty && <p className="px-1 py-3 text-muted-foreground text-sm">{empty}</p>}
       <ul className="flex flex-col">
         <AnimatePresence initial={false} mode="popLayout">
           {items.map((a) => (
             <motion.li
               animate={{ opacity: dim ? 0.7 : 1 }}
-              className="flex items-center gap-3 rounded-lg px-1 py-1.5"
+              className="group flex items-center gap-3 rounded-lg px-1 py-1.5"
               exit={{ opacity: 0 }}
               initial={{ opacity: 0 }}
               key={`${a.minute}-${a.who}`}
@@ -247,9 +527,13 @@ function ArrivalList({ title, items, empty, dim, reduce }: { title: string; item
               <span className={cn("size-2 shrink-0 rounded-full", tint[a.kind])} />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-sm">{a.who}</span>
-                <span className="truncate text-muted-foreground text-xs">{a.note}</span>
+                <span className="truncate text-muted-foreground text-xs">
+                  {a.note}
+                  {renderMeta && <> · {renderMeta(a)}</>}
+                </span>
               </span>
-              <GradientAvatar className="shrink-0" name={a.host} size="md" variant="initials" />
+              {renderActions ? renderActions(a) : null}
+              <GradientAvatar className="shrink-0" name={a.host} size="md" title={`Host: ${a.host}`} variant="initials" />
             </motion.li>
           ))}
         </AnimatePresence>

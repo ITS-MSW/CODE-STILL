@@ -3,6 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Button } from "@/components/base/button";
+import { ContentSwap } from "@/components/base/content-swap";
 import { Field, FieldLabel } from "@/components/base/field";
 import { FileIcon } from "@/components/base/file-icon";
 import { FilterChips } from "@/components/base/filter-chips";
@@ -395,6 +396,7 @@ export function MediaLibrary({ files, locations, me, className }: MediaLibraryPr
 
         {/* oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- focus lives on the files, which use a roving tabindex */}
         <div aria-label="Files" aria-multiselectable className="relative min-h-0 flex-1 overflow-y-auto" onKeyDown={onKey} ref={grid} role="listbox">
+          <ContentSwap id={`${place}-${view}`}>
           {view === "grid" ? (
             <div className="grid content-start gap-3 p-4 pb-20" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
               {shown.map((f) => (
@@ -536,6 +538,7 @@ export function MediaLibrary({ files, locations, me, className }: MediaLibraryPr
               )}
             </div>
           )}
+          </ContentSwap>
         </div>
       </div>
 

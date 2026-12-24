@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/base/alert-dialog";
 import { Button } from "@/components/base/button";
+import { ContentSwap } from "@/components/base/content-swap";
 import { Checkbox } from "@/components/base/checkbox";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/base/dialog";
 import { Field, FieldLabel } from "@/components/base/field";
@@ -448,15 +449,7 @@ export function Settings({ values: initial, sessions: initialSessions, passkeys:
           ))}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto" ref={scroller}>
-          <AnimatePresence initial={false} mode="wait">
-            <motion.div
-              animate={{ opacity: 1, y: 0 }}
-              className="flex max-w-2xl flex-col gap-6 p-6 pb-28"
-              exit={{ opacity: 0, y: -4 }}
-              initial={reduce ? false : { opacity: 0, y: 4 }}
-              key={section}
-              transition={{ duration: duration.fast, ease: ease.out }}
-            >
+          <ContentSwap className="flex max-w-2xl flex-col gap-6 p-6 pb-28" id={section}>
               <h1 className="font-semibold text-lg tracking-tight">{current?.name}</h1>
 
               {section === "profile" && (
@@ -1046,8 +1039,7 @@ export function Settings({ values: initial, sessions: initialSessions, passkeys:
                   )}
                 </>
               )}
-            </motion.div>
-          </AnimatePresence>
+          </ContentSwap>
         </div>
       </div>
 

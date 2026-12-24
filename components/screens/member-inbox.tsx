@@ -3,6 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Button } from "@/components/base/button";
+import { ContentSwap } from "@/components/base/content-swap";
 import { CaesuraButton } from "@/components/base/caesura-button";
 import { FilterChips } from "@/components/base/filter-chips";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
@@ -328,7 +329,7 @@ function Inbox({ messages, replies, team, me, className }: MemberInboxProps) {
 
         <section aria-label="Open request" className="flex min-h-0 min-w-0 flex-col max-md:hidden">
           {open ? (
-            <>
+            <ContentSwap className="flex min-h-0 flex-1 flex-col" id={open.id}>
               <header className="flex shrink-0 items-start gap-3 border-b px-5 py-3">
                 <div className="min-w-0 flex-1">
                   <h2 className="truncate font-semibold text-base">{open.subject}</h2>
@@ -508,7 +509,7 @@ function Inbox({ messages, replies, team, me, className }: MemberInboxProps) {
                     </div>
                   )}
               </div>
-            </>
+            </ContentSwap>
           ) : (
             <p className="m-auto text-muted-foreground text-sm">Pick a request</p>
           )}

@@ -11,6 +11,7 @@ import { StarterKit } from "@tiptap/starter-kit";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Button } from "@/components/base/button";
+import { ContentSwap } from "@/components/base/content-swap";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
 import {
   BoldIcon,
@@ -1278,6 +1279,7 @@ function Editor({ title: initialTitle, content, path, status: initialStatus, me,
                 </Button>
               </div>
 
+              <ContentSwap className="flex min-h-0 flex-1 flex-col" id={side ?? "none"}>
               {side === "outline" ? (
                 <div className="flex min-h-0 flex-1 flex-col">
                   <div className="h-0.5 shrink-0 bg-border/60">
@@ -1346,6 +1348,7 @@ function Editor({ title: initialTitle, content, path, status: initialStatus, me,
                     ))}
                 </div>
               )}
+              </ContentSwap>
             </div>
           </motion.aside>
         )}

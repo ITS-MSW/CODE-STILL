@@ -6,7 +6,7 @@ import {
 } from "@ui-sdk/react/segmented-control";
 import { cva, type VariantProps } from "class-variance-authority";
 import type * as React from "react";
-import { SlidingPill, useSlidingPill } from "@/components/base/sliding-pill";
+import { GlidePill, useGlidePill } from "@/components/base/glide-pill";
 import { useControllableState } from "@/hooks/use-controllable-state";
 import type { WithChildren } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -15,7 +15,7 @@ const itemVariants = cva(
   [
     "focus-ring relative z-10 inline-flex flex-1 cursor-pointer select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 font-medium text-muted-foreground text-sm",
     "transition-colors duration-(--duration-fast) hover:text-foreground data-checked:text-foreground",
-    "in-data-dragging:data-checked:text-muted-foreground in-data-dragging:data-pill-over:text-foreground in-data-dragging:cursor-grabbing",
+    "in-data-gliding:data-checked:text-muted-foreground in-data-gliding:data-glide-over:text-foreground in-data-gliding:cursor-grabbing",
     "data-disabled:cursor-not-allowed data-disabled:opacity-50 [&_svg:not([class*='size-'])]:size-4 [&_svg]:shrink-0",
   ],
   {
@@ -35,8 +35,8 @@ type SegmentedControlProps = Omit<
 
 /**
  * A compact row of choices with one picked. Click, use the arrow keys, or
- * grab the pill and drag it across; it stretches as it travels and lands
- * with a soft spring. For page sections, use Tabs.
+ * grab the pill and drag it across: it clicks into each choice like a
+ * notch and lands with a small press. For page sections, use Tabs.
  */
 export function SegmentedControl({
   className,
@@ -49,7 +49,7 @@ export function SegmentedControl({
 }: SegmentedControlProps) {
   const [value, setValue] = useControllableState({ defaultValue, onChange: onValueChange, value: valueProp });
   const vertical = orientation === "vertical";
-  const { pill, track } = useSlidingPill<HTMLDivElement>({ onPick: setValue, vertical });
+  const { pill, track } = useGlidePill<HTMLDivElement>({ onPick: setValue, vertical });
   return (
     <SegmentedControlPrimitive
       className={cn(
@@ -62,7 +62,7 @@ export function SegmentedControl({
       {...track}
       {...props}
     >
-      <SlidingPill
+      <GlidePill
         className={cn(
           "rounded-md bg-card shadow-sm dark:bg-popover",
           vertical ? "inset-x-0.5 top-0" : "inset-y-0.5 left-0",
@@ -83,7 +83,7 @@ export function SegmentedControlItem({
   return (
     <SegmentedControlItemPrimitive
       className={cn(itemVariants({ size }), className)}
-      data-pill-item=""
+      data-glide-item=""
       data-value={value}
       value={value}
       {...props}

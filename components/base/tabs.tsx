@@ -7,7 +7,7 @@ import {
   TabsTab as TabsTabPrimitive,
 } from "@ui-sdk/react/tabs";
 import * as React from "react";
-import { SlidingPill, useSlidingPill } from "@/components/base/sliding-pill";
+import { GlidePill, useGlidePill } from "@/components/base/glide-pill";
 import { useControllableState } from "@/hooks/use-controllable-state";
 import type { WithChildren } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -47,7 +47,7 @@ export function Tabs({
 
 /**
  * `underline` sits on a page's edge; `pill` sits inside a card or toolbar.
- * Either way the indicator stretches toward the next tab and settles with
+ * Either way the indicator reaches toward the next tab and settles with
  * a soft spring, and the picked tab can be dragged across.
  */
 export function TabsList({
@@ -57,7 +57,7 @@ export function TabsList({
   ...props
 }: WithChildren<typeof TabsListPrimitive> & { variant?: "underline" | "pill" }) {
   const { pick, vertical } = React.use(TabsContext);
-  const { pill, track } = useSlidingPill<HTMLDivElement>({ onPick: pick, vertical });
+  const { pill, track } = useGlidePill<HTMLDivElement>({ onPick: pick, vertical });
   return (
     <TabsListPrimitive
       className={cn(
@@ -71,7 +71,7 @@ export function TabsList({
       {...track}
       {...props}
     >
-      <SlidingPill
+      <GlidePill
         className={cn(
           variant === "underline" &&
             (vertical ? "-right-px top-0 w-0.5 rounded-full bg-foreground" : "-bottom-px left-0 h-0.5 rounded-full bg-foreground"),
@@ -91,12 +91,12 @@ export function TabsTab({ className, value, ...props }: React.ComponentProps<typ
       className={cn(
         "focus-ring relative z-10 inline-flex h-7 cursor-pointer select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2 font-medium text-muted-foreground text-sm",
         "transition-colors duration-(--duration-fast) hover:text-foreground data-selected:text-foreground",
-        "in-data-dragging:data-selected:text-muted-foreground in-data-dragging:data-pill-over:text-foreground in-data-dragging:cursor-grabbing",
+        "in-data-gliding:data-selected:text-muted-foreground in-data-gliding:data-glide-over:text-foreground in-data-gliding:cursor-grabbing",
         "group-data-[variant=underline]/tabs-list:mb-1.5 data-disabled:cursor-not-allowed data-disabled:opacity-50",
         "[&_svg:not([class*='size-'])]:size-4 [&_svg]:shrink-0",
         className,
       )}
-      data-pill-item=""
+      data-glide-item=""
       data-value={String(value)}
       value={value}
       {...props}

@@ -17,17 +17,17 @@ Motion here is light and quick. It explains a change, then gets out of the way.
 | --- | --- |
 | `spring.snappy` | Small things that pop in: counters, chips, checks |
 | `spring.smooth` | Larger layout moves |
-| `stretch.lead` and `stretch.trail` | The sliding pill (below) |
+| `glide.*` | The glide pill (below) |
 
-## The sliding pill
+## The glide pill
 
-Used by Tabs and SegmentedControl through `components/base/sliding-pill.tsx`.
+Used by Tabs and SegmentedControl through `components/base/glide-pill.tsx`.
 
-- The pill is the union of two springs. The **lead** edge races to the target and the **trail** follows, so the pill stretches toward where it's going, then settles with a hint of overshoot.
-- The picked item is a handle. Drag it past 4px and the pill rides under the pointer, the label it's over lights up, and it resists past the ends (`rubberBand`).
-- On release it lands where its momentum points (`momentumMs`), so a flick moves on even when it stops short.
-- A drag never also clicks.
-- Keyboard and screen readers go through UI SDK; the pill only follows the picked item.
+- The pill is two edges. When it travels, the edge in front uses `glide.front` and the edge behind uses `glide.back`, so it reaches ahead and then gathers itself.
+- Every arrival, by click, key or drag, ends in a small press across the pill (`glide.land`), so you feel where it landed.
+- The chosen item is a handle. Past 5px of drag, the pill is drawn into notches at each item's centre (`glide.notch`), the item under it lights up, and crossing into a new item gives a fainter press. Past the ends it gives a little (`glide.edge`).
+- On release it looks `glide.throwMs` ahead along the throw and settles there. A drag never also clicks.
+- Keyboard and screen readers go through UI SDK; the pill only follows the chosen item. Reduced motion: it jumps, with no press.
 
 ## The slider
 

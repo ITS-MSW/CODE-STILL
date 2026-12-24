@@ -25,17 +25,18 @@ export const spring = {
 } as const;
 
 /**
- * Two springs for things that travel and stretch, like a tab pill: the
- * lead edge races to the target, the trail follows a beat later, and the
- * gap between them is the stretch. Both settle with a hint of overshoot.
+ * The glide pill's edges. The edge facing the way it travels uses `front`
+ * and gets there first; the other uses `back` and catches up, so the pill
+ * reaches ahead and then gathers itself. `land` is the small press it
+ * gives when it settles; `notch` is how strongly a drag is drawn to each
+ * item's centre; `edge` is how much give there is past either end;
+ * `throwMs` is how far ahead a released drag looks to pick its item.
  */
-export const stretch = {
-  lead: { stiffness: 520, damping: 34, mass: 0.8 },
-  trail: { stiffness: 240, damping: 25, mass: 1 },
+export const glide = {
+  front: { type: "spring", stiffness: 640, damping: 38, mass: 0.7 },
+  back: { type: "spring", stiffness: 210, damping: 24, mass: 1 },
+  land: { duration: 0.32, times: [0, 0.35, 1], ease: [0.23, 1, 0.32, 1] },
+  notch: 0.42,
+  edge: 0.18,
+  throwMs: 120,
 } as const;
-
-/** How far past an end a drag may pull before it resists, as a fraction. */
-export const rubberBand = 0.22;
-
-/** A flick lands where its momentum would carry it this many ms later. */
-export const momentumMs = 140;

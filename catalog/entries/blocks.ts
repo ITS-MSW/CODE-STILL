@@ -19,6 +19,7 @@ import EnvEditorPreview from "../previews/blocks/env-editor";
 import SignInFlowPreview from "../previews/blocks/sign-in-flow";
 import InviteAcceptPreview from "../previews/blocks/invite-accept";
 import PasswordResetPreview from "../previews/blocks/password-reset";
+import NotFoundPreview from "../previews/blocks/not-found";
 import type { Entry } from "../types";
 
 const block = (...names: string[]) => names.map((n) => `components/blocks/${n}.tsx`);
@@ -51,4 +52,5 @@ export const blocks: Entry[] = [
   { Preview: PasswordResetPreview, aka: ["forgot password", "reset", "recovery"], category: "Sign-in", dependencies: ["motion"], description: "Request, check your inbox with a direct link to your mail app, then a new password whose confirm field turns green as it matches.", files: block("password-reset"), name: "Password Reset", noWorstCase: true, section: "blocks", size: "sm", slug: "password-reset" },
   // Status
   { Preview: ErrorPagePreview, aka: ["403", "500", "503", "maintenance", "forbidden"], category: "Status", dependencies: ["motion"], description: "403, 500 and maintenance pages: the way out first, a reference to copy, progress while you wait.", files: ["components/blocks/error-page.tsx"], name: "Error Page", noWorstCase: true, section: "blocks", size: "md", slug: "error-page" },
+  { Preview: NotFoundPreview, aka: ["404", "missing page"], category: "Status", dependencies: [], description: "A 404 that marks the exact part of the address that broke, with the closest real pages one click away.", files: block("not-found"), name: "Not Found", noWorstCase: true, section: "blocks", size: "md", slug: "not-found" },
 ];

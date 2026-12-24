@@ -41,7 +41,7 @@ export default function NotchPreview() {
   return (
     <NotchProvider>
       <div className="relative flex h-56 w-full max-w-lg items-end justify-center rounded-xl border bg-card p-6">
-        <Notch position="absolute" />
+        <Notch className="-top-px" position="absolute" />
         <Triggers />
       </div>
     </NotchProvider>

@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import * as React from "react";
 import { CheckIcon, CircleAlertIcon, SparklesIcon, XIcon } from "@/components/base/icons";
 import { Spinner } from "@/components/base/spinner";
@@ -8,7 +8,9 @@ import { cn } from "@/lib/utils";
 
 /*
  * The Notch: one home at the top centre for everything the app wants to
- * tell you in passing. It rests as a small closed capsule. When something
+ * tell you in passing. It hangs from the top edge like a laptop's notch:
+ * a flat top flush with the edge, shoulders that flare out into it, and
+ * rounded corners below. It rests small and closed. When something
  * happens (a save, an upload, an agent at work, a message) it grows out to
  * say it, and folds back when it's done. Nothing pops up in the corners.
  *
@@ -116,20 +118,69 @@ const glyph = (item: NotchItem) => {
   return <span className="size-1.5 rounded-full bg-background/70" />;
 };
 
+/** How far the shoulders flare out into the top edge, in px. */
+const SHOULDER = 10;
+const REST = { h: 30, w: 124 };
+
+/**
+ * The notch's outline for a body `w` wide and `h` tall: a flat top flush
+ * with the edge, concave shoulders that meet it tangentially, straight
+ * sides and rounded bottom corners. Redrawn as the body grows, so the
+ * shape itself morphs rather than a box being rounded.
+ */
+function outline(w: number, h: number): string {
+  const s = SHOULDER;
+  const r = Math.min(22, h / 2, w / 2);
+  return [
+    "M0 0",
+    `Q${s} 0 ${s} ${s}`,
+    `L${s} ${h - r}`,
+    `Q${s} ${h} ${s + r} ${h}`,
+    `L${s + w - r} ${h}`,
+    `Q${s + w} ${h} ${s + w} ${h - r}`,
+    `L${s + w} ${s}`,
+    `Q${s + w} 0 ${2 * s + w} 0`,
+    "Z",
+  ].join(" ");
+}
+
 /**
  * The surface itself. Hover or focus it to see everything that's going
  * on, not just the newest; Escape folds the newest away. Press Alt and N
- * anywhere to reach it from the keyboard.
+ * anywhere to reach it from the keyboard. Place it in the element whose
+ * top edge it should hang from (`position="absolute"`), or at the top of
+ * the viewport (the default).
  */
 export function Notch({ className, position = "fixed" }: { className?: string; position?: "fixed" | "absolute" }) {
   const context = React.use(NotchContext);
   const reduce = useReducedMotion();
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
+  const content = React.useRef<HTMLDivElement>(null);
   const items = context?.items ?? [];
   const newest = items.at(-1);
   const shown = open ? items.toReversed() : newest ? [newest] : [];
   const urgent = items.some((i) => i.kind === "error");
+
+  const w = useMotionValue(REST.w);
+  const h = useMotionValue(REST.h);
+  const d = useTransform(() => outline(w.get(), h.get()));
+  const outer = useTransform(() => w.get() + 2 * SHOULDER);
+
+  // The body follows its content's size; the outline is redrawn every frame on the way.
+  React.useEffect(() => {
+    const el = content.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const box = entry?.borderBoxSize[0];
+      if (!box) return;
+      const t = reduce ? { duration: 0 } : { bounce: 0.16, duration: 0.5, type: "spring" as const };
+      animate(w, Math.max(REST.w, box.inlineSize), t);
+      animate(h, Math.max(REST.h, box.blockSize), t);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [h, reduce, w]);
 
   React.useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -142,16 +193,13 @@ export function Notch({ className, position = "fixed" }: { className?: string; p
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const spring = reduce ? { duration: 0 } : { bounce: 0.18, duration: 0.45, type: "spring" as const };
-
   return (
-    <div className={cn(position, "top-2 left-1/2 z-50 -translate-x-1/2", className)}>
+    <div className={cn(position, "top-0 left-1/2 z-50 -translate-x-1/2", className)}>
       {/* A live region: messages are read out as they arrive. */}
       <motion.div
         aria-label={items.length ? `${items.length} ${items.length === 1 ? "update" : "updates"}. Escape dismisses the newest.` : "No updates"}
         aria-live={urgent ? "assertive" : "polite"}
-        className="overflow-hidden rounded-[1.25rem] bg-foreground text-background shadow-lg outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-        layout={!reduce}
+        className="group/notch relative text-background outline-none"
         onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
         }}
@@ -163,84 +211,94 @@ export function Notch({ className, position = "fixed" }: { className?: string; p
         onPointerLeave={() => setOpen(false)}
         ref={ref}
         role="status"
-        style={{ borderRadius: 20 }}
+        style={{ height: h, width: outer }}
         tabIndex={0}
-        transition={spring}
       >
-        <AnimatePresence initial={false} mode="popLayout">
-          {shown.length === 0 ? (
-            <motion.div
-              animate={{ opacity: 1 }}
-              className="flex h-7 w-28 items-center justify-center"
-              exit={{ opacity: 0 }}
-              initial={{ opacity: 0 }}
-              key="rest"
-              transition={{ duration: 0.15 }}
-            >
-              <span className="h-1 w-6 rounded-full bg-background/20" />
-            </motion.div>
-          ) : (
-            <motion.ul
-              animate={{ opacity: 1 }}
-              className="flex w-[min(22rem,calc(100vw-2rem))] flex-col py-1"
-              exit={{ opacity: 0 }}
-              initial={{ opacity: 0 }}
-              key="list"
-              transition={{ delay: reduce ? 0 : 0.08, duration: 0.18 }}
-            >
-              {shown.map((item) => (
-                <li className="flex items-center gap-2.5 px-3.5 py-1.5" key={item.id}>
-                  <span className="flex size-4 shrink-0 items-center justify-center">{glyph(item)}</span>
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate font-medium text-sm">{item.title}</span>
-                    {item.detail && (
-                      <AnimatePresence initial={false} mode="popLayout">
-                        <motion.span
-                          animate={{ opacity: 0.6, y: 0 }}
-                          className="truncate text-xs"
-                          exit={{ opacity: 0, y: reduce ? 0 : -6 }}
-                          initial={{ opacity: 0, y: reduce ? 0 : 6 }}
-                          key={item.detail}
-                          transition={{ duration: 0.2 }}
-                        >
-                          {item.detail}
-                        </motion.span>
-                      </AnimatePresence>
-                    )}
-                    {item.kind === "progress" && item.progress !== undefined && !item.done && (
-                      <span className="mt-1 h-0.5 overflow-hidden rounded-full bg-background/20">
-                        <span className="block h-full origin-left rounded-full bg-background transition-transform duration-(--duration-base)" style={{ transform: `scaleX(${item.progress})` }} />
+        <svg aria-hidden className="absolute inset-0 size-full overflow-visible drop-shadow-[0_6px_14px_rgb(0_0_0/0.18)]">
+          <motion.path
+            className="fill-foreground stroke-0 group-focus-visible/notch:stroke-2 group-focus-visible/notch:stroke-ring"
+            d={d}
+          />
+        </svg>
+        <div className="absolute inset-y-0 overflow-hidden" style={{ left: SHOULDER, right: SHOULDER }}>
+          <div className="absolute top-0 left-1/2 w-max -translate-x-1/2" ref={content}>
+            <AnimatePresence initial={false} mode="popLayout">
+              {shown.length === 0 ? (
+                <motion.div
+                  animate={{ opacity: 1 }}
+                  className="flex items-center justify-end px-4"
+                  exit={{ opacity: 0 }}
+                  initial={{ opacity: 0 }}
+                  key="rest"
+                  style={{ height: REST.h, width: REST.w }}
+                  transition={{ duration: 0.15 }}
+                >
+                  <span className="size-1.5 rounded-full bg-background/15 ring-1 ring-background/10" />
+                </motion.div>
+              ) : (
+                <motion.ul
+                  animate={{ opacity: 1 }}
+                  className="flex w-[min(22rem,calc(100vw-3rem))] flex-col pt-1.5 pb-2"
+                  exit={{ opacity: 0 }}
+                  initial={{ opacity: 0 }}
+                  key="list"
+                  transition={{ delay: reduce ? 0 : 0.1, duration: 0.18 }}
+                >
+                  {shown.map((item) => (
+                    <li className="flex items-center gap-2.5 px-4 py-1.5" key={item.id}>
+                      <span className="flex size-4 shrink-0 items-center justify-center">{glyph(item)}</span>
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate font-medium text-sm">{item.title}</span>
+                        {item.detail && (
+                          <AnimatePresence initial={false} mode="popLayout">
+                            <motion.span
+                              animate={{ opacity: 0.6, y: 0 }}
+                              className="truncate text-xs"
+                              exit={{ opacity: 0, y: reduce ? 0 : -6 }}
+                              initial={{ opacity: 0, y: reduce ? 0 : 6 }}
+                              key={item.detail}
+                              transition={{ duration: 0.2 }}
+                            >
+                              {item.detail}
+                            </motion.span>
+                          </AnimatePresence>
+                        )}
+                        {item.kind === "progress" && item.progress !== undefined && !item.done && (
+                          <span className="mt-1 h-0.5 overflow-hidden rounded-full bg-background/20">
+                            <span className="block h-full origin-left rounded-full bg-background transition-transform duration-(--duration-base)" style={{ transform: `scaleX(${item.progress})` }} />
+                          </span>
+                        )}
                       </span>
-                    )}
-                  </span>
-                  {item.action && (
-                    <button
-                      className="shrink-0 rounded-full bg-background/15 px-2.5 py-0.5 font-medium text-xs transition-colors hover:bg-background/25"
-                      onClick={() => {
-                        item.action?.onAction();
-                        context?.dismiss(item.id);
-                      }}
-                      type="button"
-                    >
-                      {item.action.label}
-                    </button>
-                  )}
-                  {open && (
-                    <button
-                      aria-label={`Dismiss ${item.title}`}
-                      className="shrink-0 rounded-full p-0.5 opacity-60 transition-opacity hover:opacity-100"
-                      onClick={() => context?.dismiss(item.id)}
-                      type="button"
-                    >
-                      <XIcon className="size-3" variant="stroke" />
-                    </button>
-                  )}
-                </li>
-              ))}
-              {!open && items.length > 1 && <li className="px-3.5 pb-1 text-[10px] opacity-50">+{items.length - 1} more · hover to see all</li>}
-            </motion.ul>
-          )}
-        </AnimatePresence>
+                      {item.action && (
+                        <button
+                          className="shrink-0 rounded-full bg-background/15 px-2.5 py-0.5 font-medium text-xs transition-colors hover:bg-background/25"
+                          onClick={() => {
+                            item.action?.onAction();
+                            context?.dismiss(item.id);
+                          }}
+                          type="button"
+                        >
+                          {item.action.label}
+                        </button>
+                      )}
+                      {open && (
+                        <button
+                          aria-label={`Dismiss ${item.title}`}
+                          className="shrink-0 rounded-full p-0.5 opacity-60 transition-opacity hover:opacity-100"
+                          onClick={() => context?.dismiss(item.id)}
+                          type="button"
+                        >
+                          <XIcon className="size-3" variant="stroke" />
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                  {!open && items.length > 1 && <li className="px-4 text-[10px] opacity-50">+{items.length - 1} more · hover to see all</li>}
+                </motion.ul>
+              )}
+            </AnimatePresence>
+          </div>
+        </div>
       </motion.div>
     </div>
   );

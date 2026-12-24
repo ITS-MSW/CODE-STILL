@@ -1,18 +1,18 @@
 import type { WorkflowReplayProps } from "@/components/screens/workflow-replay";
 
-/** The badge trouble workflow and its last three runs, Dec 2026. */
+/** The badge trouble workflow and its recent runs, Dec 2026. */
 export const workflowReplay: Omit<WorkflowReplayProps, "className"> = {
   name: "When a badge is refused",
   nodes: [
-    { col: 1, id: "start", kind: "trigger", row: 0, title: "Badge refused 3 times", to: [{ node: "active" }] },
-    { col: 1, id: "active", kind: "check", row: 1, title: "Is the member active?", to: [{ label: "Yes", node: "reset" }, { label: "No", node: "desk" }] },
-    { col: 0, id: "reset", kind: "action", row: 2, title: "Reset the badge", to: [{ node: "wait" }] },
-    { col: 2, id: "desk", kind: "action", row: 2, title: "Tell the front desk", to: [{ node: "billing" }] },
-    { col: 0, id: "wait", kind: "wait", row: 3, title: "Wait for the next tap", to: [{ node: "opened" }] },
-    { col: 2, id: "billing", kind: "action", row: 3, title: "Flag it for billing" },
-    { col: 0, id: "opened", kind: "check", row: 4, title: "Did the door open?", to: [{ label: "Yes", node: "message" }, { label: "No", node: "ticket" }] },
-    { col: 0, id: "message", kind: "action", row: 5, title: "Message the member" },
-    { col: 1, id: "ticket", kind: "action", row: 5, title: "Open a ticket for ops" },
+    { col: 1, does: "Starts when the same badge is refused 3 times within 10 minutes.", id: "start", kind: "trigger", row: 0, title: "Badge refused 3 times", to: [{ node: "active" }] },
+    { col: 1, does: "Looks up the badge owner's membership.", id: "active", kind: "check", row: 1, title: "Is the member active?", to: [{ label: "Yes", node: "reset" }, { label: "No", node: "desk" }] },
+    { col: 0, does: "Clears the badge's cache and restores its access.", id: "reset", kind: "action", row: 2, title: "Reset the badge", to: [{ node: "wait" }] },
+    { col: 2, does: "Sends the front desk the name and the door.", id: "desk", kind: "action", row: 2, title: "Tell the front desk", to: [{ node: "billing" }] },
+    { col: 0, does: "Waits up to 15 minutes for the badge to be used again.", id: "wait", kind: "wait", row: 3, title: "Wait for the next tap", to: [{ node: "opened" }] },
+    { col: 2, does: "Adds a note for billing if the badge wasn't returned.", id: "billing", kind: "action", row: 3, title: "Flag it for billing" },
+    { col: 0, does: "Reads the door log for that tap.", id: "opened", kind: "check", row: 4, title: "Did the door open?", to: [{ label: "Yes", node: "message" }, { label: "No", node: "ticket" }] },
+    { col: 0, does: "Tells the member their badge works again.", id: "message", kind: "action", row: 5, title: "Message the member" },
+    { col: 1, does: "Opens an ops ticket for the reader on that door.", id: "ticket", kind: "action", row: 5, title: "Open a ticket for ops" },
   ],
   runs: [
     {
@@ -21,12 +21,30 @@ export const workflowReplay: Omit<WorkflowReplayProps, "className"> = {
       label: "Tomás Reyes, Atlas House 4th floor",
       outcome: "done",
       path: [
-        { node: "start", note: "Refused at 10:51, 10:52, 10:55" },
-        { node: "active", note: "Quantum Innovations, active" },
-        { node: "reset", note: "Access to the 4th floor restored" },
-        { node: "wait", note: "Tapped again at 10:57" },
-        { node: "opened", note: "Door 4A opened" },
-        { node: "message", note: "Sent: your badge works again" },
+        { at: "10:55", node: "start", note: "Refused at 10:51, 10:52, 10:55" },
+        { at: "10:55", node: "active", note: "Quantum Innovations, active" },
+        { at: "10:55", node: "reset", note: "Access to the 4th floor restored" },
+        { at: "10:57", node: "wait", note: "Tapped again at 10:57" },
+        { at: "10:57", node: "opened", note: "Door 4A opened" },
+        { at: "10:58", node: "message", note: "Sent: your badge works again" },
+      ],
+    },
+    {
+      at: "10:20",
+      error: "The badge system didn't answer.",
+      id: "r4",
+      label: "Lena Fischer, Riverside garage",
+      outcome: "failed",
+      path: [
+        { at: "10:18", node: "start", note: "Refused at 10:12, 10:15, 10:18" },
+        { at: "10:18", node: "active", note: "Staff, active" },
+        { at: "10:20", node: "reset", note: "Timed out after 2 minutes" },
+      ],
+      retry: [
+        { at: "Now", node: "reset", note: "Access restored on the second try" },
+        { at: "Now", node: "wait", note: "Tapped again" },
+        { at: "Now", node: "opened", note: "Garage gate opened" },
+        { at: "Now", node: "message", note: "Sent: your badge works again" },
       ],
     },
     {
@@ -35,12 +53,12 @@ export const workflowReplay: Omit<WorkflowReplayProps, "className"> = {
       label: "Karin Solberg, Canal Studio side door",
       outcome: "waiting",
       path: [
-        { node: "start", note: "Refused at 09:02, 09:03, 09:05" },
-        { node: "active", note: "Fjord Robotics, active" },
-        { node: "reset", note: "Badge reset" },
-        { node: "wait", note: "Tapped again at 09:11" },
-        { node: "opened", note: "Refused again" },
-        { node: "ticket", note: "Ticket OPS-482, reader may be faulty" },
+        { at: "09:05", node: "start", note: "Refused at 09:02, 09:03, 09:05" },
+        { at: "09:05", node: "active", note: "Fjord Robotics, active" },
+        { at: "09:06", node: "reset", note: "Badge reset" },
+        { at: "09:11", node: "wait", note: "Tapped again at 09:11" },
+        { at: "09:11", node: "opened", note: "Refused again" },
+        { at: "09:14", node: "ticket", note: "Ticket OPS-482, reader may be faulty" },
       ],
     },
     {
@@ -49,10 +67,24 @@ export const workflowReplay: Omit<WorkflowReplayProps, "className"> = {
       label: "A former member at Riverside",
       outcome: "done",
       path: [
-        { node: "start", note: "Refused at 18:40, 18:41, 18:41" },
-        { node: "active", note: "Membership ended Nov 30" },
-        { node: "desk", note: "Noah at the desk was told" },
-        { node: "billing", note: "Flagged: badge not returned" },
+        { at: "18:41", node: "start", note: "Refused at 18:40, 18:41, 18:41" },
+        { at: "18:41", node: "active", note: "Membership ended Nov 30" },
+        { at: "18:41", node: "desk", note: "Noah at the desk was told" },
+        { at: "18:42", node: "billing", note: "Flagged: badge not returned" },
+      ],
+    },
+    {
+      at: "Dec 22",
+      id: "r5",
+      label: "Yuki Tanaka, Atlas House lobby",
+      outcome: "done",
+      path: [
+        { at: "08:31", node: "start", note: "Refused at 08:29, 08:30, 08:31" },
+        { at: "08:31", node: "active", note: "Meridian staff, active" },
+        { at: "08:31", node: "reset", note: "Access restored" },
+        { at: "08:32", node: "wait", note: "Tapped again at 08:32" },
+        { at: "08:32", node: "opened", note: "Lobby turnstile opened" },
+        { at: "08:32", node: "message", note: "Sent: your badge works again" },
       ],
     },
   ],

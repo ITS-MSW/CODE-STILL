@@ -12,6 +12,10 @@ import BranchGraphPreview from "../previews/blocks/branch-graph";
 import LogStreamPreview from "../previews/blocks/log-stream";
 import TerminalPreview from "../previews/blocks/terminal";
 import FileTreePreview from "../previews/blocks/file-tree";
+import CodeBlockPreview from "../previews/blocks/code-block";
+import DeployPipelinePreview from "../previews/blocks/deploy-pipeline";
+import WebhookInspectorPreview from "../previews/blocks/webhook-inspector";
+import EnvEditorPreview from "../previews/blocks/env-editor";
 import type { Entry } from "../types";
 
 const block = (...names: string[]) => names.map((n) => `components/blocks/${n}.tsx`);
@@ -34,6 +38,10 @@ export const blocks: Entry[] = [
   { Preview: LogStreamPreview, aka: ["logs", "tail", "console"], category: "Developer", dependencies: ["motion"], description: "A live log. Pin a line and it stays on top with its neighbours; scroll up and following pauses with a count of new lines.", files: block("log-stream"), name: "Log Stream", noWorstCase: true, section: "blocks", size: "full", slug: "log-stream" },
   { Preview: TerminalPreview, aka: ["shell", "console", "cli"], category: "Developer", dependencies: [], description: "A terminal session you can replay: click any past command and it types itself in and runs again. Tab completes.", files: block("terminal"), name: "Terminal", noWorstCase: true, section: "blocks", size: "md", slug: "terminal" },
   { Preview: FileTreePreview, aka: ["explorer", "files", "tree view"], category: "Developer", dependencies: [], description: "Files with the branch's changes rolled up into closed folders. Filter as you type, or show changed files only.", files: block("file-tree"), name: "File Tree", noWorstCase: true, section: "blocks", size: "sm", slug: "file-tree" },
+  { Preview: CodeBlockPreview, aka: ["snippet", "syntax", "source"], category: "Developer", dependencies: [], description: "Code with tabs. Click a line number, Shift-click another, and Copy takes just those lines with an #L4-L9 anchor.", files: block("code-block"), name: "Code Block", noWorstCase: true, section: "blocks", size: "md", slug: "code-block" },
+  { Preview: DeployPipelinePreview, aka: ["ci", "build", "deployment"], category: "Developer", dependencies: ["motion"], description: "Each stage against its usual time, so a slow step shows before it fails. Retry from the failed stage keeps what passed.", files: block("deploy-pipeline"), name: "Deploy Pipeline", noWorstCase: true, section: "blocks", size: "md", slug: "deploy-pipeline" },
+  { Preview: WebhookInspectorPreview, aka: ["webhooks", "events", "replay"], category: "Developer", dependencies: ["motion"], description: "Deliveries and their payloads. Click any value to change it, see what you changed, and replay your version.", files: block("webhook-inspector"), name: "Webhook Inspector", noWorstCase: true, section: "blocks", size: "full", slug: "webhook-inspector" },
+  { Preview: EnvEditorPreview, aka: ["environment variables", "secrets", "config"], category: "Developer", dependencies: ["motion"], description: "Variables by environment. Hold the eye to peek at a secret; paste a .env file to see what would change first.", files: block("env-editor"), name: "Env Editor", noWorstCase: true, section: "blocks", size: "full", slug: "env-editor" },
   // Status
   { Preview: ErrorPagePreview, aka: ["403", "500", "503", "maintenance", "forbidden"], category: "Status", dependencies: ["motion"], description: "403, 500 and maintenance pages: the way out first, a reference to copy, progress while you wait.", files: ["components/blocks/error-page.tsx"], name: "Error Page", noWorstCase: true, section: "blocks", size: "md", slug: "error-page" },
 ];

@@ -48,6 +48,11 @@ import ToastPreview from "../previews/components/toast";
 import ToggleGroupPreview from "../previews/components/toggle-group";
 import ToolbarPreview from "../previews/components/toolbar";
 import TooltipPreview from "../previews/components/tooltip";
+import TagInputPreview from "../previews/components/tag-input";
+import MoneyInputPreview from "../previews/components/money-input";
+import CodeEntryPreview from "../previews/components/code-entry";
+import PasswordFieldPreview from "../previews/components/password-field";
+import SplitButtonPreview from "../previews/components/split-button";
 import type { Entry } from "../types";
 
 const ui = (...names: string[]) => names.map((n) => `components/base/${n}.tsx`);
@@ -115,4 +120,9 @@ export const components: Entry[] = [
   { Preview: ProgressPreview, aka: ["meter", "spinner"], category: "Feedback", dependencies: base, description: "Progress, meters and spinners.", files: ui("progress", "meter", "spinner"), name: "Progress & Meter", section: "components", slug: "progress", size: "sm", noWorstCase: true },
   { Preview: SegmentedProgressPreview, aka: ["wizard steps"], category: "Feedback", description: "Wizard progress as segments that fill in.", files: ui("segmented-progress"), name: "Segmented Progress", section: "components", slug: "segmented-progress", noWorstCase: true },
   { Preview: StagePreview, aka: ["pipeline"], category: "Feedback", description: "A pipeline of stages. Click one to move the record there.", files: ui("stage-stepper"), name: "Stage Stepper", section: "components", slug: "stage-stepper", size: "md" },
+  { Preview: TagInputPreview, aka: ["chips", "recipients", "guests"], category: "Forms", dependencies: ["motion"], description: "Turns typed or pasted text into tags. Pasting a list checks each entry, and bad ones stay editable.", files: ui("tag-input"), name: "Tag Input", noWorstCase: true, section: "components", size: "sm", slug: "tag-input" },
+  { Preview: MoneyInputPreview, aka: ["currency", "amount", "price"], category: "Forms", dependencies: ["motion"], description: "An amount that groups digits as you type, with a line that splits it per seat and per month.", files: ui("money-input"), name: "Money Input", noWorstCase: true, section: "components", size: "sm", slug: "money-input" },
+  { Preview: CodeEntryPreview, aka: ["otp", "one-time code", "verification"], category: "Forms", dependencies: ["motion"], description: "A one-time code that is checked when full. A pasted code lands digit by digit; a right one turns green left to right.", files: ui("code-entry"), name: "Code Entry", noWorstCase: true, section: "components", size: "sm", slug: "code-entry" },
+  { Preview: PasswordFieldPreview, aka: ["new password", "strength"], category: "Forms", dependencies: ["motion"], description: "Show and hide, and for new passwords a ring around the eye that fills as the password gets stronger.", files: ui("password-field"), name: "Password Field", noWorstCase: true, section: "components", size: "sm", slug: "password-field" },
+  { Preview: SplitButtonPreview, aka: ["button menu", "dropdown button"], category: "Actions", dependencies: ["motion"], description: "A main action with related ones in a menu. Whichever runs, the button names it and fills while it works.", files: ui("split-button"), name: "Split Button", noWorstCase: true, section: "components", size: "sm", slug: "split-button" },
 ];

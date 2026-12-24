@@ -161,6 +161,8 @@
   --animate-toast-error-even: toast-error 0.28s cubic-bezier(0.5, 1, 0.89, 1);
   --animate-enter: enter var(--duration-base) var(--ease-out) both;
   --animate-pulse-dot: pulse-dot 2s var(--ease-in-out) infinite;
+  --animate-nudge: nudge 0.32s var(--ease-out);
+  --animate-drop: drop var(--duration-slow) var(--ease-out) both;
 
   /* Type scale: back-office density (13px UI text) */
   --text-2xs: 0.6875rem;
@@ -220,6 +222,27 @@
     from {
       opacity: 0;
       transform: translateY(4px);
+    }
+  }
+
+  /* A field that refuses input: a short, damped shake. */
+  @keyframes nudge {
+    20% {
+      translate: -3px 0;
+    }
+    45% {
+      translate: 3px 0;
+    }
+    70% {
+      translate: -1.5px 0;
+    }
+  }
+
+  /* A character that lands in a slot from above, like a pasted code. */
+  @keyframes drop {
+    from {
+      opacity: 0;
+      transform: translateY(-0.4em) scale(0.92);
     }
   }
 

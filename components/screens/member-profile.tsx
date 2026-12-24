@@ -1,9 +1,36 @@
 "use client";
 
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
+import { Button } from "@/components/base/button";
+import { Checkbox } from "@/components/base/checkbox";
+import { ContentSwap } from "@/components/base/content-swap";
+import { Field, FieldLabel } from "@/components/base/field";
 import { AvatarStack, GradientAvatar } from "@/components/base/gradient-avatar";
-import { MailIcon, MapPinIcon } from "@/components/base/icons";
+import {
+  CalendarIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  CircleAlertIcon,
+  CopyIcon,
+  CreditCardIcon,
+  MailIcon,
+  MapPinIcon,
+  MessageSquareIcon,
+  PinIcon,
+  SearchIcon,
+  StarIcon,
+  WrenchIcon,
+  XIcon,
+} from "@/components/base/icons";
+import { Input } from "@/components/base/input";
+import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuTrigger } from "@/components/base/menu";
+import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
+import { Slider, SliderValue } from "@/components/base/slider";
+import { Switch } from "@/components/base/switch";
+import { TagInput } from "@/components/base/tag-input";
 import { CheckInGraph } from "@/components/charts/check-in-graph";
+import { duration, ease, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export interface RenewalSignal {
@@ -15,41 +42,101 @@ export interface RenewalSignal {
   action: string;
 }
 
+export type ActivityKind = "invoice" | "ticket" | "booking" | "email" | "note" | "visit";
+
 export interface MemberProfileProps {
   name: string;
   plan: string;
   location: string;
   memberSince: string;
-  monthly: string;
   owner: string;
+  /** Staff who can own the account. */
+  staff: string[];
   contact: { name: string; role: string; email: string };
   desks: { paid: number; used: number };
-  people: string[];
+  /** Euros per desk per month. */
+  deskPrice: number;
+  people: { name: string; role: string; seen: string }[];
   renewal: { date: string; daysLeft: number };
   signals: RenewalSignal[];
   invoices: { id: string; amount: string; due: string; status: "paid" | "late" | "open" }[];
+  card: { brand: string; last4: string; until: string; expired: boolean };
+  activity: { kind: ActivityKind; text: string; when: string }[];
+  tags: string[];
   checkIns: number[][];
   className?: string;
 }
 
+type Tab = "overview" | "people" | "activity" | "billing";
+type Item = MemberProfileProps["activity"][number] & { id: string; pinned?: boolean; who?: string };
+
 const BASE = 30;
+const KIND_ICON: Record<ActivityKind, typeof MailIcon> = { booking: CalendarIcon, email: MailIcon, invoice: CreditCardIcon, note: MessageSquareIcon, ticket: WrenchIcon, visit: StarIcon };
+const KIND_LABEL: Record<ActivityKind, string> = { booking: "Bookings", email: "Email", invoice: "Invoices", note: "Notes", ticket: "Tickets", visit: "Visits" };
+const euro = (n: number) => `€${n.toLocaleString("en")}`;
 
 /**
- * A member company at a glance, built around one question: will they
- * renew? The risk meter is made of the signals under it, each a slice
- * sized by how much it matters. Point at a signal and its slice lights
- * up with what to do about it; the rest of the profile backs it up.
+ * A member company built around one question: will they renew? The risk
+ * meter is made of the signals under it; point at one for what to do,
+ * and tick it off to watch the risk drop. Try a smaller plan and add it to
+ * the renewal offer. People, activity with notes, and billing sit in
+ * tabs that switch with a content swap; the side column holds next
+ * steps, the account owner, tags and the contact.
  */
 export function MemberProfile(props: MemberProfileProps) {
-  const { name, plan, location, memberSince, monthly, owner, contact, desks, people, renewal, signals, invoices, checkIns, className } = props;
+  const { name, plan, location, memberSince, staff, contact, desks, deskPrice, renewal, signals, invoices, card, tags: initialTags, checkIns, className } = props;
+  const reduce = useReducedMotion();
+  const [tab, setTab] = React.useState<Tab>("overview");
   const [focus, setFocus] = React.useState<number | null>(null);
-  const risk = Math.max(0, Math.min(100, BASE + signals.reduce((n, s) => n + s.effect, 0)));
-  const bad = signals.map((s, i) => ({ ...s, i })).filter((s) => s.effect > 0);
-  const good = signals.map((s, i) => ({ ...s, i })).filter((s) => s.effect < 0);
+  const [done, setDone] = React.useState<number[]>([]);
+  const [seats, setSeats] = React.useState(desks.paid);
+  const [offer, setOffer] = React.useState<string[]>([]);
+  const [owner, setOwner] = React.useState(props.owner);
+  const [tags, setTags] = React.useState(initialTags);
+  const [people, setPeople] = React.useState(() => props.people.map((p) => ({ ...p, active: true })));
+  const [primary, setPrimary] = React.useState(contact.name);
+  const [who, setWho] = React.useState("");
+  const [items, setItems] = React.useState<Item[]>(() => props.activity.map((a, i) => ({ ...a, id: `a${i}` })));
+  const [kinds, setKinds] = React.useState<ActivityKind[]>([]);
+  const [note, setNote] = React.useState("");
+  const [reminded, setReminded] = React.useState<string[]>([]);
+  const [cardSent, setCardSent] = React.useState(false);
+  const [copied, setCopied] = React.useState(false);
+  const [toast, setToast] = React.useState<{ id: number; text: string; undo?: () => void } | null>(null);
+  const counter = React.useRef(0);
+
+  const say = (text: string, undo?: () => void) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo }));
+  const live = signals.map((s, i) => ({ ...s, i })).filter((s) => !done.includes(s.i));
+  const risk = Math.max(0, Math.min(100, BASE + live.reduce((n, s) => n + s.effect, 0)));
+  const bad = live.filter((s) => s.effect > 0);
+  const good = live.filter((s) => s.effect < 0);
   const level = risk >= 60 ? "High" : risk >= 35 ? "Some" : "Low";
+  const monthly = desks.paid * deskPrice;
+  const active = people.filter((p) => p.active).length;
+  const shownPeople = people.filter((p) => !who || `${p.name} ${p.role}`.toLowerCase().includes(who.toLowerCase()));
+  const shownItems = items.filter((a) => !kinds.length || kinds.includes(a.kind)).toSorted((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
+  const late = invoices.filter((i) => i.status === "late");
+  // Ticking the next step counts as sending the link, and the other way round.
+  const sent = cardSent || done.includes(1);
+
+  const tick = (i: number) => {
+    const s = signals[i];
+    if (!s) return;
+    if (done.includes(i)) setDone((d) => d.filter((x) => x !== i));
+    else {
+      setDone((d) => [...d, i]);
+      say(`Done: ${s.action.toLowerCase()}`, () => setDone((d) => d.filter((x) => x !== i)));
+    }
+  };
+  const addNote = () => {
+    const text = note.trim();
+    if (!text) return;
+    setItems((all) => [{ id: `n${counter.current++}`, kind: "note", text, when: "Just now", who: "You" }, ...all]);
+    setNote("");
+  };
 
   return (
-    <div className={cn("flex flex-col gap-4 rounded-2xl border bg-background p-5", className)}>
+    <div className={cn("relative flex flex-col gap-4 rounded-2xl border bg-background p-5", className)}>
       <header className="flex flex-wrap items-center gap-4">
         <GradientAvatar name={name} shape="square" size="2xl" />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -63,118 +150,465 @@ export function MemberProfile(props: MemberProfileProps) {
             <span>Member since {memberSince}</span>
           </p>
         </div>
-        <div className="flex items-center gap-3 rounded-xl border bg-card px-3 py-2">
-          <GradientAvatar name={contact.name} size="lg" />
-          <div className="flex flex-col text-sm">
-            <span>{contact.name}</span>
-            <a className="flex items-center gap-1 text-muted-foreground text-xs hover:text-foreground" href={`mailto:${contact.email}`}>
-              <MailIcon className="size-3" /> {contact.role}
-            </a>
-          </div>
+        <div className="flex flex-col items-end gap-1">
+          <span className={cn("rounded-full px-2.5 py-1 font-medium text-xs", level === "High" ? "bg-destructive/10 text-destructive" : level === "Some" ? "bg-warning/12 text-warning-foreground" : "bg-success/10 text-success")}>
+            {level} renewal risk
+          </span>
+          <span className="text-muted-foreground text-xs">Renews in {renewal.daysLeft} days</span>
         </div>
       </header>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Fact title="Desks used">
-          <span className="font-semibold text-2xl tabular-nums">
-            {desks.used}
-            <span className="font-normal text-base text-muted-foreground"> of {desks.paid}</span>
-          </span>
-          <div className="mt-1 flex gap-0.5">
-            {Array.from({ length: desks.paid }, (_, i) => (
-              // Desk squares are positional.
-              // oxlint-disable-next-line react/no-array-index-key
-              <span className={cn("h-2 flex-1 rounded-[2px]", i < desks.used ? "bg-chart-1" : "bg-muted")} key={i} />
-            ))}
-          </div>
-        </Fact>
-        <Fact title="Pays each month">
-          <span className="font-semibold text-2xl tabular-nums">{monthly}</span>
-          <span className="text-muted-foreground text-xs">Account owner {owner}</span>
-        </Fact>
-        <Fact title="Team">
-          <AvatarStack max={6} names={people} size="lg" />
-          <span className="text-muted-foreground text-xs">{people.length} people with badges</span>
-        </Fact>
+      <SegmentedControl aria-label="Section" className="self-start" onValueChange={(v) => v && setTab(v as Tab)} value={tab}>
+        <SegmentedControlItem size="sm" value="overview">
+          Overview
+        </SegmentedControlItem>
+        <SegmentedControlItem size="sm" value="people">
+          People <span className="font-mono text-muted-foreground tabular-nums">{active}</span>
+        </SegmentedControlItem>
+        <SegmentedControlItem size="sm" value="activity">
+          Activity
+        </SegmentedControlItem>
+        <SegmentedControlItem size="sm" value="billing">
+          Billing {late.length > reminded.length && <span className="size-1.5 rounded-full bg-destructive" />}
+        </SegmentedControlItem>
+      </SegmentedControl>
+
+      <div className="grid items-start gap-4 lg:grid-cols-[1fr_17rem]">
+        <ContentSwap className="flex min-w-0 flex-col gap-3" id={tab}>
+          {tab === "overview" && (
+            <>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Fact title="Desks used">
+                  <span className="font-semibold text-2xl tabular-nums">
+                    {desks.used}
+                    <span className="font-normal text-base text-muted-foreground"> of {desks.paid}</span>
+                  </span>
+                  <div className="mt-1 flex gap-0.5">
+                    {Array.from({ length: desks.paid }, (_, i) => (
+                      // Desk squares are positional.
+                      // oxlint-disable-next-line react/no-array-index-key
+                      <span className={cn("h-2 flex-1 rounded-[2px] transition-colors duration-(--duration-base)", i < desks.used ? "bg-chart-1" : i < seats ? "bg-muted" : "bg-muted/30 outline outline-dashed outline-border")} key={i} />
+                    ))}
+                  </div>
+                </Fact>
+                <Fact title="Pays each month">
+                  <span className="font-semibold text-2xl tabular-nums">{euro(monthly)}</span>
+                  <span className="text-muted-foreground text-xs">
+                    {desks.paid} desks at {euro(deskPrice)}
+                  </span>
+                </Fact>
+                <Fact title="Team">
+                  <AvatarStack max={6} names={people.filter((p) => p.active).map((p) => p.name)} size="lg" />
+                  <span className="text-muted-foreground text-xs">{active} people with badges</span>
+                </Fact>
+              </div>
+
+              <section aria-label="Renewal" className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="font-medium text-sm">
+                    Renews {renewal.date} <span className="text-muted-foreground">· in {renewal.daysLeft} days</span>
+                  </p>
+                  <p aria-live="polite" className={cn("text-sm tabular-nums", level === "High" ? "text-destructive" : level === "Some" ? "text-warning-foreground" : "text-success")}>
+                    {level} risk · {risk}/100
+                  </p>
+                </div>
+                {/* The meter is the sum of the signals: a base, then each open bad signal's slice. */}
+                <div className="flex h-3 overflow-hidden rounded-full bg-muted">
+                  <motion.span animate={{ width: `${BASE + good.reduce((n, s) => n + s.effect, 0)}%` }} className="h-full bg-muted-foreground/25" initial={false} transition={reduce ? { duration: 0 } : spring.snappy} />
+                  <AnimatePresence initial={false}>
+                    {bad.map((s) => (
+                      <motion.span
+                        animate={{ width: `${s.effect}%` }}
+                        className={cn("h-full border-card border-l-2 transition-[opacity,background-color] duration-(--duration-fast)", focus === s.i ? "bg-destructive" : "bg-destructive/50", focus !== null && focus !== s.i && "opacity-40")}
+                        exit={{ width: 0 }}
+                        initial={reduce ? false : { width: 0 }}
+                        key={s.label}
+                        transition={reduce ? { duration: 0 } : spring.snappy}
+                      />
+                    ))}
+                  </AnimatePresence>
+                </div>
+                <ul className="flex flex-col" onPointerLeave={() => setFocus(null)}>
+                  {signals.map((s, i) => {
+                    const off = done.includes(i);
+                    return (
+                      <li className="flex items-start gap-2" key={s.label}>
+                        <button
+                          className={cn("grid flex-1 grid-cols-[3rem_1fr] items-start gap-3 rounded-lg px-2 py-1.5 text-left transition-colors", focus === i && "bg-muted", off && "opacity-50")}
+                          onBlur={() => setFocus(null)}
+                          onFocus={() => setFocus(i)}
+                          onPointerEnter={() => setFocus(i)}
+                          type="button"
+                        >
+                          <span className={cn("font-mono text-xs tabular-nums", off ? "text-muted-foreground line-through" : s.tone === "bad" ? "text-destructive" : "text-success")}>
+                            {s.effect > 0 ? "+" : "−"}
+                            {Math.abs(s.effect)}
+                          </span>
+                          <span className="flex flex-col">
+                            <span className="text-sm">{s.label}</span>
+                            <span className={cn("grid text-primary text-xs transition-[grid-template-rows,opacity] duration-(--duration-base)", focus === i ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")}>
+                              <span className="overflow-hidden">→ {s.action}</span>
+                            </span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+
+              <section aria-label="Try a smaller plan" className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+                <Field>
+                  <Slider format={{ maximumFractionDigits: 0 }} max={desks.paid} min={Math.max(1, desks.used - 2)} onValueChange={(v) => setSeats(typeof v === "number" ? v : (v[0] ?? desks.paid))} step={1} value={seats}>
+                    <div className="flex items-center justify-between text-sm">
+                      <FieldLabel>Try a smaller plan</FieldLabel>
+                      <span className="flex items-baseline gap-1 tabular-nums">
+                        <SliderValue /> desks
+                      </span>
+                    </div>
+                  </Slider>
+                </Field>
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm tabular-nums">
+                  <span className="font-medium">{euro(seats * deskPrice)} a month</span>
+                  {seats < desks.paid && <span className="text-muted-foreground">saves them {euro((desks.paid - seats) * deskPrice)}</span>}
+                  {seats < desks.used && <span className="text-warning-foreground">fewer than the {desks.used} they use</span>}
+                  <Button
+                    className="ml-auto"
+                    disabled={seats === desks.paid || offer.includes(`${seats} desks for ${euro(seats * deskPrice)} a month`)}
+                    onClick={() => {
+                      setOffer((o) => [...o.filter((x) => !x.includes("desks for")), `${seats} desks for ${euro(seats * deskPrice)} a month`]);
+                      if (!done.includes(0)) setDone((d) => [...d, 0]);
+                      say(`Added ${seats} desks to the renewal offer`);
+                    }}
+                    size="sm"
+                    variant="outline"
+                  >
+                    Add to renewal offer
+                  </Button>
+                </p>
+              </section>
+
+              <section className="rounded-xl border bg-card p-4">
+                <CheckInGraph aria-label={`${name} check-ins`} start={new Date(Date.UTC(2025, 11, 29))} weeks={checkIns} />
+              </section>
+            </>
+          )}
+
+          {tab === "people" && (
+            <section className="flex flex-col gap-2">
+              <div className="relative">
+                <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input aria-label="Search people" className="pl-8" onChange={(e) => setWho(e.target.value)} placeholder="Search people" value={who} />
+              </div>
+              <ul className="flex flex-col rounded-xl border bg-card">
+                {shownPeople.map((p) => (
+                  <li className="group flex items-center gap-3 border-b px-3 py-2 last:border-b-0" key={p.name}>
+                    <GradientAvatar className={cn(!p.active && "opacity-40 grayscale")} name={p.name} size="md" />
+                    <div className="min-w-0 flex-1">
+                      <p className="flex items-center gap-2 text-sm">
+                        <span className="truncate">{p.name}</span>
+                        {primary === p.name && <span className="rounded-full bg-primary/10 px-1.5 text-2xs text-primary">Main contact</span>}
+                      </p>
+                      <p className="text-muted-foreground text-xs">
+                        {p.role} · {p.active ? `badge used ${p.seen.toLowerCase() === "today" || p.seen.toLowerCase() === "yesterday" ? p.seen.toLowerCase() : `on ${p.seen}`}` : "badge paused"}
+                      </p>
+                    </div>
+                    {primary !== p.name && (
+                      <Button className="text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100" onClick={() => setPrimary(p.name)} size="xs" variant="ghost">
+                        Make main contact
+                      </Button>
+                    )}
+                    <Switch
+                      aria-label={`${p.name}'s badge`}
+                      checked={p.active}
+                      onCheckedChange={(on) => {
+                        setPeople((all) => all.map((x) => (x.name === p.name ? { ...x, active: on } : x)));
+                        if (!on) say(`Paused ${p.name}'s badge`, () => setPeople((all) => all.map((x) => (x.name === p.name ? { ...x, active: true } : x))));
+                      }}
+                    />
+                  </li>
+                ))}
+                {shownPeople.length === 0 && <li className="py-8 text-center text-muted-foreground text-sm">No one matches “{who}”.</li>}
+              </ul>
+            </section>
+          )}
+
+          {tab === "activity" && (
+            <section className="flex flex-col gap-3">
+              <form
+                className="flex items-center gap-2 rounded-xl border bg-card p-2 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  addNote();
+                }}
+              >
+                <MessageSquareIcon className="ml-1 size-4 text-muted-foreground" />
+                <input aria-label="Add a note" className="h-8 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground" onChange={(e) => setNote(e.target.value)} placeholder="Add a note for the team" value={note} />
+                <Button disabled={!note.trim()} size="sm" type="submit">
+                  Add
+                </Button>
+              </form>
+              <div className="flex flex-wrap gap-1">
+                {(Object.keys(KIND_LABEL) as ActivityKind[]).map((k) => (
+                  <button
+                    aria-pressed={kinds.includes(k)}
+                    className={cn("focus-ring rounded-full border px-2.5 py-0.5 text-xs transition-colors", kinds.includes(k) ? "border-primary/40 bg-primary/10" : "text-muted-foreground hover:bg-accent hover:text-foreground")}
+                    key={k}
+                    onClick={() => setKinds((all) => (all.includes(k) ? all.filter((x) => x !== k) : [...all, k]))}
+                    type="button"
+                  >
+                    {KIND_LABEL[k]}
+                  </button>
+                ))}
+              </div>
+              <ol className="relative flex flex-col">
+                <span aria-hidden className="absolute top-3 bottom-3 left-[15px] w-px bg-border" />
+                <AnimatePresence initial={false}>
+                  {shownItems.map((a) => {
+                    const Icon = KIND_ICON[a.kind];
+                    return (
+                      <motion.li
+                        animate={{ height: "auto", opacity: 1 }}
+                        className="group relative flex gap-3 py-2"
+                        exit={{ height: 0, opacity: 0 }}
+                        initial={reduce ? false : { height: 0, opacity: 0 }}
+                        key={a.id}
+                        layout={!reduce ? "position" : false}
+                        transition={spring.snappy}
+                      >
+                        <span className={cn("relative z-10 flex size-8 shrink-0 items-center justify-center rounded-full border bg-background", a.kind === "note" && "border-primary/40 text-primary")}>
+                          <Icon className="size-3.5" />
+                        </span>
+                        <div className={cn("min-w-0 flex-1 pt-1", a.kind === "note" && "rounded-lg bg-primary/5 px-2.5 py-1.5")}>
+                          <p className="text-pretty text-sm">{a.text}</p>
+                          <p className="text-muted-foreground text-xs">
+                            {a.who ? `${a.who} · ` : ""}
+                            {a.when}
+                            {a.pinned ? " · Pinned" : ""}
+                          </p>
+                        </div>
+                        {a.kind === "note" && (
+                          <Button
+                            aria-label={a.pinned ? "Unpin" : "Pin to the top"}
+                            aria-pressed={!!a.pinned}
+                            className={cn("opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100", a.pinned && "opacity-100")}
+                            onClick={() => setItems((all) => all.map((x) => (x.id === a.id ? { ...x, pinned: !x.pinned } : x)))}
+                            size="icon-xs"
+                            variant="ghost"
+                          >
+                            <PinIcon className={cn("size-3", a.pinned && "text-primary")} />
+                          </Button>
+                        )}
+                      </motion.li>
+                    );
+                  })}
+                </AnimatePresence>
+              </ol>
+            </section>
+          )}
+
+          {tab === "billing" && (
+            <section className="flex flex-col gap-3">
+              <div className={cn("flex flex-wrap items-center gap-3 rounded-xl border p-3", card.expired && !sent ? "border-destructive/40 bg-destructive/5" : "bg-card")}>
+                <CreditCardIcon className={cn("size-5", card.expired && !sent ? "text-destructive" : "text-muted-foreground")} />
+                <div className="min-w-0 flex-1 text-sm">
+                  <p>
+                    {card.brand} ending {card.last4}
+                  </p>
+                  <p className="text-muted-foreground text-xs">{card.expired ? (sent ? `Update link sent to ${contact.email}` : `Expired ${card.until}. Charges are failing.`) : `Valid until ${card.until}`}</p>
+                </div>
+                {card.expired && (
+                  <Button
+                    disabled={sent}
+                    onClick={() => {
+                      setCardSent(true);
+                      if (!done.includes(1)) setDone((d) => [...d, 1]);
+                      say(`Card update link sent to ${contact.email}`, () => setCardSent(false));
+                    }}
+                    size="sm"
+                    variant={sent ? "ghost" : "default"}
+                  >
+                    {sent ? (
+                      <>
+                        <CheckIcon variant="stroke" /> Sent
+                      </>
+                    ) : (
+                      "Send update link"
+                    )}
+                  </Button>
+                )}
+              </div>
+              <ul className="flex flex-col rounded-xl border bg-card">
+                {invoices.map((inv) => (
+                  <li className="flex items-center gap-3 border-b px-3 py-2 last:border-b-0" key={inv.id}>
+                    <span className="flex flex-1 flex-col">
+                      <span className="font-mono text-xs">{inv.id}</span>
+                      <span className="text-muted-foreground text-xs">Due {inv.due}</span>
+                    </span>
+                    <span className="text-sm tabular-nums">{inv.amount}</span>
+                    <span
+                      className={cn(
+                        "w-16 rounded-full px-1.5 py-px text-center text-2xs",
+                        inv.status === "paid" ? "bg-success/15 text-success" : inv.status === "late" ? "bg-destructive/15 text-destructive" : "bg-muted text-muted-foreground",
+                      )}
+                    >
+                      {inv.status === "paid" ? "Paid" : inv.status === "late" ? "Late" : "Open"}
+                    </span>
+                    {inv.status === "late" ? (
+                      <Button
+                        className="w-28"
+                        disabled={reminded.includes(inv.id)}
+                        onClick={() => {
+                          setReminded((r) => [...r, inv.id]);
+                          setItems((all) => [{ id: `r${counter.current++}`, kind: "email", text: `Reminder for ${inv.id} sent to ${contact.email}.`, when: "Just now", who: "You" }, ...all]);
+                          say(`Reminder for ${inv.id} sent`);
+                        }}
+                        size="xs"
+                        variant="outline"
+                      >
+                        {reminded.includes(inv.id) ? "Reminder sent" : "Send reminder"}
+                      </Button>
+                    ) : (
+                      <span className="w-28" />
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <dl className="grid grid-cols-2 gap-2 rounded-xl border bg-card p-3 text-sm tabular-nums">
+                <dt className="text-muted-foreground">
+                  {desks.paid} desks × {euro(deskPrice)}
+                </dt>
+                <dd className="text-right">{euro(monthly)}</dd>
+                <dt className="text-muted-foreground">Paid this year</dt>
+                <dd className="text-right">{euro(invoices.filter((i) => i.status === "paid").length * monthly)}</dd>
+              </dl>
+            </section>
+          )}
+        </ContentSwap>
+
+        {/* Side column */}
+        <aside className="flex flex-col gap-3">
+          <section className="flex flex-col gap-2 rounded-xl border bg-card p-3">
+            <p className="font-medium text-sm">Next steps</p>
+            <ul className="flex flex-col gap-1.5">
+              {signals.map((s, i) =>
+                s.tone === "bad" ? (
+                  <li className="flex items-start gap-2 text-sm" key={s.label}>
+                    <Checkbox aria-label={s.action} checked={done.includes(i)} className="mt-0.5" onCheckedChange={() => tick(i)} />
+                    <span className={cn("transition-colors", done.includes(i) && "text-muted-foreground line-through")}>{s.action}</span>
+                  </li>
+                ) : null,
+              )}
+            </ul>
+            <AnimatePresence initial={false}>
+              {offer.length > 0 && (
+                <motion.div animate={{ height: "auto", opacity: 1 }} className="overflow-hidden" exit={{ height: 0, opacity: 0 }} initial={reduce ? false : { height: 0, opacity: 0 }} transition={{ duration: duration.base, ease: ease.out }}>
+                  <div className="mt-1 rounded-lg bg-primary/5 p-2.5 text-xs">
+                    <p className="font-medium">Renewal offer</p>
+                    {offer.map((o) => (
+                      <p className="flex items-center gap-1 text-muted-foreground" key={o}>
+                        {o}
+                        <button aria-label={`Remove ${o}`} className="ml-auto rounded p-0.5 hover:text-foreground" onClick={() => setOffer((all) => all.filter((x) => x !== o))} type="button">
+                          <XIcon className="size-2.5" variant="stroke" />
+                        </button>
+                      </p>
+                    ))}
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </section>
+
+          <section className="flex flex-col gap-2 rounded-xl border bg-card p-3">
+            <p className="text-muted-foreground text-xs">Account owner</p>
+            <Menu>
+              <MenuTrigger render={<Button className="justify-start gap-2 px-1.5" variant="ghost" />}>
+                <GradientAvatar name={owner} size="sm" />
+                <span className="flex-1 text-left">{owner}</span>
+                <ChevronDownIcon className="size-3 text-muted-foreground" variant="stroke" />
+              </MenuTrigger>
+              <MenuContent className="w-52">
+                <MenuGroup>
+                  <MenuGroupLabel>Hand over to</MenuGroupLabel>
+                  {staff.map((s) => (
+                    <MenuItem
+                      key={s}
+                      onSelect={() => {
+                        const was = owner;
+                        setOwner(s);
+                        if (s !== was) say(`${s} now owns ${name}`, () => setOwner(was));
+                      }}
+                    >
+                      <GradientAvatar name={s} size="xs" />
+                      <span className="flex-1">{s}</span>
+                      {s === owner && <CheckIcon className="size-3.5" variant="stroke" />}
+                    </MenuItem>
+                  ))}
+                </MenuGroup>
+              </MenuContent>
+            </Menu>
+            <p className="pt-1 text-muted-foreground text-xs">Tags</p>
+            <TagInput aria-label="Tags" onValueChange={setTags} placeholder="Add a tag" value={tags} />
+          </section>
+
+          <section className="flex items-center gap-3 rounded-xl border bg-card p-3">
+            <GradientAvatar name={primary} size="lg" />
+            <div className="min-w-0 flex-1 text-sm">
+              <p className="truncate">{primary}</p>
+              <p className="truncate text-muted-foreground text-xs">{people.find((p) => p.name === primary)?.role ?? contact.role}</p>
+            </div>
+            <Button
+              aria-label="Copy email"
+              onClick={() => {
+                navigator.clipboard?.writeText(contact.email).catch(() => {});
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1400);
+              }}
+              size="icon-sm"
+              variant="ghost"
+            >
+              {copied ? <CheckIcon className="size-3.5 text-success" variant="stroke" /> : <CopyIcon className="size-3.5" />}
+            </Button>
+          </section>
+          {late.length > reminded.length && tab !== "billing" && (
+            <button className="focus-ring flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-left text-sm" onClick={() => setTab("billing")} type="button">
+              <CircleAlertIcon className="size-4 shrink-0 text-destructive" />
+              {late.length} late invoice{late.length === 1 ? "" : "s"}. Open billing.
+            </button>
+          )}
+        </aside>
       </div>
 
-      <section aria-label="Renewal" className="flex flex-col gap-3 rounded-xl border bg-card p-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <p className="font-medium text-sm">
-            Renews {renewal.date} <span className="text-muted-foreground">· in {renewal.daysLeft} days</span>
-          </p>
-          <p className={cn("text-sm", level === "High" ? "text-destructive" : level === "Some" ? "text-warning" : "text-success")}>
-            {level} risk · {risk}/100
-          </p>
-        </div>
-        {/* The meter is the sum of the signals: a base, then each bad signal's slice. */}
-        <div className="flex h-3 overflow-hidden rounded-full bg-muted">
-          <span className="h-full bg-muted-foreground/25" style={{ width: `${BASE + good.reduce((n, s) => n + s.effect, 0)}%` }} />
-          {bad.map((s) => (
-            <span
-              className={cn(
-                "h-full border-card border-l-2 transition-[opacity,background-color] duration-(--duration-fast)",
-                focus === s.i ? "bg-destructive" : "bg-destructive/50",
-                focus !== null && focus !== s.i && "opacity-40",
-              )}
-              key={s.label}
-              style={{ width: `${s.effect}%` }}
-            />
-          ))}
-        </div>
-        <ul className="flex flex-col" onPointerLeave={() => setFocus(null)}>
-          {signals.map((s, i) => (
-            <li key={s.label}>
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            animate={{ opacity: 1, y: 0 }}
+            className="absolute bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md"
+            exit={{ opacity: 0, transition: { duration: duration.fast }, y: 6 }}
+            initial={reduce ? false : { opacity: 0, y: 6 }}
+            key={toast.id}
+            role="status"
+            transition={{ duration: duration.base, ease: ease.out }}
+          >
+            {toast.text}
+            {toast.undo && (
               <button
-                className={cn("grid w-full grid-cols-[3rem_1fr] items-start gap-3 rounded-lg px-2 py-1.5 text-left transition-colors", focus === i && "bg-muted")}
-                onBlur={() => setFocus(null)}
-                onFocus={() => setFocus(i)}
-                onPointerEnter={() => setFocus(i)}
+                className="font-medium text-primary hover:underline"
+                onClick={() => {
+                  toast.undo?.();
+                  setToast(null);
+                }}
                 type="button"
               >
-                <span className={cn("font-mono text-xs tabular-nums", s.tone === "bad" ? "text-destructive" : "text-success")}>
-                  {s.effect > 0 ? "+" : "−"}
-                  {Math.abs(s.effect)}
-                </span>
-                <span className="flex flex-col">
-                  <span className="text-sm">{s.label}</span>
-                  <span className={cn("grid text-chart-1 text-xs transition-[grid-template-rows,opacity] duration-(--duration-base)", focus === i ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")}>
-                    <span className="overflow-hidden">→ {s.action}</span>
-                  </span>
-                </span>
+                Undo
               </button>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <div className="grid gap-3 lg:grid-cols-[1fr_18rem]">
-        <section className="rounded-xl border bg-card p-4">
-          <CheckInGraph aria-label={`${name} check-ins`} start={new Date(Date.UTC(2025, 11, 29))} weeks={checkIns} />
-        </section>
-        <section className="flex flex-col gap-1 rounded-xl border bg-card p-3">
-          <p className="px-1 pb-1 font-medium text-muted-foreground text-xs">Invoices</p>
-          {invoices.map((inv) => (
-            <div className="flex items-center justify-between gap-2 rounded-lg px-1 py-1.5 text-sm" key={inv.id}>
-              <span className="flex flex-col">
-                <span className="font-mono text-xs">{inv.id}</span>
-                <span className="text-muted-foreground text-xs">Due {inv.due}</span>
-              </span>
-              <span className="flex items-center gap-2">
-                <span className="tabular-nums">{inv.amount}</span>
-                <span
-                  className={cn(
-                    "rounded-full px-1.5 py-px text-2xs",
-                    inv.status === "paid" ? "bg-success/15 text-success" : inv.status === "late" ? "bg-destructive/15 text-destructive" : "bg-muted text-muted-foreground",
-                  )}
-                >
-                  {inv.status === "paid" ? "Paid" : inv.status === "late" ? "Late" : "Open"}
-                </span>
-              </span>
-            </div>
-          ))}
-        </section>
-      </div>
+            )}
+            <button aria-label="Dismiss" className="text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
+              <XIcon className="size-3" variant="stroke" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

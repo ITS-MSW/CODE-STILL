@@ -13,6 +13,7 @@ import AgentChatPreview from "../previews/screens/agent-chat";
 import AgentCrewPreview from "../previews/screens/agent-crew";
 import AppShellPreview from "../previews/screens/app-shell";
 import IssueTrackerPreview from "../previews/screens/issue-tracker";
+import TeamChatPreview from "../previews/screens/team-chat";
 import type { Entry } from "../types";
 
 const screen = (n: string) => [`components/screens/${n}.tsx`, `demo/screens/${n}.ts`];
@@ -33,4 +34,5 @@ export const screens: Entry[] = [
   { Preview: AgentCrewPreview, aka: ["multi-agent", "orchestration", "agents", "trace", "timeline"], category: "AI", dependencies: ["motion"], description: "Several agents on one task, lane by lane in time, with their hand-offs. Scrub or play the run to see what each was doing at any moment.", files: screen("agent-crew"), layout: "fill", name: "Agent Crew", noWorstCase: true, section: "screens", size: "full", slug: "agent-crew" },
   { Preview: AppShellPreview, aka: ["layout", "sidebar", "top bar", "split view", "navigation", "rail"], category: "Shells", dependencies: ["motion"], description: "One app in three shells: sidebar, top bar or split view. The regions move to their new places, and the sidebar folds to a rail with Cmd B.", files: screen("app-shell"), layout: "fill", name: "App Shell", noWorstCase: true, section: "screens", size: "full", slug: "app-shell" },
   { Preview: IssueTrackerPreview, aka: ["issues", "tickets", "bugs", "maintenance", "backlog"], category: "Work", dependencies: ["motion"], description: "Building issues run from the keyboard: arrows move, 1 to 4 set priority, S moves to the next status and C adds one in place.", files: screen("issue-tracker"), layout: "fill", name: "Issue Tracker", noWorstCase: true, section: "screens", size: "full", slug: "issue-tracker" },
+  { Preview: TeamChatPreview, aka: ["chat", "messages", "channels", "threads", "slack"], category: "Work", dependencies: ["motion"], description: "The team's chat: threads slide in beside the channel, reactions take one tap, and @ picks a teammate as you type.", files: screen("team-chat"), layout: "fill", name: "Team Chat", noWorstCase: true, section: "screens", size: "full", slug: "team-chat" },
 ];

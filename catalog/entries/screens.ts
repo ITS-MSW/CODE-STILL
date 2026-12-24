@@ -8,6 +8,7 @@ import ContractBuilderPreview from "../previews/screens/contract-builder";
 import MemberInboxPreview from "../previews/screens/member-inbox";
 import TeamWeekPreview from "../previews/screens/team-week";
 import QuoteComposerPreview from "../previews/screens/quote-composer";
+import WorkflowReplayPreview from "../previews/screens/workflow-replay";
 import type { Entry } from "../types";
 
 const screen = (n: string) => [`components/screens/${n}.tsx`, `demo/screens/${n}.ts`];
@@ -23,4 +24,5 @@ export const screens: Entry[] = [
   { Preview: MemberInboxPreview, aka: ["inbox", "requests", "helpdesk", "tickets", "support", "triage"], category: "Work", dependencies: ["motion"], description: "Member requests cleared from the keyboard: J and K move, E marks done, S snoozes, R starts a reply. Each one reports in the Notch with an Undo.", files: screen("member-inbox"), layout: "fill", name: "Member Inbox", noWorstCase: true, section: "screens", size: "full", slug: "member-inbox" },
   { Preview: TeamWeekPreview, aka: ["calendar", "week view", "schedule", "find a time", "meetings"], category: "Work", dependencies: ["motion"], description: "A team's week you can rearrange. Drag an event and its clashes light up; pick people and a length to see where all of them are free, then click to book.", files: screen("team-week"), layout: "fill", name: "Team Week", noWorstCase: true, section: "screens", size: "full", slug: "team-week" },
   { Preview: QuoteComposerPreview, aka: ["quotes", "proposal", "pricing", "discount", "approval"], category: "Finance", dependencies: ["motion"], description: "A quote written next to the page the member will read. Slide the discount and watch the margin; under the floor, sending turns into a request for approval.", files: screen("quote-composer"), layout: "fill", name: "Quote Composer", noWorstCase: true, section: "screens", size: "full", slug: "quote-composer" },
+  { Preview: WorkflowReplayPreview, aka: ["workflows", "automation", "flow", "runs", "rules"], category: "AI", dependencies: ["motion"], description: "A workflow you understand by watching it run. Pick a recent run and it replays step by step: what each step did, the branch it took, where it stopped.", files: screen("workflow-replay"), layout: "fill", name: "Workflow Replay", noWorstCase: true, section: "screens", size: "full", slug: "workflow-replay" },
 ];

@@ -1,14 +1,33 @@
 "use client";
 
-import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Button } from "@/components/base/button";
 import { Field, FieldLabel } from "@/components/base/field";
 import { FileIcon } from "@/components/base/file-icon";
 import { FilterChips } from "@/components/base/filter-chips";
+import {
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ClockIcon,
+  CloudUploadIcon,
+  DownloadIcon,
+  FolderIcon,
+  LayoutGridIcon,
+  ListIcon,
+  RotateCcwIcon,
+  SearchIcon,
+  StarIcon,
+  Trash2Icon,
+  XIcon,
+} from "@/components/base/icons";
 import { Kbd } from "@/components/base/kbd";
+import { Menu, MenuContent, MenuContextTrigger, MenuGroup, MenuGroupLabel, MenuItem, MenuItemIcon, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger } from "@/components/base/menu";
+import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import { Slider } from "@/components/base/slider";
-import { spring } from "@/lib/motion";
+import { SelectionBar } from "@/components/blocks/selection-bar";
+import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export type MediaKind = "photo" | "plan" | "video" | "document";
@@ -20,43 +39,135 @@ export interface MediaFile {
   /** Size in kilobytes. */
   size: number;
   location: string;
+  /** When it was added, for display: "Dec 20". */
   added: string;
+  /** Lower is newer, for sorting. */
+  age: number;
   by: string;
   /** Picks the generated thumbnail's colours and shapes. */
   seed: number;
+  starred?: boolean;
+  tags?: string[];
 }
 
 export interface MediaLibraryProps {
   files: MediaFile[];
+  locations: string[];
+  me: string;
   className?: string;
 }
 
-const KINDS: { id: MediaKind | "all"; name: string }[] = [
-  { id: "all", name: "All" },
+type Place = "all" | "recent" | "starred" | "trash" | string;
+type Sort = "newest" | "name" | "size";
+type Item = MediaFile & { trashed?: boolean; progress?: number };
+
+const KINDS: { id: MediaKind; name: string }[] = [
   { id: "photo", name: "Photos" },
   { id: "plan", name: "Floor plans" },
   { id: "video", name: "Videos" },
   { id: "document", name: "Documents" },
 ];
-
-const size = (kb: number) => (kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`);
+const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} GB` : n >= 1024 ? `${(n / 1024).toFixed(1)} MB` : `${n} KB`);
+const kindOf = (name: string): MediaKind => (/\.(mp4|mov|webm)$/i.test(name) ? "video" : /\.(svg|dwg)$/i.test(name) ? "plan" : /\.(pdf|docx?|txt|xlsx?)$/i.test(name) ? "document" : "photo");
+const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName));
 
 /**
- * Photos, floor plans and videos for the three locations. Click to pick,
- * Shift-click for a range, ⌘-click to add one. Arrow keys move, ⌘A takes
- * everything in view, and the slider sets how big the thumbnails are.
+ * Photos, floor plans and videos for the three locations, kept like a real
+ * drive. Drop files from your desktop to upload, drag thumbnails onto a
+ * location to move them, Space opens a preview, F2 renames, and deleting
+ * goes to Trash with Undo. Grid or list, sorted how you like.
  */
-export function MediaLibrary({ files, className }: MediaLibraryProps) {
-  const [kind, setKind] = React.useState<MediaKind | "all">("all");
+export function MediaLibrary({ files, locations, me, className }: MediaLibraryProps) {
+  const [items, setItems] = React.useState<Item[]>(files);
+  const [place, setPlace] = React.useState<Place>("all");
+  const [kind, setKind] = React.useState<MediaKind | null>(null);
+  const [query, setQuery] = React.useState("");
+  const [sort, setSort] = React.useState<Sort>("newest");
+  const [view, setView] = React.useState<"grid" | "list">("grid");
   const [cols, setCols] = React.useState(4);
-  const [picked, setPicked] = React.useState<string[]>([files[0]?.id ?? ""]);
-  const [anchor, setAnchor] = React.useState(files[0]?.id);
+  const [picked, setPicked] = React.useState<string[]>([]);
+  const [anchor, setAnchor] = React.useState<string | null>(null);
+  const [focus, setFocus] = React.useState<string | undefined>(files[0]?.id);
+  const [renaming, setRenaming] = React.useState<string | null>(null);
+  const [preview, setPreview] = React.useState<string | null>(null);
+  const [dropping, setDropping] = React.useState(false);
+  const [dragOver, setDragOver] = React.useState<string | null>(null);
+  const [notice, setNotice] = React.useState<{ id: number; text: string; undo?: () => void } | null>(null);
   const grid = React.useRef<HTMLDivElement>(null);
+  const upload = React.useRef<HTMLInputElement>(null);
   const reduce = useReducedMotion();
-  const shown = files.filter((f) => kind === "all" || f.kind === kind);
+  const counter = React.useRef(0);
+  const nextId = () => {
+    counter.current += 1;
+    return counter.current;
+  };
+
+  const q = query.trim().toLowerCase();
+  const inPlace = items.filter((f) =>
+    place === "trash" ? f.trashed : !f.trashed && (place === "all" || (place === "recent" && f.age <= 7) || (place === "starred" && f.starred) || f.location === place),
+  );
+  const shown = inPlace
+    .filter((f) => (!kind || f.kind === kind) && (!q || `${f.name} ${(f.tags ?? []).join(" ")}`.toLowerCase().includes(q)))
+    .toSorted((a, b) => (sort === "name" ? a.name.localeCompare(b.name) : sort === "size" ? b.size - a.size : a.age - b.age));
   const chosen = shown.filter((f) => picked.includes(f.id));
+  const detail = chosen.length === 1 ? chosen[0] : chosen.length === 0 ? shown.find((f) => f.id === focus) : undefined;
+  const previewed = shown.find((f) => f.id === preview);
+  const placeName = (p: Place) => (p === "all" ? "All files" : p === "recent" ? "Recent" : p === "starred" ? "Starred" : p === "trash" ? "Trash" : p);
+
+  React.useEffect(() => {
+    if (!notice) return;
+    const id = setTimeout(() => setNotice(null), 4500);
+    return () => clearTimeout(id);
+  }, [notice]);
+
+  // Uploads count up to done.
+  const uploading = items.some((f) => f.progress !== undefined && f.progress < 1);
+  React.useEffect(() => {
+    if (!uploading) return;
+    const id = setInterval(() => setItems((all) => all.map((f) => (f.progress !== undefined && f.progress < 1 ? { ...f, progress: Math.min(1, f.progress + 0.08 + (f.seed % 5) * 0.02) } : f))), 160);
+    return () => clearInterval(id);
+  }, [uploading]);
+
+  const change = (ids: string[], patch: Partial<Item>, text: string) => {
+    const before = items;
+    setItems((all) => all.map((f) => (ids.includes(f.id) ? { ...f, ...patch } : f)));
+    setNotice({ id: nextId(), text, undo: () => setItems(before) });
+  };
+  const these = (id?: string) => (id && !picked.includes(id) ? [id] : picked.length ? picked : focus ? [focus] : []);
+  const label = (ids: string[]) => (ids.length === 1 ? items.find((f) => f.id === ids[0])?.name : `${ids.length} files`);
+  const trash = (ids: string[]) => {
+    change(ids, { trashed: true }, `Moved ${label(ids)} to Trash`);
+    setPicked([]);
+  };
+  const restore = (ids: string[]) => change(ids, { trashed: false }, `Restored ${label(ids)}`);
+  const move = (ids: string[], to: string) => change(ids, { location: to }, `Moved ${label(ids)} to ${to}`);
+  const star = (ids: string[]) => {
+    const on = !items.find((f) => f.id === ids[0])?.starred;
+    change(ids, { starred: on }, on ? `Starred ${label(ids)}` : `Unstarred ${label(ids)}`);
+  };
+
+  const add = (list: FileList | File[]) => {
+    const to = locations.includes(place) ? place : (locations[0] ?? "");
+    const fresh: Item[] = [...list].map((file, i) => ({
+      added: "Today",
+      age: 0,
+      by: me,
+      id: `up-${nextId()}-${i}`,
+      kind: kindOf(file.name),
+      location: to,
+      name: file.name,
+      progress: 0,
+      seed: Math.floor(file.size % 97) + i * 13,
+      size: Math.max(1, Math.round(file.size / 1024)),
+    }));
+    if (fresh.length === 0) return;
+    setItems((all) => [...fresh, ...all]);
+    setNotice({ id: nextId(), text: `Uploading ${fresh.length} ${fresh.length === 1 ? "file" : "files"} to ${to}` });
+    if (place === "trash" || place === "starred") setPlace(to);
+  };
 
   const select = (id: string, event: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) => {
+    setFocus(id);
     if (event.shiftKey && anchor) {
       const a = shown.findIndex((f) => f.id === anchor);
       const b = shown.findIndex((f) => f.id === id);
@@ -69,131 +180,594 @@ export function MediaLibrary({ files, className }: MediaLibraryProps) {
   };
 
   const onKey = (event: React.KeyboardEvent) => {
-    const at = shown.findIndex((f) => f.id === document.activeElement?.getAttribute("data-id"));
-    if ((event.metaKey || event.ctrlKey) && event.key === "a") {
-      event.preventDefault();
-      setPicked(shown.map((f) => f.id));
-      return;
+    if (typing(event.target)) return;
+    const at = shown.findIndex((f) => f.id === focus);
+    const mod = event.metaKey || event.ctrlKey;
+    const cur = shown[at];
+    if (mod && event.key === "a") setPicked(shown.map((f) => f.id));
+    else if (event.key === " " && cur) setPreview(preview ? null : cur.id);
+    else if (event.key === "Escape") {
+      if (preview) setPreview(null);
+      else setPicked([]);
     }
-    const step = { ArrowDown: cols, ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols }[event.key];
-    if (step === undefined || at < 0) return;
+    else if (event.key === "F2" && cur) setRenaming(cur.id);
+    else if ((event.key === "Backspace" || event.key === "Delete") && cur && place !== "trash") trash(these());
+    else if (event.key.toLowerCase() === "f" && cur && !mod) star(these());
+    else {
+      const step = view === "list" ? { ArrowDown: 1, ArrowUp: -1 }[event.key] : { ArrowDown: cols, ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols }[event.key];
+      if (step === undefined) return;
+      const next = shown[Math.max(0, Math.min(shown.length - 1, (at < 0 ? 0 : at) + step))];
+      if (!next) return;
+      if (preview) setPreview(next.id);
+      grid.current?.querySelector<HTMLElement>(`[data-id="${next.id}"]`)?.focus();
+      select(next.id, { ctrlKey: false, metaKey: false, shiftKey: event.shiftKey });
+    }
     event.preventDefault();
-    const next = shown[Math.max(0, Math.min(shown.length - 1, at + step))];
-    if (!next) return;
-    grid.current?.querySelector<HTMLElement>(`[data-id="${next.id}"]`)?.focus();
-    select(next.id, { ctrlKey: false, metaKey: false, shiftKey: event.shiftKey });
   };
 
+  const fileMenu = (f: Item) => (
+    <MenuContent className="w-52">
+      {f.trashed ? (
+        <MenuItem onSelect={() => restore(these(f.id))} value="restore">
+          <MenuItemIcon>
+            <RotateCcwIcon />
+          </MenuItemIcon>
+          Restore
+        </MenuItem>
+      ) : (
+        <>
+          <MenuItem onSelect={() => setPreview(f.id)} value="preview">
+            Preview
+            <Kbd className="ml-auto">Space</Kbd>
+          </MenuItem>
+          <MenuItem onSelect={() => setRenaming(f.id)} value="rename">
+            Rename
+            <Kbd className="ml-auto">F2</Kbd>
+          </MenuItem>
+          <MenuItem onSelect={() => star(these(f.id))} value="star">
+            {f.starred ? "Unstar" : "Star"}
+            <Kbd className="ml-auto">F</Kbd>
+          </MenuItem>
+          <MenuSub>
+            <MenuSubTrigger>Move to</MenuSubTrigger>
+            <MenuSubContent>
+              {locations.map((l) => (
+                <MenuItem disabled={l === f.location} key={l} onSelect={() => move(these(f.id), l)} value={l}>
+                  {l}
+                </MenuItem>
+              ))}
+            </MenuSubContent>
+          </MenuSub>
+          <MenuItem value="download">
+            <MenuItemIcon>
+              <DownloadIcon />
+            </MenuItemIcon>
+            Download
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem destructive onSelect={() => trash(these(f.id))} value="trash">
+            <MenuItemIcon>
+              <Trash2Icon />
+            </MenuItemIcon>
+            Move to Trash
+          </MenuItem>
+        </>
+      )}
+    </MenuContent>
+  );
+
   return (
-    <div className={cn("grid h-[34rem] overflow-hidden rounded-2xl border bg-background md:grid-cols-[1fr_16rem]", className)}>
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- files can be dropped anywhere on the library
+    <div
+      className={cn("relative grid h-[38rem] overflow-hidden rounded-2xl border bg-background md:grid-cols-[13rem_minmax(0,1fr)] lg:grid-cols-[13rem_minmax(0,1fr)_16rem]", className)}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropping(false);
+      }}
+      onDragOver={(event) => {
+        if (event.dataTransfer.types.includes("Files")) {
+          event.preventDefault();
+          setDropping(true);
+        }
+      }}
+      onDrop={(event) => {
+        if (!event.dataTransfer.files.length) return;
+        event.preventDefault();
+        setDropping(false);
+        add(event.dataTransfer.files);
+      }}
+    >
+      <nav aria-label="Folders" className="flex min-h-0 flex-col gap-3 border-r bg-sunken p-2 max-md:hidden">
+        <Button className="justify-start" onClick={() => upload.current?.click()} size="sm">
+          <CloudUploadIcon /> Upload
+        </Button>
+        <input aria-label="Upload files" className="sr-only" multiple onChange={(event) => event.target.files && add(event.target.files)} ref={upload} tabIndex={-1} type="file" />
+        {[
+          { items: ["all", "recent", "starred"] as Place[], name: "" },
+          { items: locations, name: "Locations" },
+          { items: ["trash"] as Place[], name: "" },
+        ].map((group, gi) => (
+          // oxlint-disable-next-line react/no-array-index-key -- three fixed groups
+          <div className="flex flex-col gap-0.5" key={gi}>
+            {group.name && <p className="px-2 pb-1 text-muted-foreground text-xs">{group.name}</p>}
+            {group.items.map((p) => {
+              const count = items.filter((f) => (p === "trash" ? f.trashed : !f.trashed && (p === "all" || (p === "recent" && f.age <= 7) || (p === "starred" && f.starred) || f.location === p))).length;
+              const target = locations.includes(p);
+              const Icon = p === "recent" ? ClockIcon : p === "starred" ? StarIcon : p === "trash" ? Trash2Icon : FolderIcon;
+              return (
+                <button
+                  aria-current={place === p ? "page" : undefined}
+                  className={cn(
+                    "focus-ring flex h-7 items-center gap-2 rounded-md px-2 text-left text-sm transition-colors",
+                    place === p ? "bg-background font-medium text-foreground shadow-xs" : "text-muted-foreground hover:bg-background/60 hover:text-foreground",
+                    dragOver === p && "bg-primary/10 text-primary ring-1 ring-primary/40",
+                  )}
+                  key={p}
+                  onClick={() => {
+                    setPlace(p);
+                    setPicked([]);
+                  }}
+                  onDragLeave={() => setDragOver(null)}
+                  onDragOver={(event) => {
+                    if (!target || !event.dataTransfer.types.includes("text/x-media")) return;
+                    event.preventDefault();
+                    setDragOver(p);
+                  }}
+                  onDrop={(event) => {
+                    const ids = event.dataTransfer.getData("text/x-media");
+                    if (!target || !ids) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setDragOver(null);
+                    move(ids.split(","), p);
+                  }}
+                  type="button"
+                >
+                  <Icon className="size-3.5 shrink-0" />
+                  <span className="truncate">{placeName(p)}</span>
+                  <span className="ml-auto font-mono text-2xs tabular-nums">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+        ))}
+        <p className="mt-auto px-2 text-2xs text-muted-foreground">
+          {kb(items.filter((f) => !f.trashed).reduce((n, f) => n + f.size, 0))} of 50 GB
+          <span className="mt-1 block h-1 overflow-hidden rounded-full bg-muted">
+            <span className="block h-full rounded-full bg-primary" style={{ width: `${Math.max(2, (items.reduce((n, f) => n + f.size, 0) / (50 * 1024 * 1024)) * 100)}%` }} />
+          </span>
+        </p>
+      </nav>
+
       <div className="flex min-h-0 flex-col">
-        <header className="flex flex-wrap items-center gap-3 border-b px-4 py-2.5">
-          <FilterChips
-            all="All"
-            aria-label="Type"
-            onValueChange={(v) => setKind(v ?? "all")}
-            options={KINDS.filter((k) => k.id !== "all").map((k) => ({ count: files.filter((f) => f.kind === k.id).length, label: k.name, value: k.id as MediaKind }))}
-            value={kind === "all" ? null : kind}
-          />
-          <Field className="ml-auto w-32 max-sm:hidden">
-            <FieldLabel className="sr-only">Thumbnail size</FieldLabel>
-            <Slider max={6} min={2} onValueChange={(v) => setCols(8 - (Array.isArray(v) ? (v[0] ?? 4) : v))} step={1} value={8 - cols} />
-          </Field>
+        <header className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5">
+          <h1 className="font-semibold text-base">{placeName(place)}</h1>
+          <span className="font-mono text-muted-foreground text-xs tabular-nums">{shown.length}</span>
+          <label className="ml-auto flex h-7 w-44 items-center gap-2 rounded-md border bg-sunken px-2.5 text-sm transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20">
+            <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" variant="stroke" />
+            <input aria-label="Search files" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" onChange={(event) => setQuery(event.target.value)} placeholder="Search" value={query} />
+            {query && (
+              <button aria-label="Clear search" className="text-muted-foreground hover:text-foreground" onClick={() => setQuery("")} type="button">
+                <XIcon className="size-3.5" variant="stroke" />
+              </button>
+            )}
+          </label>
+          <Menu>
+            <MenuTrigger render={<Button size="sm" variant="outline" />}>
+              {sort === "newest" ? "Newest" : sort === "name" ? "Name" : "Largest"}
+              <ChevronDownIcon className="size-3 text-muted-foreground" variant="stroke" />
+            </MenuTrigger>
+            <MenuContent align="end" className="w-40">
+              <MenuGroup>
+                <MenuGroupLabel>Sort by</MenuGroupLabel>
+                <MenuRadioGroup onValueChange={(v) => setSort(v as Sort)} value={sort}>
+                  <MenuRadioItem value="newest">Newest</MenuRadioItem>
+                  <MenuRadioItem value="name">Name</MenuRadioItem>
+                  <MenuRadioItem value="size">Largest</MenuRadioItem>
+                </MenuRadioGroup>
+              </MenuGroup>
+            </MenuContent>
+          </Menu>
+          <SegmentedControl aria-label="View" onValueChange={(v) => v && setView(v as "grid" | "list")} value={view}>
+            <SegmentedControlItem aria-label="Grid" size="sm" value="grid">
+              <LayoutGridIcon className="size-3.5" />
+            </SegmentedControlItem>
+            <SegmentedControlItem aria-label="List" size="sm" value="list">
+              <ListIcon className="size-3.5" />
+            </SegmentedControlItem>
+          </SegmentedControl>
         </header>
-        {/* oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- focus lives on the options, which use a roving tabindex */}
-        <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-4" onKeyDown={onKey} ref={grid} role="listbox" aria-multiselectable aria-label="Files" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
-          <LayoutGroup>
-            <AnimatePresence initial={false} mode="popLayout">
-              {shown.map((f) => {
-                const on = picked.includes(f.id);
-                return (
-                  <motion.button
-                    animate={{ opacity: 1, scale: 1 }}
-                    aria-selected={on}
-                    className="group flex flex-col gap-1.5 rounded-xl text-left outline-none"
-                    data-id={f.id}
-                    exit={{ opacity: 0, scale: 0.96 }}
-                    initial={reduce ? false : { opacity: 0, scale: 0.96 }}
-                    key={f.id}
-                    layout={!reduce}
-                    onClick={(event) => select(f.id, event)}
-                    role="option"
-                    tabIndex={f.id === (picked.at(-1) ?? shown[0]?.id) ? 0 : -1}
-                    transition={spring.snappy}
-                    type="button"
+        <div className="flex items-center gap-3 border-b px-4 py-1.5">
+          <FilterChips
+            all="All types"
+            aria-label="Type"
+            className="min-w-0 flex-nowrap overflow-x-auto [scrollbar-width:none]"
+            onValueChange={setKind}
+            options={KINDS.map((k) => ({ count: inPlace.filter((f) => f.kind === k.id).length, label: k.name, value: k.id }))}
+            value={kind}
+          />
+          {view === "grid" && (
+            <Field className="ml-auto w-24 shrink-0 max-sm:hidden">
+              <FieldLabel className="sr-only">Thumbnail size</FieldLabel>
+              <Slider max={6} min={2} onValueChange={(v) => setCols(8 - (Array.isArray(v) ? (v[0] ?? 4) : v))} step={1} value={8 - cols} />
+            </Field>
+          )}
+        </div>
+
+        {/* oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- focus lives on the files, which use a roving tabindex */}
+        <div aria-label="Files" aria-multiselectable className="relative min-h-0 flex-1 overflow-y-auto" onKeyDown={onKey} ref={grid} role="listbox">
+          {view === "grid" ? (
+            <div className="grid content-start gap-3 p-4 pb-20" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+              {shown.map((f) => (
+                <Menu key={f.id}>
+                  <MenuContextTrigger
+                    render={
+                      <div
+                        aria-selected={picked.includes(f.id)}
+                        className="group flex cursor-default flex-col gap-1.5 rounded-xl outline-none"
+                        data-id={f.id}
+                        draggable={!f.trashed && f.progress === undefined}
+                        onClick={(event) => select(f.id, event)}
+                        onDoubleClick={() => setPreview(f.id)}
+                        onDragStart={(event) => {
+                          const ids = picked.includes(f.id) ? picked : [f.id];
+                          event.dataTransfer.setData("text/x-media", ids.join(","));
+                          event.dataTransfer.effectAllowed = "move";
+                        }}
+                        onFocus={() => setFocus(f.id)}
+                        onKeyDown={(event) => event.key === "Enter" && setPreview(f.id)}
+                        role="option"
+                        tabIndex={f.id === (focus ?? shown[0]?.id) ? 0 : -1}
+                      />
+                    }
                   >
-                    <span className={cn("relative block aspect-[4/3] overflow-hidden rounded-xl border transition-shadow group-focus-visible:ring-2 group-focus-visible:ring-ring", on && "ring-2 ring-primary")}>
+                    <span
+                      className={cn(
+                        "relative block aspect-[4/3] overflow-hidden rounded-xl border transition-[box-shadow,transform] duration-150 ease-out group-active:scale-[0.98] group-focus-visible:ring-2 group-focus-visible:ring-ring",
+                        picked.includes(f.id) && "ring-2 ring-primary",
+                        f.trashed && "opacity-60 grayscale",
+                      )}
+                    >
                       <Thumb file={f} />
-                      {on && <span className="absolute top-1.5 left-1.5 flex size-4 items-center justify-center rounded-full bg-primary text-[9px] text-primary-foreground">✓</span>}
+                      {picked.includes(f.id) && <span className="absolute top-1.5 left-1.5 flex size-4 items-center justify-center rounded-full bg-primary text-[9px] text-primary-foreground">✓</span>}
+                      {f.starred && <StarIcon className="absolute top-1.5 right-1.5 size-3.5 text-status-amber drop-shadow" variant="fill" />}
+                      {f.progress !== undefined && f.progress < 1 && (
+                        <span className="absolute inset-x-2 bottom-2 h-1 overflow-hidden rounded-full bg-background/70">
+                          <span className="block h-full rounded-full bg-primary transition-[width] duration-150 ease-linear" style={{ width: `${f.progress * 100}%` }} />
+                        </span>
+                      )}
                     </span>
-                    {cols <= 5 && <span className="truncate px-0.5 text-xs">{f.name}</span>}
-                  </motion.button>
-                );
-              })}
-            </AnimatePresence>
-          </LayoutGroup>
+                    {cols <= 5 &&
+                      (renaming === f.id ? (
+                        <Rename file={f} onDone={(name) => (setRenaming(null), name && name !== f.name && change([f.id], { name }, `Renamed to ${name}`))} />
+                      ) : (
+                        <span className="truncate px-0.5 text-xs" title={f.name}>
+                          {f.name}
+                        </span>
+                      ))}
+                  </MenuContextTrigger>
+                  {fileMenu(f)}
+                </Menu>
+              ))}
+            </div>
+          ) : (
+            <div className="pb-20">
+              <div className="sticky top-0 z-10 grid grid-cols-[minmax(0,1fr)_6rem_7rem_5rem] gap-3 border-b bg-background/95 px-4 py-1.5 text-muted-foreground text-xs backdrop-blur-sm max-sm:grid-cols-[minmax(0,1fr)_5rem]">
+                {(["name", "size"] as const).map((k) => (
+                  <button className={cn("text-left hover:text-foreground", k === "size" && "order-2 text-right", sort === k && "text-foreground")} key={k} onClick={() => setSort(k)} type="button">
+                    {k === "name" ? "Name" : "Size"}
+                  </button>
+                ))}
+                <span className="order-3 max-sm:hidden">Location</span>
+                <button className={cn("order-4 text-right hover:text-foreground max-sm:hidden", sort === "newest" && "text-foreground")} onClick={() => setSort("newest")} type="button">
+                  Added
+                </button>
+              </div>
+              {shown.map((f) => (
+                <Menu key={f.id}>
+                  <MenuContextTrigger
+                    render={
+                      <div
+                        aria-selected={picked.includes(f.id)}
+                        className={cn(
+                          "grid h-11 cursor-default grid-cols-[minmax(0,1fr)_6rem_7rem_5rem] items-center gap-3 border-b px-4 text-sm outline-none transition-colors duration-75 max-sm:grid-cols-[minmax(0,1fr)_5rem]",
+                          picked.includes(f.id) ? "bg-selected/50" : focus === f.id ? "bg-accent/50" : "hover:bg-accent/30",
+                          f.trashed && "text-muted-foreground",
+                        )}
+                        data-id={f.id}
+                        draggable={!f.trashed && f.progress === undefined}
+                        onClick={(event) => select(f.id, event)}
+                        onDoubleClick={() => setPreview(f.id)}
+                        onDragStart={(event) => event.dataTransfer.setData("text/x-media", (picked.includes(f.id) ? picked : [f.id]).join(","))}
+                        onFocus={() => setFocus(f.id)}
+                        onKeyDown={(event) => event.key === "Enter" && setPreview(f.id)}
+                        role="option"
+                        tabIndex={f.id === (focus ?? shown[0]?.id) ? 0 : -1}
+                      />
+                    }
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <span className="block h-7 w-9 shrink-0 overflow-hidden rounded-md border">
+                        <Thumb file={f} />
+                      </span>
+                      {renaming === f.id ? (
+                        <Rename file={f} onDone={(name) => (setRenaming(null), name && name !== f.name && change([f.id], { name }, `Renamed to ${name}`))} />
+                      ) : (
+                        <span className="truncate" title={f.name}>
+                          {f.name}
+                        </span>
+                      )}
+                      {f.starred && <StarIcon className="size-3 shrink-0 text-status-amber" variant="fill" />}
+                    </span>
+                    <span className="text-right font-mono text-muted-foreground text-xs tabular-nums">{f.progress !== undefined && f.progress < 1 ? `${Math.round(f.progress * 100)}%` : kb(f.size)}</span>
+                    <span className="truncate text-muted-foreground text-xs max-sm:hidden">{f.location}</span>
+                    <span className="text-right text-muted-foreground text-xs max-sm:hidden">{f.added}</span>
+                  </MenuContextTrigger>
+                  {fileMenu(f)}
+                </Menu>
+              ))}
+            </div>
+          )}
+          {shown.length === 0 && (
+            <div className="flex flex-col items-center gap-3 py-16 text-center">
+              {place === "trash" ? (
+                <p className="text-muted-foreground text-sm">Trash is empty</p>
+              ) : q || kind ? (
+                <>
+                  <p className="text-muted-foreground text-sm">No files match</p>
+                  <Button
+                    onClick={() => {
+                      setQuery("");
+                      setKind(null);
+                    }}
+                    size="sm"
+                    variant="outline"
+                  >
+                    Clear filters
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <CloudUploadIcon className="size-6 text-muted-foreground" />
+                  <p className="text-muted-foreground text-sm">Drop files here, or</p>
+                  <Button onClick={() => upload.current?.click()} size="sm" variant="outline">
+                    Choose files
+                  </Button>
+                </>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
-      <aside aria-label="Details" className="flex flex-col gap-4 border-l bg-sunken p-4 max-md:hidden">
-        {chosen.length === 1 && chosen[0] ? (
+      <aside aria-label="Details" className="flex min-h-0 flex-col gap-4 overflow-y-auto border-l bg-sunken p-4 max-lg:hidden">
+        {detail ? (
           <>
-            <span className="block aspect-[4/3] overflow-hidden rounded-xl border">
-              <Thumb file={chosen[0]} />
-            </span>
+            <button aria-label={`Preview ${detail.name}`} className="block aspect-[4/3] overflow-hidden rounded-xl border transition-transform duration-150 ease-out active:scale-[0.98]" onClick={() => setPreview(detail.id)} type="button">
+              <Thumb file={detail} />
+            </button>
             <div className="flex items-center gap-2">
-              <FileIcon className="shrink-0" name={chosen[0].name} />
-              <p className="min-w-0 truncate font-medium text-sm">{chosen[0].name}</p>
+              <FileIcon className="shrink-0" name={detail.name} />
+              <p className="min-w-0 truncate font-medium text-sm" title={detail.name}>
+                {detail.name}
+              </p>
             </div>
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs">
               {[
-                ["Size", size(chosen[0].size)],
-                ["Location", chosen[0].location],
-                ["Added", chosen[0].added],
-                ["By", chosen[0].by],
+                ["Size", kb(detail.size)],
+                ["Location", detail.location],
+                ["Added", detail.added],
+                ["By", detail.by],
               ].map(([k, v]) => (
                 <React.Fragment key={k}>
                   <dt className="text-muted-foreground">{k}</dt>
-                  <dd className="text-right">{v}</dd>
+                  <dd className="truncate text-right">{v}</dd>
                 </React.Fragment>
               ))}
             </dl>
+            <Tags onChange={(tags) => change([detail.id], { tags }, `Tagged ${detail.name}`)} tags={detail.tags ?? []} />
+            <div className="mt-auto flex gap-2">
+              {detail.trashed ? (
+                <Button className="flex-1" onClick={() => restore([detail.id])} size="sm" variant="outline">
+                  <RotateCcwIcon /> Restore
+                </Button>
+              ) : (
+                <>
+                  <Button className="flex-1" size="sm" variant="outline">
+                    <DownloadIcon /> Download
+                  </Button>
+                  <Button aria-label={detail.starred ? "Unstar" : "Star"} aria-pressed={detail.starred} onClick={() => star([detail.id])} size="icon" variant="outline">
+                    <StarIcon className={cn(detail.starred && "text-status-amber")} variant={detail.starred ? "fill" : "duotone"} />
+                  </Button>
+                </>
+              )}
+            </div>
           </>
         ) : chosen.length > 1 ? (
           <>
             <div className="relative mx-auto mt-4 h-28 w-36">
               {chosen.slice(0, 3).map((f, i) => (
-                <motion.span
-                  animate={{ rotate: (i - 1) * 6, x: (i - 1) * 10 }}
-                  className="absolute inset-0 overflow-hidden rounded-xl border shadow-sm"
-                  key={f.id}
-                  transition={spring.snappy}
-                >
+                <span className="absolute inset-0 overflow-hidden rounded-xl border shadow-sm" key={f.id} style={{ transform: `translateX(${(i - 1) * 10}px) rotate(${(i - 1) * 6}deg)` }}>
                   <Thumb file={f} />
-                </motion.span>
+                </span>
               ))}
             </div>
             <p className="text-center font-medium text-sm">
-              {chosen.length} files · {size(chosen.reduce((n, f) => n + f.size, 0))}
+              {chosen.length} files · {kb(chosen.reduce((n, f) => n + f.size, 0))}
             </p>
           </>
         ) : (
           <p className="m-auto text-muted-foreground text-sm">Nothing selected</p>
         )}
-        {chosen.length > 0 && (
-          <div className="mt-auto flex flex-col gap-2">
-            <Button size="sm" variant="outline">
-              Download
-            </Button>
-            <Button onClick={() => setPicked([])} size="sm" variant="ghost">
-              Clear
-            </Button>
-          </div>
-        )}
-        <p className="flex items-center gap-1 text-muted-foreground text-xs">
-          <Kbd>⇧</Kbd> range <Kbd>⌘</Kbd> add <Kbd>⌘A</Kbd> all
-        </p>
       </aside>
+
+      <div className="pointer-events-none absolute inset-x-3 bottom-3 z-30 flex flex-col gap-2 md:left-[calc(13rem+0.75rem)] lg:right-[calc(16rem+0.75rem)]">
+        <AnimatePresence>
+          {notice && picked.length < 2 && (
+            <motion.div
+              animate={{ opacity: 1, y: 0 }}
+              className="pointer-events-auto flex items-center gap-3 self-start rounded-lg border bg-popover px-3 py-2 text-sm shadow-lg"
+              exit={{ opacity: 0, y: 6 }}
+              initial={reduce ? false : { opacity: 0, y: 6 }}
+              key={notice.id}
+              role="status"
+              transition={{ duration: duration.fast, ease: ease.out }}
+            >
+              <span className="max-w-72 truncate">{notice.text}</span>
+              {notice.undo && (
+                <button
+                  className="font-medium text-primary hover:underline"
+                  onClick={() => {
+                    notice.undo?.();
+                    setNotice(null);
+                  }}
+                  type="button"
+                >
+                  Undo
+                </button>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <div className="pointer-events-auto">
+          <SelectionBar className="static" count={picked.length > 1 ? picked.length : 0} noun="file" onClear={() => setPicked([])} summary={kb(chosen.reduce((n, f) => n + f.size, 0))}>
+            {place === "trash" ? (
+              <Button onClick={() => restore(picked)} size="sm" variant="outline">
+                Restore
+              </Button>
+            ) : (
+              <>
+                <Menu>
+                  <MenuTrigger render={<Button size="sm" variant="outline" />}>Move to</MenuTrigger>
+                  <MenuContent className="w-44">
+                    {locations.map((l) => (
+                      <MenuItem key={l} onSelect={() => move(picked, l)} value={l}>
+                        {l}
+                      </MenuItem>
+                    ))}
+                  </MenuContent>
+                </Menu>
+                <Button aria-label="Move picked files to Trash" onClick={() => trash(picked)} size="icon" variant="ghost">
+                  <Trash2Icon />
+                </Button>
+              </>
+            )}
+          </SelectionBar>
+        </div>
+      </div>
+
+      <AnimatePresence>
+        {dropping && (
+          <motion.div
+            animate={{ opacity: 1 }}
+            className="pointer-events-none absolute inset-2 z-40 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-primary/50 border-dashed bg-primary/5 backdrop-blur-[1px]"
+            exit={{ opacity: 0 }}
+            initial={reduce ? false : { opacity: 0 }}
+            transition={{ duration: duration.fast }}
+          >
+            <CloudUploadIcon className="size-7 text-primary" />
+            <p className="font-medium text-sm">Drop to upload to {locations.includes(place) ? place : (locations[0] ?? "")}</p>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {previewed && (
+          <motion.div
+            animate={{ opacity: 1 }}
+            aria-label={previewed.name}
+            aria-modal
+            className="absolute inset-0 z-50 flex flex-col bg-background/90 backdrop-blur-sm"
+            exit={{ opacity: 0 }}
+            initial={reduce ? false : { opacity: 0 }}
+            onKeyDown={onKey}
+            role="dialog"
+            transition={{ duration: duration.fast }}
+          >
+            <header className="flex items-center gap-2 px-4 py-3">
+              <FileIcon name={previewed.name} />
+              <p className="min-w-0 truncate font-medium text-sm">{previewed.name}</p>
+              <span className="text-muted-foreground text-xs">{kb(previewed.size)}</span>
+              <span className="ml-auto font-mono text-muted-foreground text-xs tabular-nums">
+                {shown.indexOf(previewed) + 1} / {shown.length}
+              </span>
+              <Button aria-label="Close preview" onClick={() => setPreview(null)} ref={(el) => el?.focus()} size="icon-sm" variant="ghost">
+                <XIcon variant="stroke" />
+              </Button>
+            </header>
+            <div className="relative flex min-h-0 flex-1 items-center justify-center px-14 pb-8">
+              <motion.div animate={{ opacity: 1, scale: 1 }} className="aspect-[4/3] max-h-full w-full max-w-2xl overflow-hidden rounded-xl border shadow-xl" initial={reduce ? false : { opacity: 0, scale: 0.97 }} key={previewed.id} transition={{ duration: duration.base, ease: ease.out }}>
+                <Thumb file={previewed} />
+              </motion.div>
+              <Button aria-label="Previous file" className="absolute left-3" onClick={() => setPreview(shown[Math.max(0, shown.indexOf(previewed) - 1)]?.id ?? null)} size="icon" variant="outline">
+                <ChevronLeftIcon variant="stroke" />
+              </Button>
+              <Button aria-label="Next file" className="absolute right-3" onClick={() => setPreview(shown[Math.min(shown.length - 1, shown.indexOf(previewed) + 1)]?.id ?? null)} size="icon" variant="outline">
+                <ChevronRightIcon variant="stroke" />
+              </Button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function Rename({ file, onDone }: { file: MediaFile; onDone: (name: string | null) => void }) {
+  const [name, setName] = React.useState(file.name);
+  const dot = file.name.lastIndexOf(".");
+  return (
+    <input
+      aria-label="New name"
+      className="h-6 w-full min-w-0 rounded border border-ring bg-background px-1 text-xs outline-none ring-3 ring-ring/20"
+      onBlur={() => onDone(name.trim() || null)}
+      onChange={(event) => setName(event.target.value)}
+      onClick={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === "Enter") onDone(name.trim() || null);
+        else if (event.key === "Escape") onDone(null);
+      }}
+      // Select the name without its extension, as file managers do.
+      ref={(el) => {
+        if (el && document.activeElement !== el) {
+          el.focus();
+          el.setSelectionRange(0, dot > 0 ? dot : el.value.length);
+        }
+      }}
+      value={name}
+    />
+  );
+}
+
+function Tags({ tags, onChange }: { tags: string[]; onChange: (tags: string[]) => void }) {
+  const [draft, setDraft] = React.useState("");
+  return (
+    <div className="flex flex-col gap-1.5">
+      <p className="font-medium text-xs">Tags</p>
+      <div className="flex flex-wrap gap-1">
+        {tags.map((t) => (
+          <span className="flex items-center gap-1 rounded-full border bg-background py-0.5 pr-1 pl-2 text-xs" key={t}>
+            {t}
+            <button aria-label={`Remove ${t}`} className="rounded-full p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => onChange(tags.filter((x) => x !== t))} type="button">
+              <XIcon className="size-2.5" variant="stroke" />
+            </button>
+          </span>
+        ))}
+        <input
+          aria-label="Add a tag"
+          className="h-6 min-w-16 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            event.stopPropagation();
+            if (event.key === "Enter" && draft.trim()) {
+              if (!tags.includes(draft.trim())) onChange([...tags, draft.trim()]);
+              setDraft("");
+            }
+          }}
+          placeholder="Add a tag"
+          value={draft}
+        />
+      </div>
     </div>
   );
 }
@@ -207,7 +781,7 @@ function Thumb({ file }: { file: MediaFile }) {
   const b = FILLS[(s + 2) % 5];
   if (file.kind === "plan") {
     return (
-      <svg aria-hidden className="size-full bg-card text-muted-foreground" viewBox="0 0 40 30">
+      <svg aria-hidden className="size-full bg-card text-muted-foreground" preserveAspectRatio="xMidYMid slice" viewBox="0 0 40 30">
         <rect fill="none" height="22" stroke="currentColor" strokeWidth="0.6" width="32" x="4" y="4" />
         <path d={`M${12 + (s % 6)} 4v${8 + (s % 5)}M4 ${15 + (s % 4)}h${14 + (s % 7)}M${24 + (s % 5)} 26V${14 + (s % 6)}h12`} fill="none" stroke="currentColor" strokeWidth="0.6" />
         <rect className="fill-primary/20" height="6" width="8" x={6 + (s % 3) * 8} y={6 + (s % 2) * 12} />
@@ -229,9 +803,7 @@ function Thumb({ file }: { file: MediaFile }) {
       <span className={cn("absolute inset-0 opacity-45", a)} />
       <span className={cn("absolute rounded-full opacity-55", b)} style={{ height: "70%", left: `${(s * 13) % 50}%`, top: `${20 + (s % 4) * 8}%`, width: "70%" }} />
       <span className="absolute inset-x-0 bottom-0 h-1/3 bg-foreground/10" />
-      {file.kind === "video" && (
-        <span className="absolute inset-0 m-auto flex size-7 items-center justify-center rounded-full bg-background/80 text-[10px] text-foreground">▶</span>
-      )}
+      {file.kind === "video" && <span className="absolute inset-0 m-auto flex size-7 items-center justify-center rounded-full bg-background/80 text-[10px] text-foreground">▶</span>}
     </span>
   );
 }

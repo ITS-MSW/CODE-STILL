@@ -6,6 +6,7 @@ import RoomBoardPreview from "../previews/screens/room-board";
 import ReceivablesPreview from "../previews/screens/receivables";
 import ContractBuilderPreview from "../previews/screens/contract-builder";
 import MemberInboxPreview from "../previews/screens/member-inbox";
+import TeamWeekPreview from "../previews/screens/team-week";
 import type { Entry } from "../types";
 
 const screen = (n: string) => [`components/screens/${n}.tsx`, `demo/screens/${n}.ts`];
@@ -19,4 +20,5 @@ export const screens: Entry[] = [
   { Preview: ReceivablesPreview, aka: ["invoices", "accounts receivable", "aging", "dunning", "reminders"], category: "Finance", dependencies: ["motion"], description: "What members owe, read by how late it is. Press a stretch of the aging strip to see only those, then send reminders together with a breath you can stop.", files: screen("receivables"), layout: "fill", name: "Receivables", noWorstCase: true, section: "screens", size: "full", slug: "receivables" },
   { Preview: ContractBuilderPreview, aka: ["contracts", "membership", "plan picker", "seats", "billing timeline", "quote"], category: "Finance", dependencies: ["motion"], description: "A membership contract shaped by its billing. Pick the plan, seats and term, then drag the marker to the month the team grows: every invoice after it rises.", files: screen("contract-builder"), layout: "fill", name: "Contract Builder", noWorstCase: true, section: "screens", size: "full", slug: "contract-builder" },
   { Preview: MemberInboxPreview, aka: ["inbox", "requests", "helpdesk", "tickets", "support", "triage"], category: "Work", dependencies: ["motion"], description: "Member requests cleared from the keyboard: J and K move, E marks done, S snoozes, R starts a reply. Each one reports in the Notch with an Undo.", files: screen("member-inbox"), layout: "fill", name: "Member Inbox", noWorstCase: true, section: "screens", size: "full", slug: "member-inbox" },
+  { Preview: TeamWeekPreview, aka: ["calendar", "week view", "schedule", "find a time", "meetings"], category: "Work", dependencies: ["motion"], description: "A team's week you can rearrange. Drag an event and its clashes light up; pick people and a length to see where all of them are free, then click to book.", files: screen("team-week"), layout: "fill", name: "Team Week", noWorstCase: true, section: "screens", size: "full", slug: "team-week" },
 ];

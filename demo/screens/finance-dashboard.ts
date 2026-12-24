@@ -3,6 +3,15 @@ import type { FinanceDashboardProps } from "@/components/screens/finance-dashboa
 /** Meridian's recurring revenue, October to December 2026. */
 export const financeDashboard: Omit<FinanceDashboardProps, "className"> = {
   currency: "EUR",
+  payers: [
+    { location: "Riverside", member: "Bosphorus Systems", mrr: 41_300, plan: "Private office" },
+    { location: "Riverside", member: "Vistula Software", mrr: 13_400, plan: "Private office" },
+    { location: "Atlas House", member: "Northwind Analytics", mrr: 12_600, plan: "Dedicated desks" },
+    { location: "Atlas House", member: "Heritage Manufacturing", mrr: 9_900, plan: "Private office" },
+    { location: "Riverside", member: "Lotus Commerce", mrr: 7_700, plan: "Private office" },
+    { location: "Canal Studio", member: "Fjord Robotics", mrr: 6_240, plan: "Studio" },
+    { location: "Atlas House", member: "Synergy Tech", mrr: 5_300, plan: "Dedicated desks" },
+  ],
   months: [
     {
       burn: 168_000,
@@ -16,6 +25,7 @@ export const financeDashboard: Omit<FinanceDashboardProps, "className"> = {
           { amount: 2_100, member: "Quantum Innovations", note: "Hot desks, Atlas House" },
         ],
       },
+      members: 61,
       name: "October",
       start: 182_400,
     },
@@ -31,6 +41,7 @@ export const financeDashboard: Omit<FinanceDashboardProps, "className"> = {
         ],
         new: [{ amount: 6_240, member: "Fjord Robotics", note: "Studio, Canal Studio" }],
       },
+      members: 62,
       name: "November",
       start: 190_200,
     },
@@ -46,6 +57,7 @@ export const financeDashboard: Omit<FinanceDashboardProps, "className"> = {
           { amount: 1_500, member: "Lotus Commerce", note: "Phone booth subscription" },
         ],
       },
+      members: 63,
       name: "December",
       start: 196_940,
     },

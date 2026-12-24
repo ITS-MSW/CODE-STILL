@@ -4,12 +4,16 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Button } from "@/components/base/button";
 import { CaesuraButton } from "@/components/base/caesura-button";
-import { GradientAvatar } from "@/components/base/gradient-avatar";
-import { CircleAlertIcon, MinusIcon, PlusIcon } from "@/components/base/icons";
+import { ContentSwap } from "@/components/base/content-swap";
 import { Field, FieldLabel } from "@/components/base/field";
+import { GradientAvatar } from "@/components/base/gradient-avatar";
+import { CheckIcon, CircleAlertIcon, CopyIcon, EyeIcon, MinusIcon, MonitorIcon, PlusIcon, ShieldCheckIcon, SmartphoneIcon, StarIcon, Trash2Icon, XIcon } from "@/components/base/icons";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/base/menu";
+import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import { Slider, SliderValue } from "@/components/base/slider";
+import { Spinner } from "@/components/base/spinner";
 import { Switch } from "@/components/base/switch";
-import { spring } from "@/lib/motion";
+import { duration, ease, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export interface QuoteLine {
@@ -30,191 +34,457 @@ export interface QuoteComposerProps {
   customer: string;
   contact: string;
   reference: string;
-  lines: QuoteLine[];
+  /** Everything that can go on a quote. */
+  catalog: QuoteLine[];
+  /** Catalog ids on the first option. */
+  lines: string[];
   /** 0 to 1: below this margin, a manager has to approve the quote. */
   floor: number;
   /** Who approves quotes under the floor. */
   approver: string;
+  /** Today, as YYYY-MM-DD, for the expiry date. */
+  today: string;
   className?: string;
 }
 
+type Line = QuoteLine & { off?: boolean; listPrice: number };
+type Option = { id: string; name: string; lines: Line[] };
+type Status = "draft" | "asked" | "approved" | "sent";
+
+const NOTES = ["Happy to walk you through it on a call.", "Prices hold if you sign before the expiry date.", "We can start you on a smaller plan and grow."];
+const fromCatalog = (l: QuoteLine): Line => ({ ...l, listPrice: l.price });
+
 /**
- * A quote written next to the page the member will read. Change
- * quantities, leave optional lines out and slide the discount: the page
- * updates as you go, and the margin meter shows how close you are to the
- * floor. Under it, sending becomes a request for approval.
+ * A quote written next to the page the member will read. Build up to
+ * three options for them to choose from, add lines from the catalog,
+ * change a price or quantity, leave optional lines out, pick monthly or
+ * yearly billing, set how long it's valid and add a note. The margin
+ * meter watches the floor; under it, the quote waits for approval. Once
+ * sent, edits become a new version and you see when the member opens it.
  */
-export function QuoteComposer({ currency, customer, contact, reference, lines: initial, floor, approver, className }: QuoteComposerProps) {
-  const [lines, setLines] = React.useState(initial);
-  const [off, setOff] = React.useState<Set<string>>(() => new Set());
-  const [discount, setDiscount] = React.useState(0.08);
-  const [status, setStatus] = React.useState<"draft" | "sent" | "asked">("draft");
+export function QuoteComposer({ currency, customer, contact, reference, catalog, lines: firstLines, floor, approver, today, className }: QuoteComposerProps) {
   const reduce = useReducedMotion();
+  const [options, setOptions] = React.useState<Option[]>(() => [
+    { id: "o1", lines: firstLines.map((id) => catalog.find((c) => c.id === id)).filter((l): l is QuoteLine => !!l).map(fromCatalog), name: "Option 1" },
+  ]);
+  const [activeId, setActiveId] = React.useState("o1");
+  const [recommended, setRecommended] = React.useState("o1");
+  const [discount, setDiscount] = React.useState(0.08);
+  const [yearly, setYearly] = React.useState(false);
+  const [valid, setValid] = React.useState("14");
+  const [note, setNote] = React.useState("");
+  const [status, setStatus] = React.useState<Status>("draft");
+  const [version, setVersion] = React.useState(1);
+  const [sentAs, setSentAs] = React.useState<string | null>(null);
+  const [events, setEvents] = React.useState<string[]>([]);
+  const [editing, setEditing] = React.useState<string | null>(null);
+  const [device, setDevice] = React.useState<"desktop" | "phone">("desktop");
+  const timers = React.useRef<ReturnType<typeof setTimeout>[]>([]);
+  const counter = React.useRef(2);
+  React.useEffect(() => () => timers.current.forEach(clearTimeout), []);
+
   const money = (n: number) => `${currency}${Math.round(n).toLocaleString("en-US")}`;
+  const active = options.find((o) => o.id === activeId) ?? options[0];
+  const yearlyOff = yearly ? 0.05 : 0;
+  const figures = (o: Option) => {
+    const kept = o.lines.filter((l) => !l.off);
+    const list = kept.reduce((n, l) => n + l.price * l.quantity, 0);
+    const cost = kept.reduce((n, l) => n + l.cost * l.quantity, 0);
+    const total = list * (1 - discount) * (1 - yearlyOff);
+    return { cost, kept, list, margin: total > 0 ? (total - cost) / total : 0, total };
+  };
+  const f = active ? figures(active) : { cost: 0, kept: [], list: 0, margin: 0, total: 0 };
+  const worst = Math.min(...options.map((o) => figures(o).margin));
+  const under = worst < floor;
+  const ceiling = f.list > 0 ? Math.max(0, 1 - f.cost / (f.list * (1 - floor) * (1 - yearlyOff))) : 0;
+  const snapshot = JSON.stringify([options, discount, yearly, valid, note, recommended]);
+  const changedSinceSent = sentAs !== null && sentAs !== snapshot;
+  const expires = (() => {
+    const d = new Date(`${today}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + Number(valid));
+    return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC", year: "numeric" });
+  })();
 
-  const kept = lines.filter((l) => !off.has(l.id));
-  const list = kept.reduce((n, l) => n + l.price * l.quantity, 0);
-  const cost = kept.reduce((n, l) => n + l.cost * l.quantity, 0);
-  const total = list * (1 - discount);
-  const margin = total > 0 ? (total - cost) / total : 0;
-  const under = margin < floor;
-  // The largest discount that keeps the margin at the floor.
-  const ceiling = list > 0 ? Math.max(0, 1 - cost / (list * (1 - floor))) : 0;
-
-  const setQuantity = (id: string, by: number) =>
-    setLines((all) => all.map((l) => (l.id === id ? { ...l, quantity: Math.max(1, l.quantity + by) } : l)));
+  const later = (ms: number, fn: () => void) => timers.current.push(setTimeout(fn, reduce ? 0 : ms));
+  const patchLine = (id: string, p: Partial<Line>) => setOptions((all) => all.map((o) => (o.id === activeId ? { ...o, lines: o.lines.map((l) => (l.id === id ? { ...l, ...p } : l)) } : o)));
+  const ask = () => {
+    setStatus("asked");
+    later(2600, () => setStatus("approved"));
+  };
+  const send = () => {
+    setStatus("sent");
+    setSentAs(snapshot);
+    setEvents([`Version ${version} sent to ${contact}`]);
+    later(2200, () => setEvents((e) => [...e, `${contact.split(" ")[0]} opened the quote`]));
+    if (options.length > 1) later(4200, () => setEvents((e) => [...e, `${contact.split(" ")[0]} looked at ${options.at(-1)?.name} twice`]));
+  };
+  const unsend = () => {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+    setStatus(under ? "approved" : "draft");
+    setSentAs(null);
+    setEvents([]);
+  };
+  const newVersion = () => {
+    setVersion((v) => v + 1);
+    setStatus(under ? "draft" : "draft");
+    setSentAs(null);
+  };
 
   return (
-    <div className={cn("grid items-start gap-5 rounded-2xl border bg-background p-5 lg:grid-cols-[1fr_24rem]", className)}>
-      <section className="flex flex-col gap-4">
-        <header>
-          <h1 className="font-semibold text-lg tracking-tight">Quote for {customer}</h1>
-          <p className="text-muted-foreground text-sm">
-            {reference} · monthly · {status === "draft" ? "draft" : status === "sent" ? `sent to ${contact}` : `waiting for ${approver}`}
-          </p>
+    <div className={cn("relative grid items-start gap-5 rounded-2xl border bg-background p-5 lg:grid-cols-[1fr_26rem]", className)}>
+      <section className="flex min-w-0 flex-col gap-4">
+        <header className="flex flex-wrap items-end gap-3">
+          <div className="mr-auto">
+            <h1 className="font-semibold text-lg tracking-tight">Quote for {customer}</h1>
+            <p className="text-muted-foreground text-sm">
+              {reference} · version {version} · {status === "sent" ? (changedSinceSent ? "edited since it was sent" : `sent to ${contact}`) : status === "asked" ? `waiting for ${approver}` : status === "approved" ? `approved by ${approver}` : "draft"}
+            </p>
+          </div>
         </header>
 
-        <ul className="flex flex-col rounded-xl border bg-card">
-          {lines.map((l) => {
-            const isOff = off.has(l.id);
-            return (
-              <li className={cn("flex items-center gap-3 border-b px-3 py-2.5 last:border-b-0", isOff && "opacity-50")} key={l.id}>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate font-medium text-sm">{l.name}</span>
-                  <span className="text-muted-foreground text-xs">
-                    {money(l.price)} per {l.unit}
+        {/* Options */}
+        <div className="flex flex-wrap items-center gap-1">
+          {options.map((o) => (
+            <button
+              aria-pressed={o.id === activeId}
+              className={cn("focus-ring flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm transition-colors duration-(--duration-fast)", o.id === activeId ? "border-ring/50 bg-card shadow-xs" : "border-transparent text-muted-foreground hover:bg-accent hover:text-foreground")}
+              key={o.id}
+              onClick={() => setActiveId(o.id)}
+              type="button"
+            >
+              {recommended === o.id && options.length > 1 && <StarIcon className="size-3 text-primary" variant="fill" />}
+              {o.name}
+              <span className="font-mono text-muted-foreground text-xs tabular-nums">{money(figures(o).total)}</span>
+            </button>
+          ))}
+          {options.length < 3 && (
+            <Button
+              onClick={() => {
+                const id = `o${counter.current++}`;
+                setOptions((all) => [...all, { id, lines: (active?.lines ?? []).map((l) => ({ ...l })), name: `Option ${all.length + 1}` }]);
+                setActiveId(id);
+              }}
+              size="sm"
+              variant="ghost"
+            >
+              <CopyIcon className="size-3.5" /> Add an option
+            </Button>
+          )}
+          {options.length > 1 && (
+            <div className="ml-auto flex gap-1">
+              <Button aria-pressed={recommended === activeId} onClick={() => setRecommended(activeId)} size="sm" variant="ghost">
+                <StarIcon className={cn("size-3.5", recommended === activeId && "text-primary")} variant={recommended === activeId ? "fill" : "duotone"} /> Recommend
+              </Button>
+              <Button
+                aria-label={`Remove ${active?.name}`}
+                onClick={() => {
+                  const rest = options.filter((o) => o.id !== activeId);
+                  setOptions(rest.map((o, i) => ({ ...o, name: `Option ${i + 1}` })));
+                  setActiveId(rest[0]?.id ?? "");
+                  if (recommended === activeId) setRecommended(rest[0]?.id ?? "");
+                }}
+                size="icon-sm"
+                variant="ghost"
+              >
+                <Trash2Icon className="size-3.5" />
+              </Button>
+            </div>
+          )}
+        </div>
+
+        <ContentSwap className="flex flex-col gap-2" id={activeId}>
+          <ul className="flex flex-col rounded-xl border bg-card">
+            <AnimatePresence initial={false}>
+              {active?.lines.map((l) => (
+                <motion.li
+                  animate={{ height: "auto", opacity: 1 }}
+                  className={cn("group flex items-center gap-3 border-b px-3 py-2.5 last:border-b-0", l.off && "opacity-50")}
+                  exit={{ height: 0, opacity: 0 }}
+                  initial={reduce ? false : { height: 0, opacity: 0 }}
+                  key={l.id}
+                  transition={spring.snappy}
+                >
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate font-medium text-sm">{l.name}</span>
+                    {editing === l.id ? (
+                      <form
+                        className="flex items-center gap-1 text-xs"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          setEditing(null);
+                        }}
+                      >
+                        {currency}
+                        <input
+                          aria-label={`Price per ${l.unit}`}
+                          className="h-5 w-16 rounded border bg-background px-1 tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          inputMode="numeric"
+                          onBlur={() => setEditing(null)}
+                          onChange={(e) => patchLine(l.id, { price: Math.max(0, Number(e.target.value.replace(/\D/g, "")) || 0) })}
+                          onKeyDown={(e) => e.key === "Escape" && setEditing(null)}
+                          ref={focusSelect}
+                          value={l.price}
+                        />
+                        per {l.unit}
+                      </form>
+                    ) : (
+                      <button className="focus-ring self-start rounded text-left text-muted-foreground text-xs hover:text-foreground" onClick={() => setEditing(l.id)} type="button">
+                        {l.price !== l.listPrice && <span className="mr-1 line-through">{money(l.listPrice)}</span>}
+                        <span className={cn(l.price !== l.listPrice && "text-foreground")}>{money(l.price)}</span> per {l.unit}
+                      </button>
+                    )}
                   </span>
-                </span>
-                <span aria-label={`${l.name} quantity`} className="flex items-center gap-1" role="group">
-                  <Button aria-label={`Fewer ${l.unit}s`} disabled={isOff || l.quantity <= 1} onClick={() => setQuantity(l.id, -1)} size="icon-xs" variant="ghost">
-                    <MinusIcon variant="stroke" />
-                  </Button>
-                  <span className="w-6 text-center text-sm tabular-nums">{l.quantity}</span>
-                  <Button aria-label={`More ${l.unit}s`} disabled={isOff} onClick={() => setQuantity(l.id, 1)} size="icon-xs" variant="ghost">
-                    <PlusIcon variant="stroke" />
-                  </Button>
-                </span>
-                <span className="w-20 text-right text-sm tabular-nums">{money(l.price * l.quantity)}</span>
-                <span className="w-9">
-                  {l.optional && (
-                    <Switch
-                      aria-label={`Include ${l.name}`}
-                      checked={!isOff}
-                      onCheckedChange={(on) =>
-                        setOff((o) => {
-                          const next = new Set(o);
-                          if (on) next.delete(l.id);
-                          else next.add(l.id);
-                          return next;
-                        })
-                      }
-                    />
-                  )}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
+                  <span aria-label={`${l.name} quantity`} className="flex items-center gap-1" role="group">
+                    <Button aria-label={`Fewer ${l.unit}s`} disabled={l.off || l.quantity <= 1} onClick={() => patchLine(l.id, { quantity: l.quantity - 1 })} size="icon-xs" variant="ghost">
+                      <MinusIcon variant="stroke" />
+                    </Button>
+                    <span className="w-6 text-center text-sm tabular-nums">{l.quantity}</span>
+                    <Button aria-label={`More ${l.unit}s`} disabled={l.off} onClick={() => patchLine(l.id, { quantity: l.quantity + 1 })} size="icon-xs" variant="ghost">
+                      <PlusIcon variant="stroke" />
+                    </Button>
+                  </span>
+                  <span className="w-20 text-right text-sm tabular-nums">{money(l.price * l.quantity)}</span>
+                  <span className="flex w-16 items-center justify-end gap-1">
+                    {l.optional && <Switch aria-label={`Include ${l.name}`} checked={!l.off} onCheckedChange={(on) => patchLine(l.id, { off: !on })} />}
+                    <button
+                      aria-label={`Remove ${l.name}`}
+                      className="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
+                      onClick={() => setOptions((all) => all.map((o) => (o.id === activeId ? { ...o, lines: o.lines.filter((x) => x.id !== l.id) } : o)))}
+                      type="button"
+                    >
+                      <XIcon className="size-3" variant="stroke" />
+                    </button>
+                  </span>
+                </motion.li>
+              ))}
+            </AnimatePresence>
+          </ul>
+          <Menu>
+            <MenuTrigger render={<Button className="self-start" size="sm" variant="outline" />}>
+              <PlusIcon className="size-3.5" variant="stroke" /> Add a line
+            </MenuTrigger>
+            <MenuContent className="w-72">
+              {catalog
+                .filter((c) => !active?.lines.some((l) => l.id === c.id))
+                .map((c) => (
+                  <MenuItem key={c.id} onSelect={() => setOptions((all) => all.map((o) => (o.id === activeId ? { ...o, lines: [...o.lines, fromCatalog(c)] } : o)))}>
+                    <span className="flex-1">{c.name}</span>
+                    <span className="text-muted-foreground text-xs tabular-nums">
+                      {money(c.price)}/{c.unit}
+                    </span>
+                  </MenuItem>
+                ))}
+            </MenuContent>
+          </Menu>
+        </ContentSwap>
 
         <div className="flex flex-col gap-3 rounded-xl border bg-card p-4">
           <Field>
-            <Slider
-              format={{ maximumFractionDigits: 0, style: "percent" }}
-              max={0.3}
-              onValueChange={(v) => setDiscount(typeof v === "number" ? v : (v[0] ?? 0))}
-              step={0.01}
-              value={discount}
-            >
+            <Slider format={{ maximumFractionDigits: 0, style: "percent" }} max={0.3} onValueChange={(v) => setDiscount(typeof v === "number" ? v : (v[0] ?? 0))} step={0.01} value={discount}>
               <div className="flex items-center justify-between text-sm">
-                <FieldLabel>Discount</FieldLabel>
+                <FieldLabel>Discount on every option</FieldLabel>
                 <SliderValue />
               </div>
             </Slider>
           </Field>
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-muted-foreground">Margin</span>
-              <span className={cn("font-medium tabular-nums", under ? "text-warning" : "text-success")}>{Math.round(margin * 100)}%</span>
+              <span className="text-muted-foreground">Margin on {active?.name}</span>
+              <span className={cn("font-medium tabular-nums", f.margin < floor ? "text-warning-foreground" : "text-success")}>{Math.round(f.margin * 100)}%</span>
             </div>
             <div className="relative h-2 rounded-full bg-muted">
-              <motion.div
-                animate={{ width: `${Math.max(0, Math.min(1, margin)) * 100}%` }}
-                className={cn("h-full rounded-full", under ? "bg-warning" : "bg-success")}
-                initial={false}
-                transition={reduce ? { duration: 0 } : spring.snappy}
-              />
+              <motion.div animate={{ width: `${Math.max(0, Math.min(1, f.margin)) * 100}%` }} className={cn("h-full rounded-full", f.margin < floor ? "bg-warning" : "bg-success")} initial={false} transition={reduce ? { duration: 0 } : spring.snappy} />
               <span aria-hidden className="absolute -inset-y-1 w-0.5 rounded-full bg-foreground" style={{ left: `${floor * 100}%` }} />
             </div>
             <p className="text-muted-foreground text-xs">
-              The floor is {Math.round(floor * 100)}%. Up to {Math.round(ceiling * 100)}% off stays above it.
+              The floor is {Math.round(floor * 100)}%.{" "}
+              {ceiling > 0 ? `Up to ${Math.round(ceiling * 100)}% off keeps ${active?.name} above it.` : `Even with no discount, ${active?.name} is under it: raise a price or drop a line.`}
+              {options.length > 1 && under && f.margin >= floor ? " Another option is under it." : ""}
             </p>
+          </div>
+          <div className="grid gap-3 border-t pt-3 sm:grid-cols-2">
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <span>Billing</span>
+              <SegmentedControl aria-label="Billing" onValueChange={(v) => v && setYearly(v === "yearly")} value={yearly ? "yearly" : "monthly"}>
+                <SegmentedControlItem size="sm" value="monthly">
+                  Monthly
+                </SegmentedControlItem>
+                <SegmentedControlItem size="sm" value="yearly">
+                  Yearly −5%
+                </SegmentedControlItem>
+              </SegmentedControl>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <span>Valid for</span>
+              <SegmentedControl aria-label="Valid for" onValueChange={(v) => v && setValid(v)} value={valid}>
+                <SegmentedControlItem size="sm" value="7">
+                  7 days
+                </SegmentedControlItem>
+                <SegmentedControlItem size="sm" value="14">
+                  14 days
+                </SegmentedControlItem>
+                <SegmentedControlItem size="sm" value="30">
+                  30 days
+                </SegmentedControlItem>
+              </SegmentedControl>
+            </div>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <label className="text-sm" htmlFor="quote-note">
+              Note to {contact.split(" ")[0]}
+            </label>
+            <textarea
+              className="min-h-16 resize-y rounded-lg border bg-background px-2.5 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25"
+              id="quote-note"
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="A line or two above the prices"
+              value={note}
+            />
+            <div className="flex flex-wrap gap-1">
+              {NOTES.map((n) => (
+                <button className="focus-ring rounded-full border px-2 py-0.5 text-muted-foreground text-xs hover:bg-accent hover:text-foreground" key={n} onClick={() => setNote((v) => (v ? `${v} ${n}` : n))} type="button">
+                  + {n}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </section>
 
-      <aside aria-label="The quote as the member sees it" className="flex flex-col gap-4 rounded-xl border bg-card p-6 shadow-sm">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="font-mono text-2xs text-muted-foreground uppercase tracking-wider">Quote {reference}</p>
-            <p className="font-semibold text-xl tracking-tight">Meridian Works</p>
-          </div>
-          <div className="text-right text-xs">
-            <p className="text-muted-foreground">For</p>
-            <p className="font-medium">{customer}</p>
-            <p className="text-muted-foreground">{contact}</p>
-          </div>
+      {/* What the member sees */}
+      <aside aria-label="The quote as the member sees it" className="flex flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <p className="flex items-center gap-1.5 text-muted-foreground text-xs">
+            <EyeIcon className="size-3.5" /> What {contact.split(" ")[0]} sees
+          </p>
+          <SegmentedControl aria-label="Preview size" onValueChange={(v) => v && setDevice(v as "desktop" | "phone")} value={device}>
+            <SegmentedControlItem aria-label="Desktop" size="sm" value="desktop">
+              <MonitorIcon className="size-3.5" />
+            </SegmentedControlItem>
+            <SegmentedControlItem aria-label="Phone" size="sm" value="phone">
+              <SmartphoneIcon className="size-3.5" />
+            </SegmentedControlItem>
+          </SegmentedControl>
         </div>
-        <ul className="flex flex-col gap-1.5 border-t pt-3 text-sm">
-          <AnimatePresence initial={false}>
-            {kept.map((l) => (
-              <motion.li
-                animate={{ height: "auto", opacity: 1 }}
-                className="flex justify-between gap-3 overflow-hidden"
-                exit={{ height: 0, opacity: 0 }}
-                initial={reduce ? false : { height: 0, opacity: 0 }}
-                key={l.id}
-                transition={spring.snappy}
-              >
-                <span>
-                  {l.quantity} × {l.name}
-                </span>
-                <span className="tabular-nums">{money(l.price * l.quantity)}</span>
-              </motion.li>
-            ))}
-          </AnimatePresence>
-        </ul>
-        <dl className="flex flex-col gap-1 border-t pt-3 text-sm">
-          {discount > 0 && (
-            <div className="flex justify-between text-muted-foreground">
-              <dt>Discount, {Math.round(discount * 100)}%</dt>
-              <dd className="tabular-nums">−{money(list * discount)}</dd>
+        <motion.div
+          animate={{ maxWidth: device === "phone" ? 300 : 640 }}
+          className="mx-auto flex w-full flex-col gap-4 rounded-xl border bg-card p-5 shadow-sm"
+          initial={false}
+          transition={reduce ? { duration: 0 } : { duration: duration.slow, ease: ease.out }}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="font-mono text-2xs text-muted-foreground uppercase tracking-wider">
+                Quote {reference}
+                {version > 1 ? ` v${version}` : ""}
+              </p>
+              <p className="font-semibold text-xl tracking-tight">Meridian Works</p>
             </div>
-          )}
-          <div className="flex justify-between font-semibold text-base">
-            <dt>Per month</dt>
-            <dd className="tabular-nums">{money(total)}</dd>
+            <div className="text-right text-xs">
+              <p className="font-medium">{customer}</p>
+              <p className="text-muted-foreground">{contact}</p>
+            </div>
           </div>
-        </dl>
+          {note && <p className="rounded-lg bg-muted/50 p-2.5 text-sm">{note}</p>}
+          <div className="flex flex-col gap-3">
+            {options.map((o) => {
+              const of = figures(o);
+              return (
+                <div className={cn("flex flex-col gap-2 rounded-lg border p-3 transition-colors", o.id === activeId && options.length > 1 && "border-primary/40", recommended === o.id && options.length > 1 && "bg-primary/5")} key={o.id}>
+                  {options.length > 1 && (
+                    <p className="flex items-center gap-2 font-medium text-sm">
+                      {o.name}
+                      {recommended === o.id && <span className="rounded-full bg-primary px-1.5 text-2xs text-primary-foreground">Recommended</span>}
+                    </p>
+                  )}
+                  <ul className="flex flex-col gap-1 text-sm">
+                    <AnimatePresence initial={false}>
+                      {of.kept.map((l) => (
+                        <motion.li animate={{ height: "auto", opacity: 1 }} className="flex justify-between gap-3 overflow-hidden" exit={{ height: 0, opacity: 0 }} initial={reduce ? false : { height: 0, opacity: 0 }} key={l.id} transition={spring.snappy}>
+                          <span className="min-w-0">
+                            {l.quantity} × {l.name}
+                          </span>
+                          <span className="shrink-0 tabular-nums">{money(l.price * l.quantity)}</span>
+                        </motion.li>
+                      ))}
+                    </AnimatePresence>
+                  </ul>
+                  <dl className="flex flex-col gap-0.5 border-t pt-2 text-sm">
+                    {discount > 0 && (
+                      <div className="flex justify-between text-muted-foreground">
+                        <dt>Discount, {Math.round(discount * 100)}%</dt>
+                        <dd className="tabular-nums">−{money(of.list * discount)}</dd>
+                      </div>
+                    )}
+                    {yearly && (
+                      <div className="flex justify-between text-muted-foreground">
+                        <dt>Paid yearly, 5%</dt>
+                        <dd className="tabular-nums">−{money(of.list * (1 - discount) * 0.05)}</dd>
+                      </div>
+                    )}
+                    <div className="flex justify-between font-semibold">
+                      <dt>{yearly ? "Per year" : "Per month"}</dt>
+                      <dd className="tabular-nums">{money(yearly ? of.total * 12 : of.total)}</dd>
+                    </div>
+                  </dl>
+                </div>
+              );
+            })}
+          </div>
+          <p className="text-muted-foreground text-xs">Valid until {expires}.</p>
+        </motion.div>
 
-        <div className="flex flex-col gap-2 border-t pt-4">
-          {under && status === "draft" && (
-            <p className="flex items-center gap-2 text-warning text-xs">
-              <CircleAlertIcon className="size-3.5 shrink-0" /> Under the floor, so {approver.split(" ")[0]} approves it first.
+        <div className="flex flex-col gap-2 rounded-xl border bg-card p-3">
+          {under && status !== "sent" && (
+            <p className={cn("flex items-center gap-2 text-xs", status === "approved" ? "text-success" : "text-warning-foreground")}>
+              {status === "approved" ? <ShieldCheckIcon className="size-3.5 shrink-0" /> : <CircleAlertIcon className="size-3.5 shrink-0 text-warning" />}
+              {status === "approved" ? `${approver} approved it.` : `Under the floor, so ${approver.split(" ")[0]} approves it first.`}
               <GradientAvatar className="ml-auto" name={approver} size="sm" />
             </p>
           )}
-          <CaesuraButton
-            className="self-end"
-            done={under ? `Sent to ${approver.split(" ")[0]}` : `Sent to ${contact.split(" ")[0]}`}
-            key={under ? "ask" : "send"}
-            onAct={() => setStatus(under ? "asked" : "sent")}
-            onUndo={() => setStatus("draft")}
-            pending="Sending"
-          >
-            {under ? `Ask ${approver.split(" ")[0]} to approve` : `Send to ${contact.split(" ")[0]}`}
-          </CaesuraButton>
+          {events.length > 0 && (
+            <ol className="flex flex-col gap-1 border-l pl-3 text-xs">
+              <AnimatePresence initial={false}>
+                {events.map((e) => (
+                  <motion.li animate={{ opacity: 1, x: 0 }} initial={reduce ? false : { opacity: 0, x: -4 }} key={e} transition={{ duration: duration.fast, ease: ease.out }}>
+                    {e} <span className="text-muted-foreground">· just now</span>
+                  </motion.li>
+                ))}
+              </AnimatePresence>
+            </ol>
+          )}
+          <div className="flex items-center justify-end gap-2">
+            {status === "sent" && changedSinceSent && (
+              <Button onClick={newVersion} size="sm" variant="outline">
+                Make version {version + 1}
+              </Button>
+            )}
+            {status === "sent" && !changedSinceSent ? (
+              <span className="flex items-center gap-1 text-success text-sm">
+                <CheckIcon className="size-3.5" variant="stroke" /> Sent
+              </span>
+            ) : under && status === "draft" ? (
+              <Button onClick={ask} size="sm">
+                Ask {approver.split(" ")[0]} to approve
+              </Button>
+            ) : status === "asked" ? (
+              <Button disabled size="sm">
+                <Spinner className="size-3.5" /> Waiting for {approver.split(" ")[0]}
+              </Button>
+            ) : status !== "sent" ? (
+              <CaesuraButton done={`Sent to ${contact.split(" ")[0]}`} key={version} onAct={send} onUndo={unsend} pending="Sending" size="sm">
+                Send to {contact.split(" ")[0]}
+              </CaesuraButton>
+            ) : null}
+          </div>
         </div>
       </aside>
     </div>
   );
+}
+
+function focusSelect(el: HTMLInputElement | null) {
+  el?.focus();
+  el?.select();
 }

@@ -3,7 +3,6 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Kbd } from "@/components/base/kbd";
-import { NumberTicker } from "@/components/base/number-ticker";
 import { spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -21,9 +20,8 @@ export interface SelectionBarProps {
 }
 
 /**
- * Rises from the bottom of a list once something is picked, counts it as
- * the selection grows, and holds what you can do with all of it. Escape
- * clears the selection.
+ * Rises from the bottom of a list once something is picked, says how many,
+ * and holds what you can do with all of them. Escape clears the selection.
  */
 export function SelectionBar({ count, noun, summary, onClear, children, className }: SelectionBarProps) {
   const reduce = useReducedMotion();
@@ -50,7 +48,7 @@ export function SelectionBar({ count, noun, summary, onClear, children, classNam
         >
           <p aria-live="polite" className="text-sm">
             <span className="font-medium tabular-nums">
-              <NumberTicker value={count} /> {count === 1 ? noun : `${noun}s`}
+              {count} {count === 1 ? noun : `${noun}s`}
             </span>
             {summary && <span className="text-muted-foreground tabular-nums"> · {summary}</span>}
           </p>

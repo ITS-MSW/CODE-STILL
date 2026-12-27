@@ -22,6 +22,7 @@ import AccountSetupPreview from "../previews/screens/account-setup";
 import OpsDashboardPreview from "../previews/screens/ops-dashboard";
 import FinanceDashboardPreview from "../previews/screens/finance-dashboard";
 import AgentApprovalsPreview from "../previews/screens/agent-approvals";
+import SpacePlannerPreview from "../previews/screens/space-planner";
 import SalesPipelinePreview from "../previews/screens/sales-pipeline";
 import InvoiceEditorPreview from "../previews/screens/invoice-editor";
 import HelpCenterPreview from "../previews/screens/help-center";
@@ -67,4 +68,5 @@ export const screens: Entry[] = [
   { Preview: HelpCenterPreview, aka: ["help center", "knowledge base", "articles", "docs", "faq", "cms"], category: "Work", dependencies: ["motion"], description: "Help articles for members: edit in place, publish or schedule, see how many readers each one helped, and turn failed searches into drafts.", files: screen("help-center"), layout: "fill", name: "Help Center", noWorstCase: true, section: "screens", size: "full", slug: "help-center" },
   { Preview: SalesPipelinePreview, aka: ["crm", "deals", "kanban", "pipeline", "forecast", "leads"], category: "Work", dependencies: ["motion"], description: "Deals from lead to won: drag between stages, a live three-month forecast, a deal panel with next steps and tours, and undo.", files: screen("sales-pipeline"), layout: "fill", name: "Sales Pipeline", noWorstCase: true, section: "screens", size: "full", slug: "sales-pipeline" },
   { Preview: InvoiceEditorPreview, aka: ["invoice", "billing", "credit note", "vat", "reverse charge", "instalments"], category: "Finance", dependencies: ["motion"], description: "An invoice or credit note beside the member's live copy, with VAT rules, unbilled usage, instalments and a deliberate send.", files: screen("invoice-editor"), layout: "fill", name: "Invoice Editor", noWorstCase: true, section: "screens", size: "full", slug: "invoice-editor" },
+  { Preview: SpacePlannerPreview, aka: ["floor plan", "desks", "seating", "occupancy", "space management", "office map"], category: "Bookings", dependencies: ["motion"], description: "A live floor plan: who sits where, drag members onto desks, pick many with a lasso, find desks together and let offices, with undo.", files: screen("space-planner"), layout: "fill", name: "Space Planner", noWorstCase: true, section: "screens", size: "full", slug: "space-planner" },
 ];

@@ -173,3 +173,36 @@ export function FocusPicker({ onFocus }: { onFocus: (key: string) => void }) {
   }, [g, margin.left, margin.top, store]);
   return <g aria-hidden ref={setG} />;
 }
+
+/**
+ * Click a column and it takes the violet, for charts where one category is
+ * in focus rather than one series (waterfalls, single-series bars). Reads
+ * the crosshair's own index, so hover stays untouched.
+ */
+export function IndexPicker({ onPick }: { onPick: (index: number) => void }) {
+  const store = useChartHoverStore();
+  const pick = React.useRef(onPick);
+  const [g, setG] = React.useState<SVGGElement | null>(null);
+  const last = React.useRef<number | null>(null);
+  React.useEffect(() => {
+    pick.current = onPick;
+  });
+  React.useEffect(() => {
+    if (!store) return;
+    return store.subscribe(() => {
+      const t = store.getSnapshot().tooltipData;
+      if (t) last.current = t.index;
+    });
+  }, [store]);
+  React.useEffect(() => {
+    const svg = g?.ownerSVGElement;
+    if (!svg) return;
+    const onClick = () => {
+      const i = store?.getSnapshot().tooltipData?.index ?? last.current;
+      if (i !== null && i !== undefined) pick.current(i);
+    };
+    svg.addEventListener("click", onClick);
+    return () => svg.removeEventListener("click", onClick);
+  }, [g, store]);
+  return <g aria-hidden ref={setG} />;
+}

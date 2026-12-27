@@ -35,7 +35,7 @@ export default function RangeHistogramPreview() {
             <span className="text-muted-foreground">{l.name}</span>
             <div className="h-2 overflow-hidden rounded-full bg-muted">
               <div
-                className="h-full origin-left rounded-full bg-chart-1 transition-transform duration-(--duration-slow) ease-out"
+                className="h-full origin-left rounded-full bg-(--chart-ink-1) transition-transform duration-(--duration-slow) ease-out"
                 style={{ transform: `scaleX(${l.count / most})` }}
               />
             </div>

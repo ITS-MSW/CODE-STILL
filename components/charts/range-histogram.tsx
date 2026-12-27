@@ -1,5 +1,6 @@
 "use client";
 
+import { useReducedMotion } from "motion/react";
 import * as React from "react";
 import { useControllableState } from "@/hooks/use-controllable-state";
 import { cn } from "@/lib/utils";
@@ -32,6 +33,8 @@ const VALUES: [string, string] = ["value", "values"];
  * Escape to clear. The readout keeps the count, the share and the median
  * of what you picked, and a tick for the median slides along with you.
  * Pair it with another chart through `onValueChange` to filter that one.
+ * The picked range is the one violet thing; the rest is ink. Hovering a
+ * bar opens a small gap around it rather than lighting it.
  */
 export function RangeHistogram({
   values,
@@ -48,8 +51,13 @@ export function RangeHistogram({
   const [range, setRange] = useControllableState({ defaultValue, onChange: onValueChange, value });
   const barsRef = React.useRef<HTMLDivElement>(null);
   const drag = React.useRef<{ anchor: number; edge?: "start" | "end" } | null>(null);
+  const reduce = useReducedMotion();
+  const [hover, setHover] = React.useState<number | null>(null);
   const [min, max] = domain;
-  const count = Math.ceil((max - min) / step);
+  const count = Math.max(1, Math.ceil((max - min) / step));
+  const width = max - min || 1;
+  // Dense histograms get a smaller gap, so the edge bars barely leave the box.
+  const gap = count > 40 ? 1 : 3;
 
   const bins = React.useMemo(() => {
     const out = Array.from({ length: count }, () => 0);
@@ -78,6 +86,7 @@ export function RangeHistogram({
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     const edge = (event.target as HTMLElement).dataset.edge as "start" | "end" | undefined;
     event.currentTarget.setPointerCapture(event.pointerId);
+    setHover(null);
     if (edge && range) {
       drag.current = { anchor: edge === "start" ? last : first, edge };
       return;
@@ -87,7 +96,12 @@ export function RangeHistogram({
     setRange(toRange(at, at));
   };
   const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (!drag.current) return;
+    if (!drag.current) {
+      // The gap follows a mouse, not a finger, and stays off the edge handles.
+      const onEdge = (event.target as HTMLElement).dataset.edge !== undefined;
+      setHover(event.pointerType === "touch" || onEdge ? null : indexAt(event.clientX));
+      return;
+    }
     setRange(toRange(drag.current.anchor, indexAt(event.clientX)));
   };
   const onPointerUp = () => {
@@ -113,7 +127,7 @@ export function RangeHistogram({
           <span>
             <span className="font-medium tabular-nums">{picked.length.toLocaleString("en-GB")}</span>{" "}
             <span className="text-muted-foreground">
-              of {values.length.toLocaleString("en-GB")} {noun[1]} · {Math.round((picked.length / values.length) * 100)}%
+              of {values.length.toLocaleString("en-GB")} {noun[1]} · {values.length ? Math.round((picked.length / values.length) * 100) : 0}%
             </span>
           </span>
         ) : (
@@ -146,6 +160,7 @@ export function RangeHistogram({
         onLostPointerCapture={onPointerUp}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
+        onPointerLeave={() => setHover(null)}
         onPointerUp={onPointerUp}
         ref={barsRef}
       >
@@ -153,13 +168,18 @@ export function RangeHistogram({
           {bins.map((n, i) => (
             <div
               className={cn(
-                "flex-1 rounded-t-[3px] transition-[background-color,height] duration-(--duration-base) ease-out",
-                !range ? "bg-chart-1/60" : i >= first && i <= last ? "bg-chart-1" : "bg-chart-1/15",
+                "flex-1 rounded-t-[3px] transition-[background-color,height,transform,opacity] duration-(--duration-base) ease-out",
+                !range ? "bg-(--chart-ink-1)" : i >= first && i <= last ? "bg-(--chart-focus)" : "bg-(--chart-ink-3)",
               )}
               // Bars are positional: the index is the bin.
               // oxlint-disable-next-line react/no-array-index-key
               key={i}
-              style={{ height: `${Math.max(2, (n / tallest) * 100)}%` }}
+              style={{
+                height: `${Math.max(2, (n / tallest) * 100)}%`,
+                opacity: hover !== null && hover !== i ? 0.75 : 1,
+                transform: hover !== null && !reduce ? `translateX(${Math.sign(i - hover) * gap}px)` : undefined,
+                transitionDuration: "var(--duration-fast)",
+              }}
             />
           ))}
         </div>
@@ -167,14 +187,14 @@ export function RangeHistogram({
           <>
             <div
               aria-hidden
-              className="pointer-events-none absolute inset-y-0 rounded-md bg-chart-1/8 ring-1 ring-chart-1/40 ring-inset transition-[left,width] duration-(--duration-fast) ease-out"
+              className="pointer-events-none absolute inset-y-0 rounded-md bg-(--chart-focus-wash) ring-1 ring-(--chart-focus)/40 ring-inset transition-[left,width] duration-(--duration-fast) ease-out"
               style={{ left: pct(first), width: pct(last - first + 1) }}
             />
             {median !== null && (
               <div
                 aria-hidden
                 className="pointer-events-none absolute -top-1 bottom-0 w-px bg-foreground/70 transition-[left] duration-(--duration-slow) ease-out"
-                style={{ left: `${((median - min) / (max - min)) * 100}%` }}
+                style={{ left: `${((median - min) / width) * 100}%` }}
               />
             )}
             {(["start", "end"] as const).map((edge) => (

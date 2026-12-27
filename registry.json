@@ -1,0 +1,6286 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry.json",
+  "homepage": "https://code-still.vercel.app",
+  "items": [
+    {
+      "categories": [
+        "foundations"
+      ],
+      "description": "The design system: every color, radius, shadow, duration and easing token, light and dark.",
+      "files": [
+        {
+          "path": "app/global.css",
+          "target": "app/global.css",
+          "type": "registry:file"
+        }
+      ],
+      "name": "theme",
+      "title": "Theme",
+      "type": "registry:file"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/accordion.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "accordion",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/theme",
+        "@code-still/types",
+        "@code-still/utils"
+      ],
+      "title": "Accordion",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/account-setup.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/account-setup.ts"
+        }
+      ],
+      "name": "account-setup-demo",
+      "registryDependencies": [
+        "@code-still/account-setup-screen",
+        "@code-still/theme"
+      ],
+      "title": "Account setup",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/account-setup.tsx",
+          "type": "registry:block",
+          "target": "components/screens/account-setup.tsx"
+        }
+      ],
+      "name": "account-setup-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/code-entry",
+        "@code-still/field",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/radio-card",
+        "@code-still/radio-group",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Account setup",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/activity-feed.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/activity-feed.tsx"
+        }
+      ],
+      "name": "activity-feed-block",
+      "registryDependencies": [
+        "@code-still/gradient-avatar",
+        "@code-still/relative-time",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Activity feed",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/agent-approvals.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/agent-approvals.ts"
+        }
+      ],
+      "name": "agent-approvals-demo",
+      "registryDependencies": [
+        "@code-still/agent-approvals-screen",
+        "@code-still/theme"
+      ],
+      "title": "Agent approvals",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/agent-approvals.tsx",
+          "type": "registry:block",
+          "target": "components/screens/agent-approvals.tsx"
+        }
+      ],
+      "name": "agent-approvals-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/caesura-button",
+        "@code-still/checkbox",
+        "@code-still/content-swap",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/popover",
+        "@code-still/segmented-control",
+        "@code-still/textarea",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Agent approvals",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/agent-chat.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/agent-chat.ts"
+        }
+      ],
+      "name": "agent-chat-demo",
+      "registryDependencies": [
+        "@code-still/agent-chat-screen",
+        "@code-still/theme"
+      ],
+      "title": "Agent chat",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/agent-chat.tsx",
+          "type": "registry:block",
+          "target": "components/screens/agent-chat.tsx"
+        }
+      ],
+      "name": "agent-chat-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/content-swap",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/segmented-control",
+        "@code-still/spinner",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Agent chat",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/agent-crew.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/agent-crew.ts"
+        }
+      ],
+      "name": "agent-crew-demo",
+      "registryDependencies": [
+        "@code-still/agent-crew-screen",
+        "@code-still/theme"
+      ],
+      "title": "Agent crew",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/agent-crew.tsx",
+          "type": "registry:block",
+          "target": "components/screens/agent-crew.tsx"
+        }
+      ],
+      "name": "agent-crew-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/content-swap",
+        "@code-still/icons",
+        "@code-still/kbd",
+        "@code-still/motion",
+        "@code-still/segmented-control",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Agent crew",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/agent-runs.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/agent-runs.ts"
+        }
+      ],
+      "name": "agent-runs-demo",
+      "registryDependencies": [
+        "@code-still/agent-runs-screen",
+        "@code-still/theme"
+      ],
+      "title": "Agent runs",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/agent-runs.tsx",
+          "type": "registry:block",
+          "target": "components/screens/agent-runs.tsx"
+        }
+      ],
+      "name": "agent-runs-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/content-swap",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/motion",
+        "@code-still/spinner",
+        "@code-still/switch",
+        "@code-still/textarea",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Agent runs",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/agent-setup.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/agent-setup.ts"
+        }
+      ],
+      "name": "agent-setup-demo",
+      "registryDependencies": [
+        "@code-still/agent-setup-screen",
+        "@code-still/theme"
+      ],
+      "title": "Agent setup",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/agent-setup.tsx",
+          "type": "registry:block",
+          "target": "components/screens/agent-setup.tsx"
+        }
+      ],
+      "name": "agent-setup-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/content-swap",
+        "@code-still/field",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/popover",
+        "@code-still/segmented-control",
+        "@code-still/slider",
+        "@code-still/spinner",
+        "@code-still/switch",
+        "@code-still/tag-input",
+        "@code-still/textarea",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Agent setup",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "class-variance-authority@^0.7.1"
+      ],
+      "files": [
+        {
+          "path": "components/base/alert.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "alert",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Alert",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/alert-dialog.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "alert-dialog",
+      "registryDependencies": [
+        "@code-still/dialog",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Alert dialog",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/app-shell.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/app-shell.ts"
+        }
+      ],
+      "name": "app-shell-demo",
+      "registryDependencies": [
+        "@code-still/app-shell-screen",
+        "@code-still/theme"
+      ],
+      "title": "App shell",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/app-shell.tsx",
+          "type": "registry:block",
+          "target": "components/screens/app-shell.tsx"
+        }
+      ],
+      "name": "app-shell-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/notification-center-block",
+        "@code-still/segmented-control",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "App shell",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "providers"
+      ],
+      "files": [
+        {
+          "path": "components/providers/appearance.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "name": "appearance",
+      "registryDependencies": [
+        "@code-still/theme"
+      ],
+      "title": "Appearance",
+      "type": "registry:component"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/base/approval-card.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "approval-card",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/caesura-button",
+        "@code-still/content-swap",
+        "@code-still/filter-chips",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/kbd",
+        "@code-still/money-input",
+        "@code-still/motion",
+        "@code-still/number-input",
+        "@code-still/relative-time",
+        "@code-still/status-pill",
+        "@code-still/textarea",
+        "@code-still/theme",
+        "@code-still/tooltip",
+        "@code-still/use-controllable-state",
+        "@code-still/use-now",
+        "@code-still/utils"
+      ],
+      "title": "Approval card",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/auth.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/auth.ts"
+        }
+      ],
+      "name": "auth-demo",
+      "registryDependencies": [
+        "@code-still/auth-screen",
+        "@code-still/theme"
+      ],
+      "title": "Auth",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/auth.tsx",
+          "type": "registry:block",
+          "target": "components/screens/auth.tsx"
+        }
+      ],
+      "name": "auth-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/checkbox",
+        "@code-still/code-entry",
+        "@code-still/content-swap",
+        "@code-still/field",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/motion",
+        "@code-still/password-field",
+        "@code-still/spinner",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Auth",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/autocomplete.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "autocomplete",
+      "registryDependencies": [
+        "@code-still/input",
+        "@code-still/select",
+        "@code-still/theme",
+        "@code-still/types",
+        "@code-still/utils"
+      ],
+      "title": "Autocomplete",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/avatar.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "avatar",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Avatar",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "class-variance-authority@^0.7.1"
+      ],
+      "files": [
+        {
+          "path": "components/base/badge.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "badge",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Badge",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "charts"
+      ],
+      "dependencies": [
+        "@number-flow/react@^0.6.2",
+        "@ui-sdk/react@0.1.0-beta.26",
+        "d3-array@^3.2.5",
+        "d3-sankey@^0.12.3",
+        "d3-scale@^4.0.3",
+        "d3-shape@^3.2.1",
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/charts/bklit/animation.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/animation.ts"
+        },
+        {
+          "path": "components/charts/bklit/arc-geometry.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/arc-geometry.ts"
+        },
+        {
+          "path": "components/charts/bklit/arc-path.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/arc-path.ts"
+        },
+        {
+          "path": "components/charts/bklit/area-chart-loading.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/area-chart-loading.tsx"
+        },
+        {
+          "path": "components/charts/bklit/area-chart.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/area-chart.tsx"
+        },
+        {
+          "path": "components/charts/bklit/area-gradient-defs.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/area-gradient-defs.tsx"
+        },
+        {
+          "path": "components/charts/bklit/area-stack.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/area-stack.ts"
+        },
+        {
+          "path": "components/charts/bklit/area-value-label-layout.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/area-value-label-layout.ts"
+        },
+        {
+          "path": "components/charts/bklit/area-value-labels.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/area-value-labels.tsx"
+        },
+        {
+          "path": "components/charts/bklit/area.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/area.tsx"
+        },
+        {
+          "path": "components/charts/bklit/background.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/background.tsx"
+        },
+        {
+          "path": "components/charts/bklit/band-config.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/band-config.ts"
+        },
+        {
+          "path": "components/charts/bklit/band-geometry.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/band-geometry.ts"
+        },
+        {
+          "path": "components/charts/bklit/band.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/band.tsx"
+        },
+        {
+          "path": "components/charts/bklit/bar-chart-loading.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/bar-chart-loading.tsx"
+        },
+        {
+          "path": "components/charts/bklit/bar-chart.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/bar-chart.tsx"
+        },
+        {
+          "path": "components/charts/bklit/bar-depth-geometry.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/bar-depth-geometry.ts"
+        },
+        {
+          "path": "components/charts/bklit/bar-lollipop.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/bar-lollipop.tsx"
+        },
+        {
+          "path": "components/charts/bklit/bar-squares-layout.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/bar-squares-layout.ts"
+        },
+        {
+          "path": "components/charts/bklit/bar-squares.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/bar-squares.tsx"
+        },
+        {
+          "path": "components/charts/bklit/bar-value-label-layout.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/bar-value-label-layout.ts"
+        },
+        {
+          "path": "components/charts/bklit/bar-whisker.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/bar-whisker.tsx"
+        },
+        {
+          "path": "components/charts/bklit/bar-x-axis.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/bar-x-axis.tsx"
+        },
+        {
+          "path": "components/charts/bklit/bar-y-axis.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/bar-y-axis.tsx"
+        },
+        {
+          "path": "components/charts/bklit/bar.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/bar.tsx"
+        },
+        {
+          "path": "components/charts/bklit/bollinger.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/bollinger.ts"
+        },
+        {
+          "path": "components/charts/bklit/box-plot-chart-example.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/box-plot-chart-example.tsx"
+        },
+        {
+          "path": "components/charts/bklit/box-plot.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/box-plot.ts"
+        },
+        {
+          "path": "components/charts/bklit/candlestick-chart.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/candlestick-chart.tsx"
+        },
+        {
+          "path": "components/charts/bklit/candlestick.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/candlestick.tsx"
+        },
+        {
+          "path": "components/charts/bklit/chart-center-typography.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/chart-center-typography.ts"
+        },
+        {
+          "path": "components/charts/bklit/chart-child-passthrough.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/chart-child-passthrough.ts"
+        },
+        {
+          "path": "components/charts/bklit/chart-config-context.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/chart-config-context.tsx"
+        },
+        {
+          "path": "components/charts/bklit/chart-context.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/chart-context.tsx"
+        },
+        {
+          "path": "components/charts/bklit/chart-defs.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/chart-defs.ts"
+        },
+        {
+          "path": "components/charts/bklit/chart-formatters.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/chart-formatters.ts"
+        },
+        {
+          "path": "components/charts/bklit/chart-legend-hover.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/chart-legend-hover.tsx"
+        },
+        {
+          "path": "components/charts/bklit/chart-loading-label.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/chart-loading-label.tsx"
+        },
+        {
+          "path": "components/charts/bklit/chart-parent-size.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/chart-parent-size.tsx"
+        },
+        {
+          "path": "components/charts/bklit/chart-phase.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/chart-phase.ts"
+        },
+        {
+          "path": "components/charts/bklit/chart-reveal-clip.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/chart-reveal-clip.tsx"
+        },
+        {
+          "path": "components/charts/bklit/chart-scale.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/chart-scale.ts"
+        },
+        {
+          "path": "components/charts/bklit/chart-stat-flow.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/chart-stat-flow.tsx"
+        },
+        {
+          "path": "components/charts/bklit/composed-chart.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/composed-chart.tsx"
+        },
+        {
+          "path": "components/charts/bklit/crosshair-store.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/crosshair-store.ts"
+        },
+        {
+          "path": "components/charts/bklit/dash-tail-stroke.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/dash-tail-stroke.tsx"
+        },
+        {
+          "path": "components/charts/bklit/date-pill-store.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/date-pill-store.ts"
+        },
+        {
+          "path": "components/charts/bklit/date-ranges.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/date-ranges.ts"
+        },
+        {
+          "path": "components/charts/bklit/deadline.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/deadline.tsx"
+        },
+        {
+          "path": "components/charts/bklit/decimate-time-series.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/decimate-time-series.ts"
+        },
+        {
+          "path": "components/charts/bklit/dither/dither-core.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/dither/dither-core.ts"
+        },
+        {
+          "path": "components/charts/bklit/fade-edges.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/fade-edges.ts"
+        },
+        {
+          "path": "components/charts/bklit/fast-path.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/fast-path.ts"
+        },
+        {
+          "path": "components/charts/bklit/filter-data-by-x-domain.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/filter-data-by-x-domain.ts"
+        },
+        {
+          "path": "components/charts/bklit/funnel-chart.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/funnel-chart.tsx"
+        },
+        {
+          "path": "components/charts/bklit/gantt/gantt-axis.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/gantt/gantt-axis.tsx"
+        },
+        {
+          "path": "components/charts/bklit/gantt/gantt-bars.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/gantt/gantt-bars.tsx"
+        },
+        {
+          "path": "components/charts/bklit/gantt/gantt-chart.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/gantt/gantt-chart.tsx"
+        },
+        {
+          "path": "components/charts/bklit/gantt/gantt-connect.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/gantt/gantt-connect.tsx"
+        },
+        {
+          "path": "components/charts/bklit/gantt/gantt-context.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/gantt/gantt-context.tsx"
+        },
+        {
+          "path": "components/charts/bklit/gantt/gantt-css.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/gantt/gantt-css.ts"
+        },
+        {
+          "path": "components/charts/bklit/gantt/gantt-deadline.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/gantt/gantt-deadline.tsx"
+        },
+        {
+          "path": "components/charts/bklit/gantt/gantt-dependencies.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/gantt/gantt-dependencies.tsx"
+        },
+        {
+          "path": "components/charts/bklit/gantt/gantt-fill.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/gantt/gantt-fill.tsx"
+        },
+        {
+          "path": "components/charts/bklit/gantt/gantt-grid.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/gantt/gantt-grid.tsx"
+        },
+        {
+          "path": "components/charts/bklit/gantt/gantt-header.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/gantt/gantt-header.tsx"
+        },
+        {
+          "path": "components/charts/bklit/gantt/gantt-labels.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/gantt/gantt-labels.tsx"
+        },
+        {
+          "path": "components/charts/bklit/gantt/gantt-links.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/gantt/gantt-links.ts"
+        },
+        {
+          "path": "components/charts/bklit/gantt/gantt-pan.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/gantt/gantt-pan.ts"
+        },
+        {
+          "path": "components/charts/bklit/gantt/gantt-rows.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/gantt/gantt-rows.ts"
+        },
+        {
+          "path": "components/charts/bklit/gantt/gantt-scale-toggle.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/gantt/gantt-scale-toggle.tsx"
+        },
+        {
+          "path": "components/charts/bklit/gantt/gantt-scales.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/gantt/gantt-scales.ts"
+        },
+        {
+          "path": "components/charts/bklit/gantt/gantt-today.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/gantt/gantt-today.tsx"
+        },
+        {
+          "path": "components/charts/bklit/gantt/gantt-tooltip.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/gantt/gantt-tooltip.tsx"
+        },
+        {
+          "path": "components/charts/bklit/gantt/gantt-viewport.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/gantt/gantt-viewport.ts"
+        },
+        {
+          "path": "components/charts/bklit/gantt/gantt-weekends.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/gantt/gantt-weekends.tsx"
+        },
+        {
+          "path": "components/charts/bklit/gantt/index.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/gantt/index.ts"
+        },
+        {
+          "path": "components/charts/bklit/gauge-arc-layers.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/gauge-arc-layers.tsx"
+        },
+        {
+          "path": "components/charts/bklit/gauge-dial.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/gauge-dial.tsx"
+        },
+        {
+          "path": "components/charts/bklit/gauge-label-layout.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/gauge-label-layout.tsx"
+        },
+        {
+          "path": "components/charts/bklit/gauge.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/gauge.tsx"
+        },
+        {
+          "path": "components/charts/bklit/generate-chart-skeleton-data.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/generate-chart-skeleton-data.ts"
+        },
+        {
+          "path": "components/charts/bklit/gradients.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/gradients.tsx"
+        },
+        {
+          "path": "components/charts/bklit/grid-lines.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/grid-lines.tsx"
+        },
+        {
+          "path": "components/charts/bklit/grid.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/grid.tsx"
+        },
+        {
+          "path": "components/charts/bklit/heatmap/generate-heatmap-skeleton-data.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/heatmap/generate-heatmap-skeleton-data.ts"
+        },
+        {
+          "path": "components/charts/bklit/heatmap/heatmap-animation.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/heatmap/heatmap-animation.ts"
+        },
+        {
+          "path": "components/charts/bklit/heatmap/heatmap-cells.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/heatmap/heatmap-cells.tsx"
+        },
+        {
+          "path": "components/charts/bklit/heatmap/heatmap-chart-loading.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/heatmap/heatmap-chart-loading.tsx"
+        },
+        {
+          "path": "components/charts/bklit/heatmap/heatmap-chart.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/heatmap/heatmap-chart.tsx"
+        },
+        {
+          "path": "components/charts/bklit/heatmap/heatmap-colors.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/heatmap/heatmap-colors.ts"
+        },
+        {
+          "path": "components/charts/bklit/heatmap/heatmap-context.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/heatmap/heatmap-context.tsx"
+        },
+        {
+          "path": "components/charts/bklit/heatmap/heatmap-legend-gradient.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/heatmap/heatmap-legend-gradient.tsx"
+        },
+        {
+          "path": "components/charts/bklit/heatmap/heatmap-legend-swatch.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/heatmap/heatmap-legend-swatch.tsx"
+        },
+        {
+          "path": "components/charts/bklit/heatmap/heatmap-legend.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/heatmap/heatmap-legend.tsx"
+        },
+        {
+          "path": "components/charts/bklit/heatmap/heatmap-pattern-defs.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/heatmap/heatmap-pattern-defs.tsx"
+        },
+        {
+          "path": "components/charts/bklit/heatmap/heatmap-rect-cells.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/heatmap/heatmap-rect-cells.ts"
+        },
+        {
+          "path": "components/charts/bklit/heatmap/heatmap-resolve-separator.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/heatmap/heatmap-resolve-separator.ts"
+        },
+        {
+          "path": "components/charts/bklit/heatmap/heatmap-separator.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/heatmap/heatmap-separator.tsx"
+        },
+        {
+          "path": "components/charts/bklit/heatmap/heatmap-tooltip.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/heatmap/heatmap-tooltip.tsx"
+        },
+        {
+          "path": "components/charts/bklit/heatmap/heatmap-utils.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/heatmap/heatmap-utils.ts"
+        },
+        {
+          "path": "components/charts/bklit/heatmap/heatmap-x-axis.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/heatmap/heatmap-x-axis.tsx"
+        },
+        {
+          "path": "components/charts/bklit/heatmap/heatmap-y-axis.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/heatmap/heatmap-y-axis.tsx"
+        },
+        {
+          "path": "components/charts/bklit/heatmap/index.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/heatmap/index.ts"
+        },
+        {
+          "path": "components/charts/bklit/highlight-segment-bounds.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/highlight-segment-bounds.ts"
+        },
+        {
+          "path": "components/charts/bklit/highlight-segment.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/highlight-segment.tsx"
+        },
+        {
+          "path": "components/charts/bklit/indicator-fade.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/indicator-fade.ts"
+        },
+        {
+          "path": "components/charts/bklit/legend/index.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/legend/index.ts"
+        },
+        {
+          "path": "components/charts/bklit/legend/legend-context.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/legend/legend-context.tsx"
+        },
+        {
+          "path": "components/charts/bklit/legend/legend-item.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/legend/legend-item.tsx"
+        },
+        {
+          "path": "components/charts/bklit/legend/legend-label.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/legend/legend-label.tsx"
+        },
+        {
+          "path": "components/charts/bklit/legend/legend-marker.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/legend/legend-marker.tsx"
+        },
+        {
+          "path": "components/charts/bklit/legend/legend-progress.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/legend/legend-progress.tsx"
+        },
+        {
+          "path": "components/charts/bklit/legend/legend-value.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/legend/legend-value.tsx"
+        },
+        {
+          "path": "components/charts/bklit/legend/legend.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/legend/legend.tsx"
+        },
+        {
+          "path": "components/charts/bklit/line-backdrop.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/line-backdrop.tsx"
+        },
+        {
+          "path": "components/charts/bklit/line-chart-loading.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/line-chart-loading.tsx"
+        },
+        {
+          "path": "components/charts/bklit/line-chart.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/line-chart.tsx"
+        },
+        {
+          "path": "components/charts/bklit/line-loading-pulse.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/line-loading-pulse.tsx"
+        },
+        {
+          "path": "components/charts/bklit/line-loading-timing.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/line-loading-timing.ts"
+        },
+        {
+          "path": "components/charts/bklit/line-path.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/line-path.tsx"
+        },
+        {
+          "path": "components/charts/bklit/line-series-terminal-marker.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/line-series-terminal-marker.tsx"
+        },
+        {
+          "path": "components/charts/bklit/line.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/line.tsx"
+        },
+        {
+          "path": "components/charts/bklit/live-line-chart.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/live-line-chart.tsx"
+        },
+        {
+          "path": "components/charts/bklit/live-line.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/live-line.tsx"
+        },
+        {
+          "path": "components/charts/bklit/live-x-axis.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/live-x-axis.tsx"
+        },
+        {
+          "path": "components/charts/bklit/live-y-axis.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/live-y-axis.tsx"
+        },
+        {
+          "path": "components/charts/bklit/loading-sweep.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/loading-sweep.tsx"
+        },
+        {
+          "path": "components/charts/bklit/local-point.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/local-point.ts"
+        },
+        {
+          "path": "components/charts/bklit/motion-utils.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/motion-utils.ts"
+        },
+        {
+          "path": "components/charts/bklit/notch-gauge-shared.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/notch-gauge-shared.ts"
+        },
+        {
+          "path": "components/charts/bklit/path-stroke-utils.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/path-stroke-utils.ts"
+        },
+        {
+          "path": "components/charts/bklit/pattern-area.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/pattern-area.tsx"
+        },
+        {
+          "path": "components/charts/bklit/pattern-preset.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/pattern-preset.tsx"
+        },
+        {
+          "path": "components/charts/bklit/pattern-tile.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/pattern-tile.tsx"
+        },
+        {
+          "path": "components/charts/bklit/patterns/circles.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/patterns/circles.tsx"
+        },
+        {
+          "path": "components/charts/bklit/patterns/constants.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/patterns/constants.ts"
+        },
+        {
+          "path": "components/charts/bklit/patterns/hexagons.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/patterns/hexagons.tsx"
+        },
+        {
+          "path": "components/charts/bklit/patterns/index.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/patterns/index.ts"
+        },
+        {
+          "path": "components/charts/bklit/patterns/lines.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/patterns/lines.tsx"
+        },
+        {
+          "path": "components/charts/bklit/patterns/path.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/patterns/path.tsx"
+        },
+        {
+          "path": "components/charts/bklit/patterns/pattern.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/patterns/pattern.tsx"
+        },
+        {
+          "path": "components/charts/bklit/patterns/waves.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/patterns/waves.tsx"
+        },
+        {
+          "path": "components/charts/bklit/pie-center-shell.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/pie-center-shell.tsx"
+        },
+        {
+          "path": "components/charts/bklit/pie-center.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/pie-center.tsx"
+        },
+        {
+          "path": "components/charts/bklit/pie-chart.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/pie-chart.tsx"
+        },
+        {
+          "path": "components/charts/bklit/pie-context.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/pie-context.tsx"
+        },
+        {
+          "path": "components/charts/bklit/pie-slice.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/pie-slice.tsx"
+        },
+        {
+          "path": "components/charts/bklit/pie-ticks.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/pie-ticks.tsx"
+        },
+        {
+          "path": "components/charts/bklit/polar-frame-context.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/polar-frame-context.ts"
+        },
+        {
+          "path": "components/charts/bklit/profit-loss-legend-hover.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/profit-loss-legend-hover.tsx"
+        },
+        {
+          "path": "components/charts/bklit/profit-loss-legend.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/profit-loss-legend.tsx"
+        },
+        {
+          "path": "components/charts/bklit/profit-loss-line.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/profit-loss-line.tsx"
+        },
+        {
+          "path": "components/charts/bklit/profit-loss-segments.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/profit-loss-segments.ts"
+        },
+        {
+          "path": "components/charts/bklit/projection-config.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/projection-config.ts"
+        },
+        {
+          "path": "components/charts/bklit/projection-line-end-marker.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/projection-line-end-marker.tsx"
+        },
+        {
+          "path": "components/charts/bklit/projection-line.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/projection-line.tsx"
+        },
+        {
+          "path": "components/charts/bklit/projection-utils.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/projection-utils.ts"
+        },
+        {
+          "path": "components/charts/bklit/radar-area.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/radar-area.tsx"
+        },
+        {
+          "path": "components/charts/bklit/radar-axis.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/radar-axis.tsx"
+        },
+        {
+          "path": "components/charts/bklit/radar-chart.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/radar-chart.tsx"
+        },
+        {
+          "path": "components/charts/bklit/radar-context.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/radar-context.tsx"
+        },
+        {
+          "path": "components/charts/bklit/radar-grid.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/radar-grid.tsx"
+        },
+        {
+          "path": "components/charts/bklit/radar-labels.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/radar-labels.tsx"
+        },
+        {
+          "path": "components/charts/bklit/radial-area.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/radial-area.tsx"
+        },
+        {
+          "path": "components/charts/bklit/radial-axis.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/radial-axis.tsx"
+        },
+        {
+          "path": "components/charts/bklit/radial-bar.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/radial-bar.tsx"
+        },
+        {
+          "path": "components/charts/bklit/radial-center.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/radial-center.tsx"
+        },
+        {
+          "path": "components/charts/bklit/radial-chart.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/radial-chart.tsx"
+        },
+        {
+          "path": "components/charts/bklit/radial-dot-bar-layout.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/radial-dot-bar-layout.ts"
+        },
+        {
+          "path": "components/charts/bklit/radial-dot-bar.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/radial-dot-bar.tsx"
+        },
+        {
+          "path": "components/charts/bklit/radial-geometry.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/radial-geometry.ts"
+        },
+        {
+          "path": "components/charts/bklit/radial-legend.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/radial-legend.tsx"
+        },
+        {
+          "path": "components/charts/bklit/radial-line.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/radial-line.tsx"
+        },
+        {
+          "path": "components/charts/bklit/radial-ring-bar.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/radial-ring-bar.tsx"
+        },
+        {
+          "path": "components/charts/bklit/radial-scrubber.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/radial-scrubber.tsx"
+        },
+        {
+          "path": "components/charts/bklit/radial-series-color.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/radial-series-color.ts"
+        },
+        {
+          "path": "components/charts/bklit/reference-area-config.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/reference-area-config.ts"
+        },
+        {
+          "path": "components/charts/bklit/reference-area-geometry.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/reference-area-geometry.ts"
+        },
+        {
+          "path": "components/charts/bklit/reference-area-registration-context.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/reference-area-registration-context.tsx"
+        },
+        {
+          "path": "components/charts/bklit/responsive-chart-label-count.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/responsive-chart-label-count.ts"
+        },
+        {
+          "path": "components/charts/bklit/ring-center.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/ring-center.tsx"
+        },
+        {
+          "path": "components/charts/bklit/ring-chart.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/ring-chart.tsx"
+        },
+        {
+          "path": "components/charts/bklit/ring-context.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/ring-context.tsx"
+        },
+        {
+          "path": "components/charts/bklit/ring-grid.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/ring-grid.tsx"
+        },
+        {
+          "path": "components/charts/bklit/ring-labels.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/ring-labels.tsx"
+        },
+        {
+          "path": "components/charts/bklit/ring.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/ring.tsx"
+        },
+        {
+          "path": "components/charts/bklit/sankey/index.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/sankey/index.ts"
+        },
+        {
+          "path": "components/charts/bklit/sankey/sankey-chart.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/sankey/sankey-chart.tsx"
+        },
+        {
+          "path": "components/charts/bklit/sankey/sankey-context.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/sankey/sankey-context.tsx"
+        },
+        {
+          "path": "components/charts/bklit/sankey/sankey-link.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/sankey/sankey-link.tsx"
+        },
+        {
+          "path": "components/charts/bklit/sankey/sankey-node.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/sankey/sankey-node.tsx"
+        },
+        {
+          "path": "components/charts/bklit/sankey/sankey-tooltip.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/sankey/sankey-tooltip.tsx"
+        },
+        {
+          "path": "components/charts/bklit/scatter-chart-shell.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/scatter-chart-shell.tsx"
+        },
+        {
+          "path": "components/charts/bklit/scatter-chart.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/scatter-chart.tsx"
+        },
+        {
+          "path": "components/charts/bklit/scatter-jitter.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/scatter-jitter.ts"
+        },
+        {
+          "path": "components/charts/bklit/scatter-svg.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/scatter-svg.ts"
+        },
+        {
+          "path": "components/charts/bklit/scatter.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/scatter.tsx"
+        },
+        {
+          "path": "components/charts/bklit/segment.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/segment.tsx"
+        },
+        {
+          "path": "components/charts/bklit/series-bar-layout.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/series-bar-layout.ts"
+        },
+        {
+          "path": "components/charts/bklit/series-bar.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/series-bar.tsx"
+        },
+        {
+          "path": "components/charts/bklit/series-dash-tail-overlay.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/series-dash-tail-overlay.tsx"
+        },
+        {
+          "path": "components/charts/bklit/series-highlight-layer.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/series-highlight-layer.tsx"
+        },
+        {
+          "path": "components/charts/bklit/series-hover-dim.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/series-hover-dim.tsx"
+        },
+        {
+          "path": "components/charts/bklit/series-markers.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/series-markers.tsx"
+        },
+        {
+          "path": "components/charts/bklit/series-path-utils.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/series-path-utils.ts"
+        },
+        {
+          "path": "components/charts/bklit/series-point-marker.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/series-point-marker.tsx"
+        },
+        {
+          "path": "components/charts/bklit/shimmering-text.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/shimmering-text.tsx"
+        },
+        {
+          "path": "components/charts/bklit/sparkline-geometry.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/sparkline-geometry.ts"
+        },
+        {
+          "path": "components/charts/bklit/sparkline.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/sparkline.tsx"
+        },
+        {
+          "path": "components/charts/bklit/static-chart-preview-context.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/static-chart-preview-context.tsx"
+        },
+        {
+          "path": "components/charts/bklit/sunburst-breadcrumb.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/sunburst-breadcrumb.tsx"
+        },
+        {
+          "path": "components/charts/bklit/sunburst-center.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/sunburst-center.tsx"
+        },
+        {
+          "path": "components/charts/bklit/sunburst-chart.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/sunburst-chart.tsx"
+        },
+        {
+          "path": "components/charts/bklit/sunburst-context.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/sunburst-context.tsx"
+        },
+        {
+          "path": "components/charts/bklit/sunburst-data.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/sunburst-data.ts"
+        },
+        {
+          "path": "components/charts/bklit/sunburst-hint.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/sunburst-hint.tsx"
+        },
+        {
+          "path": "components/charts/bklit/sunburst-labels.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/sunburst-labels.tsx"
+        },
+        {
+          "path": "components/charts/bklit/sunburst-segment.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/sunburst-segment.tsx"
+        },
+        {
+          "path": "components/charts/bklit/sunburst.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/sunburst.ts"
+        },
+        {
+          "path": "components/charts/bklit/time-series-chart-shell.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/time-series-chart-shell.tsx"
+        },
+        {
+          "path": "components/charts/bklit/tooltip/chart-tooltip.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/tooltip/chart-tooltip.tsx"
+        },
+        {
+          "path": "components/charts/bklit/tooltip/cursor-tooltip-box.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/tooltip/cursor-tooltip-box.tsx"
+        },
+        {
+          "path": "components/charts/bklit/tooltip/date-ticker.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/tooltip/date-ticker.tsx"
+        },
+        {
+          "path": "components/charts/bklit/tooltip/index.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/tooltip/index.ts"
+        },
+        {
+          "path": "components/charts/bklit/tooltip/liquid-glass.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/tooltip/liquid-glass.tsx"
+        },
+        {
+          "path": "components/charts/bklit/tooltip/tooltip-box.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/tooltip/tooltip-box.tsx"
+        },
+        {
+          "path": "components/charts/bklit/tooltip/tooltip-content.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/tooltip/tooltip-content.tsx"
+        },
+        {
+          "path": "components/charts/bklit/tooltip/tooltip-dot.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/tooltip/tooltip-dot.tsx"
+        },
+        {
+          "path": "components/charts/bklit/tooltip/tooltip-indicator.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/tooltip/tooltip-indicator.tsx"
+        },
+        {
+          "path": "components/charts/bklit/tooltip/use-delayed-tooltip-data.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/tooltip/use-delayed-tooltip-data.ts"
+        },
+        {
+          "path": "components/charts/bklit/tooltip/use-velocity-stretch.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/tooltip/use-velocity-stretch.ts"
+        },
+        {
+          "path": "components/charts/bklit/use-animated-band.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/use-animated-band.ts"
+        },
+        {
+          "path": "components/charts/bklit/use-animated-series-path.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/use-animated-series-path.ts"
+        },
+        {
+          "path": "components/charts/bklit/use-animated-y-domains.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/use-animated-y-domains.ts"
+        },
+        {
+          "path": "components/charts/bklit/use-category-slots.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/use-category-slots.ts"
+        },
+        {
+          "path": "components/charts/bklit/use-chart-interaction.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/use-chart-interaction.ts"
+        },
+        {
+          "path": "components/charts/bklit/use-chart-phase-orchestrator.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/use-chart-phase-orchestrator.ts"
+        },
+        {
+          "path": "components/charts/bklit/use-drawn-keys.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/use-drawn-keys.ts"
+        },
+        {
+          "path": "components/charts/bklit/use-enter-complete.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/use-enter-complete.ts"
+        },
+        {
+          "path": "components/charts/bklit/use-grid-shimmer.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/use-grid-shimmer.ts"
+        },
+        {
+          "path": "components/charts/bklit/use-highlight-segment.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/use-highlight-segment.ts"
+        },
+        {
+          "path": "components/charts/bklit/use-hydrated-reduced-motion.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/use-hydrated-reduced-motion.ts"
+        },
+        {
+          "path": "components/charts/bklit/use-mount-progress.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/use-mount-progress.ts"
+        },
+        {
+          "path": "components/charts/bklit/use-resolved-chart-children.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/use-resolved-chart-children.ts"
+        },
+        {
+          "path": "components/charts/bklit/use-scatter-chart-interaction.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/use-scatter-chart-interaction.ts"
+        },
+        {
+          "path": "components/charts/bklit/use-scheduled-tooltip.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/use-scheduled-tooltip.ts"
+        },
+        {
+          "path": "components/charts/bklit/use-value-morph.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/use-value-morph.ts"
+        },
+        {
+          "path": "components/charts/bklit/visx-pattern.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/visx-pattern.tsx"
+        },
+        {
+          "path": "components/charts/bklit/waterfall-chart-example.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/waterfall-chart-example.tsx"
+        },
+        {
+          "path": "components/charts/bklit/waterfall.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/waterfall.ts"
+        },
+        {
+          "path": "components/charts/bklit/weekends.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/weekends.tsx"
+        },
+        {
+          "path": "components/charts/bklit/x-axis-hover.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/x-axis-hover.ts"
+        },
+        {
+          "path": "components/charts/bklit/x-axis.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/x-axis.tsx"
+        },
+        {
+          "path": "components/charts/bklit/y-axis-scales.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/y-axis-scales.ts"
+        },
+        {
+          "path": "components/charts/bklit/y-axis-ticks.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/y-axis-ticks.ts"
+        },
+        {
+          "path": "components/charts/bklit/y-axis.tsx",
+          "type": "registry:component",
+          "target": "components/charts/bklit/y-axis.tsx"
+        },
+        {
+          "path": "components/charts/bklit/y-domain-utils.ts",
+          "type": "registry:component",
+          "target": "components/charts/bklit/y-domain-utils.ts"
+        }
+      ],
+      "name": "bklit",
+      "registryDependencies": [
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Bklit",
+      "type": "registry:component"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/bookings-calendar.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/bookings-calendar.ts"
+        }
+      ],
+      "name": "bookings-calendar-demo",
+      "registryDependencies": [
+        "@code-still/bookings-calendar-screen",
+        "@code-still/theme"
+      ],
+      "title": "Bookings calendar",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/bookings-calendar.tsx",
+          "type": "registry:block",
+          "target": "components/screens/bookings-calendar.tsx"
+        }
+      ],
+      "name": "bookings-calendar-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/content-swap",
+        "@code-still/filter-chips",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/kbd",
+        "@code-still/motion",
+        "@code-still/segmented-control",
+        "@code-still/status-pill",
+        "@code-still/switch",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Bookings calendar",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/branch-graph.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/branch-graph.tsx"
+        }
+      ],
+      "name": "branch-graph-block",
+      "registryDependencies": [
+        "@code-still/avatar",
+        "@code-still/developer-demo",
+        "@code-still/icons",
+        "@code-still/names",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Branch graph",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "files": [
+        {
+          "path": "components/base/breadcrumb.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "breadcrumb",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Breadcrumb",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "charts"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/charts/bridge-chart.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "name": "bridge-chart",
+      "registryDependencies": [
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Bridge chart",
+      "type": "registry:component"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26",
+        "class-variance-authority@^0.7.1"
+      ],
+      "files": [
+        {
+          "path": "components/base/button.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "button",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Button",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "files": [
+        {
+          "path": "components/base/button-group.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "button-group",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Button group",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/base/caesura-button.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "caesura-button",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Caesura button",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/calendar.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "calendar",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/icons",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Calendar",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "charts"
+      ],
+      "files": [
+        {
+          "path": "components/charts/capacity-gauge.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "name": "capacity-gauge",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/use-controllable-state",
+        "@code-still/utils"
+      ],
+      "title": "Capacity gauge",
+      "type": "registry:component"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "files": [
+        {
+          "path": "components/base/card.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "card",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Card",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/charts.ts",
+          "type": "registry:lib",
+          "target": "demo/charts.ts"
+        }
+      ],
+      "name": "charts-demo",
+      "registryDependencies": [
+        "@code-still/theme"
+      ],
+      "title": "Charts",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/chat-composer.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/chat-composer.tsx"
+        }
+      ],
+      "name": "chat-composer-block",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Chat composer",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "charts"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/charts/check-in-graph.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "name": "check-in-graph",
+      "registryDependencies": [
+        "@code-still/focus-layer",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Check in graph",
+      "type": "registry:component"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/checkbox.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "checkbox",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Checkbox",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/code-block.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/code-block.tsx"
+        }
+      ],
+      "name": "code-block-block",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Code block",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/code-entry.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "code-entry",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/spinner",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Code entry",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/collapsible.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "collapsible",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Collapsible",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "files": [
+        {
+          "path": "components/base/colour-field.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "colour-field",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/theme",
+        "@code-still/use-controllable-state",
+        "@code-still/utils"
+      ],
+      "title": "Colour field",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/combobox.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "combobox",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/select",
+        "@code-still/theme",
+        "@code-still/types",
+        "@code-still/utils"
+      ],
+      "title": "Combobox",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/command.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "command",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Command",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/base/content-swap.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "content-swap",
+      "registryDependencies": [
+        "@code-still/motion",
+        "@code-still/theme"
+      ],
+      "title": "Content swap",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/contract-builder.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/contract-builder.ts"
+        }
+      ],
+      "name": "contract-builder-demo",
+      "registryDependencies": [
+        "@code-still/contract-builder-screen",
+        "@code-still/theme"
+      ],
+      "title": "Contract builder",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/contract-builder.tsx",
+          "type": "registry:block",
+          "target": "components/screens/contract-builder.tsx"
+        }
+      ],
+      "name": "contract-builder-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/caesura-button",
+        "@code-still/content-swap",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/segmented-control",
+        "@code-still/spinner",
+        "@code-still/switch",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Contract builder",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "files": [
+        {
+          "path": "components/base/count-badge.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "count-badge",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Count badge",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/dates.ts",
+          "type": "registry:lib",
+          "target": "demo/dates.ts"
+        }
+      ],
+      "name": "dates-demo",
+      "registryDependencies": [
+        "@code-still/theme"
+      ],
+      "title": "Dates",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/deploy-pipeline.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/deploy-pipeline.tsx"
+        }
+      ],
+      "name": "deploy-pipeline-block",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/spinner",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Deploy pipeline",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/developer.ts",
+          "type": "registry:lib",
+          "target": "demo/developer.ts"
+        }
+      ],
+      "name": "developer-demo",
+      "registryDependencies": [
+        "@code-still/theme"
+      ],
+      "title": "Developer",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/dialog.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "dialog",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/theme",
+        "@code-still/types",
+        "@code-still/utils"
+      ],
+      "title": "Dialog",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/diff-viewer.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/diff-viewer.tsx"
+        }
+      ],
+      "name": "diff-viewer-block",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/segmented-control",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Diff viewer",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/doc-editor.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/doc-editor.ts"
+        }
+      ],
+      "name": "doc-editor-demo",
+      "registryDependencies": [
+        "@code-still/doc-editor-screen",
+        "@code-still/theme"
+      ],
+      "title": "Doc editor",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "@tiptap/core",
+        "@tiptap/extension-list",
+        "@tiptap/extensions@^3.35.3",
+        "@tiptap/pm@^3.35.3",
+        "@tiptap/react@^3.35.3",
+        "@tiptap/starter-kit@^3.35.3",
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/doc-editor.tsx",
+          "type": "registry:block",
+          "target": "components/screens/doc-editor.tsx"
+        }
+      ],
+      "name": "doc-editor-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/content-swap",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/popover",
+        "@code-still/segmented-control",
+        "@code-still/switch",
+        "@code-still/textarea",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Doc editor",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/drawer.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "drawer",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/theme",
+        "@code-still/types",
+        "@code-still/utils"
+      ],
+      "title": "Drawer",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "class-variance-authority@^0.7.1"
+      ],
+      "files": [
+        {
+          "path": "components/base/empty.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "empty",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Empty",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/env-editor.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/env-editor.tsx"
+        }
+      ],
+      "name": "env-editor-block",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Env editor",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/error-page.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/error-page.tsx"
+        }
+      ],
+      "name": "error-page-block",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/icons",
+        "@code-still/status-pill",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Error page",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/base/facet-list.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "facet-list",
+      "registryDependencies": [
+        "@code-still/checkbox",
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Facet list",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/field.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "field",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Field",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "files": [
+        {
+          "path": "components/base/file-icon.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "file-icon",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/status-pill",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "File icon",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/file-tree.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/file-tree.tsx"
+        }
+      ],
+      "name": "file-tree-block",
+      "registryDependencies": [
+        "@code-still/developer-demo",
+        "@code-still/icons",
+        "@code-still/switch",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "File tree",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/base/filter-chips.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "filter-chips",
+      "registryDependencies": [
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Filter chips",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/finance-dashboard.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/finance-dashboard.ts"
+        }
+      ],
+      "name": "finance-dashboard-demo",
+      "registryDependencies": [
+        "@code-still/finance-dashboard-screen",
+        "@code-still/theme"
+      ],
+      "title": "Finance dashboard",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/finance-dashboard.tsx",
+          "type": "registry:block",
+          "target": "components/screens/finance-dashboard.tsx"
+        }
+      ],
+      "name": "finance-dashboard-screen",
+      "registryDependencies": [
+        "@code-still/bklit",
+        "@code-still/bridge-chart",
+        "@code-still/button",
+        "@code-still/content-swap",
+        "@code-still/field",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/kbd",
+        "@code-still/motion",
+        "@code-still/segmented-control",
+        "@code-still/slider",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Finance dashboard",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "charts"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/charts/focus-layer.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "name": "focus-layer",
+      "registryDependencies": [
+        "@code-still/bklit",
+        "@code-still/theme"
+      ],
+      "title": "Focus layer",
+      "type": "registry:component"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "files": [
+        {
+          "path": "components/base/frame.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "frame",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Frame",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/front-desk.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/front-desk.ts"
+        }
+      ],
+      "name": "front-desk-demo",
+      "registryDependencies": [
+        "@code-still/front-desk-screen",
+        "@code-still/theme"
+      ],
+      "title": "Front desk",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/front-desk.tsx",
+          "type": "registry:block",
+          "target": "components/screens/front-desk.tsx"
+        }
+      ],
+      "name": "front-desk-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/content-swap",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Front desk",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/base/glide-pill.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "glide-pill",
+      "registryDependencies": [
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Glide pill",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "class-variance-authority@^0.7.1"
+      ],
+      "files": [
+        {
+          "path": "components/base/gradient-avatar.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "gradient-avatar",
+      "registryDependencies": [
+        "@code-still/names",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Gradient avatar",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/help-center.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/help-center.ts"
+        }
+      ],
+      "name": "help-center-demo",
+      "registryDependencies": [
+        "@code-still/help-center-screen",
+        "@code-still/theme"
+      ],
+      "title": "Help center",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/help-center.tsx",
+          "type": "registry:block",
+          "target": "components/screens/help-center.tsx"
+        }
+      ],
+      "name": "help-center-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/content-swap",
+        "@code-still/filter-chips",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/segmented-control",
+        "@code-still/status-pill",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Help center",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/hover-card.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "hover-card",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Hover card",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@keyline-icons/react@^4.0.1"
+      ],
+      "files": [
+        {
+          "path": "components/base/icons.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "icons",
+      "registryDependencies": [
+        "@code-still/theme"
+      ],
+      "title": "Icons",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/inbox-list.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/inbox-list.tsx"
+        }
+      ],
+      "name": "inbox-list-block",
+      "registryDependencies": [
+        "@code-still/gradient-avatar",
+        "@code-still/relative-time",
+        "@code-still/tag",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Inbox list",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/incident-banner.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/incident-banner.tsx"
+        }
+      ],
+      "name": "incident-banner-block",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Incident banner",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26",
+        "class-variance-authority@^0.7.1"
+      ],
+      "files": [
+        {
+          "path": "components/base/input.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "input",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Input",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/invite-accept.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/invite-accept.tsx"
+        }
+      ],
+      "name": "invite-accept-block",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Invite accept",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/invoice-editor.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/invoice-editor.ts"
+        }
+      ],
+      "name": "invoice-editor-demo",
+      "registryDependencies": [
+        "@code-still/invoice-editor-screen",
+        "@code-still/theme"
+      ],
+      "title": "Invoice editor",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/invoice-editor.tsx",
+          "type": "registry:block",
+          "target": "components/screens/invoice-editor.tsx"
+        }
+      ],
+      "name": "invoice-editor-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/caesura-button",
+        "@code-still/calendar",
+        "@code-still/checkbox",
+        "@code-still/content-swap",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/popover",
+        "@code-still/segmented-control",
+        "@code-still/spinner",
+        "@code-still/status-pill",
+        "@code-still/switch",
+        "@code-still/textarea",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Invoice editor",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/issue-tracker.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/issue-tracker.ts"
+        }
+      ],
+      "name": "issue-tracker-demo",
+      "registryDependencies": [
+        "@code-still/issue-tracker-screen",
+        "@code-still/theme"
+      ],
+      "title": "Issue tracker",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/issue-tracker.tsx",
+          "type": "registry:block",
+          "target": "components/screens/issue-tracker.tsx"
+        }
+      ],
+      "name": "issue-tracker-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/checkbox",
+        "@code-still/filter-chips",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/selection-bar-block",
+        "@code-still/signal-bars",
+        "@code-still/textarea",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Issue tracker",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "charts"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/charts/journey-flow.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "name": "journey-flow",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Journey flow",
+      "type": "registry:component"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/kanban-board.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/kanban-board.tsx"
+        }
+      ],
+      "name": "kanban-board-block",
+      "registryDependencies": [
+        "@code-still/count-badge",
+        "@code-still/gradient-avatar",
+        "@code-still/motion",
+        "@code-still/relative-time",
+        "@code-still/signal-bars",
+        "@code-still/status-pill",
+        "@code-still/tag",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Kanban board",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "files": [
+        {
+          "path": "components/base/kbd.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "kbd",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Kbd",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/kpi-strip.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/kpi-strip.tsx"
+        }
+      ],
+      "name": "kpi-strip-block",
+      "registryDependencies": [
+        "@code-still/bklit",
+        "@code-still/number-ticker",
+        "@code-still/stat",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Kpi strip",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/label.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "label",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Label",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "charts"
+      ],
+      "dependencies": [
+        "d3-scale@^4.0.3",
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/charts/lasso-scatter.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "name": "lasso-scatter",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Lasso scatter",
+      "type": "registry:component"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/limit-reached.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/limit-reached.tsx"
+        }
+      ],
+      "name": "limit-reached-block",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/slider",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Limit reached",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "charts"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/charts/live-traffic.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "name": "live-traffic",
+      "registryDependencies": [
+        "@code-still/focus-layer",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Live traffic",
+      "type": "registry:component"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/log-stream.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/log-stream.tsx"
+        }
+      ],
+      "name": "log-stream-block",
+      "registryDependencies": [
+        "@code-still/developer-demo",
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Log stream",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/media-library.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/media-library.ts"
+        }
+      ],
+      "name": "media-library-demo",
+      "registryDependencies": [
+        "@code-still/media-library-screen",
+        "@code-still/theme"
+      ],
+      "title": "Media library",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/media-library.tsx",
+          "type": "registry:block",
+          "target": "components/screens/media-library.tsx"
+        }
+      ],
+      "name": "media-library-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/content-swap",
+        "@code-still/field",
+        "@code-still/file-icon",
+        "@code-still/filter-chips",
+        "@code-still/icons",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/segmented-control",
+        "@code-still/selection-bar-block",
+        "@code-still/slider",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Media library",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/member-directory.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/member-directory.ts"
+        }
+      ],
+      "name": "member-directory-demo",
+      "registryDependencies": [
+        "@code-still/member-directory-screen",
+        "@code-still/theme"
+      ],
+      "title": "Member directory",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/member-directory.tsx",
+          "type": "registry:block",
+          "target": "components/screens/member-directory.tsx"
+        }
+      ],
+      "name": "member-directory-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/checkbox",
+        "@code-still/content-swap",
+        "@code-still/facet-list",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/segmented-control",
+        "@code-still/selection-bar-block",
+        "@code-still/status-pill",
+        "@code-still/tag-input",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Member directory",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/member-inbox.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/member-inbox.ts"
+        }
+      ],
+      "name": "member-inbox-demo",
+      "registryDependencies": [
+        "@code-still/member-inbox-screen",
+        "@code-still/theme"
+      ],
+      "title": "Member inbox",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/member-inbox.tsx",
+          "type": "registry:block",
+          "target": "components/screens/member-inbox.tsx"
+        }
+      ],
+      "name": "member-inbox-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/caesura-button",
+        "@code-still/content-swap",
+        "@code-still/filter-chips",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/notch",
+        "@code-still/segmented-control",
+        "@code-still/status-pill",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Member inbox",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/member-portal.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/member-portal.ts"
+        }
+      ],
+      "name": "member-portal-demo",
+      "registryDependencies": [
+        "@code-still/member-portal-screen",
+        "@code-still/theme"
+      ],
+      "title": "Member portal",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/member-portal.tsx",
+          "type": "registry:block",
+          "target": "components/screens/member-portal.tsx"
+        }
+      ],
+      "name": "member-portal-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/caesura-button",
+        "@code-still/content-swap",
+        "@code-still/field",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/segmented-control",
+        "@code-still/status-pill",
+        "@code-still/switch",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Member portal",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/member-profile.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/member-profile.ts"
+        }
+      ],
+      "name": "member-profile-demo",
+      "registryDependencies": [
+        "@code-still/charts-demo",
+        "@code-still/member-profile-screen",
+        "@code-still/theme"
+      ],
+      "title": "Member profile",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/member-profile.tsx",
+          "type": "registry:block",
+          "target": "components/screens/member-profile.tsx"
+        }
+      ],
+      "name": "member-profile-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/check-in-graph",
+        "@code-still/checkbox",
+        "@code-still/content-swap",
+        "@code-still/field",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/segmented-control",
+        "@code-still/slider",
+        "@code-still/switch",
+        "@code-still/tag-input",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Member profile",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/members.ts",
+          "type": "registry:lib",
+          "target": "demo/members.ts"
+        }
+      ],
+      "name": "members-demo",
+      "registryDependencies": [
+        "@code-still/status-pill",
+        "@code-still/theme"
+      ],
+      "title": "Members",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/members-table.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/members-table.tsx"
+        }
+      ],
+      "name": "members-table-block",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/checkbox",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/pagination",
+        "@code-still/segmented-control",
+        "@code-still/signal-bars",
+        "@code-still/status-pill",
+        "@code-still/table",
+        "@code-still/theme"
+      ],
+      "title": "Members table",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/membership-wizard.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/membership-wizard.tsx"
+        }
+      ],
+      "name": "membership-wizard-block",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/field",
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/number-input",
+        "@code-still/radio-card",
+        "@code-still/radio-group",
+        "@code-still/segmented-control",
+        "@code-still/segmented-progress",
+        "@code-still/switch",
+        "@code-still/theme"
+      ],
+      "title": "Membership wizard",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/menu.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "menu",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/theme",
+        "@code-still/types",
+        "@code-still/utils"
+      ],
+      "title": "Menu",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/meter.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "meter",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/types",
+        "@code-still/utils"
+      ],
+      "title": "Meter",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/base/money-input.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "money-input",
+      "registryDependencies": [
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/use-controllable-state",
+        "@code-still/utils"
+      ],
+      "title": "Money input",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "lib"
+      ],
+      "files": [
+        {
+          "path": "lib/motion.ts",
+          "type": "registry:lib"
+        }
+      ],
+      "name": "motion",
+      "registryDependencies": [
+        "@code-still/theme"
+      ],
+      "title": "Motion",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "lib"
+      ],
+      "files": [
+        {
+          "path": "lib/names.ts",
+          "type": "registry:lib"
+        }
+      ],
+      "name": "names",
+      "registryDependencies": [
+        "@code-still/theme"
+      ],
+      "title": "Names",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/no-results.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/no-results.tsx"
+        }
+      ],
+      "name": "no-results-block",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "No results",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/not-found.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/not-found.tsx"
+        }
+      ],
+      "name": "not-found-block",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/icons",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Not found",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/base/notch.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "notch",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/spinner",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Notch",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/notch-bar.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/notch-bar.tsx"
+        }
+      ],
+      "name": "notch-bar-block",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/notch",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Notch bar",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/notification-center.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/notification-center.tsx"
+        }
+      ],
+      "name": "notification-center-block",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/popover",
+        "@code-still/segmented-control",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Notification center",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/number-input.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "number-input",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Number input",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/base/number-ticker.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "number-ticker",
+      "registryDependencies": [
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Number ticker",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/offline-queue.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/offline-queue.tsx"
+        }
+      ],
+      "name": "offline-queue-block",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/spinner",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Offline queue",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/operations.ts",
+          "type": "registry:lib",
+          "target": "demo/operations.ts"
+        }
+      ],
+      "name": "operations-demo",
+      "registryDependencies": [
+        "@code-still/dates-demo",
+        "@code-still/theme"
+      ],
+      "title": "Operations",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/ops-dashboard.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/ops-dashboard.ts"
+        }
+      ],
+      "name": "ops-dashboard-demo",
+      "registryDependencies": [
+        "@code-still/ops-dashboard-screen",
+        "@code-still/theme"
+      ],
+      "title": "Ops dashboard",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "d3-shape@^3.2.1",
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/ops-dashboard.tsx",
+          "type": "registry:block",
+          "target": "components/screens/ops-dashboard.tsx"
+        }
+      ],
+      "name": "ops-dashboard-screen",
+      "registryDependencies": [
+        "@code-still/bklit",
+        "@code-still/button",
+        "@code-still/content-swap",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/segmented-control",
+        "@code-still/switch",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Ops dashboard",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/otp-input.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "otp-input",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Otp input",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/pagination.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "pagination",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/icons",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Pagination",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "files": [
+        {
+          "path": "components/base/password-field.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "password-field",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/theme",
+        "@code-still/use-controllable-state",
+        "@code-still/utils"
+      ],
+      "title": "Password field",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/password-reset.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/password-reset.tsx"
+        }
+      ],
+      "name": "password-reset-block",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/field",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/motion",
+        "@code-still/password-field",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Password reset",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/payment-failed.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/payment-failed.tsx"
+        }
+      ],
+      "name": "payment-failed-block",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/icons",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Payment failed",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/payments.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/payments.ts"
+        }
+      ],
+      "name": "payments-demo",
+      "registryDependencies": [
+        "@code-still/payments-screen",
+        "@code-still/theme"
+      ],
+      "title": "Payments",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/payments.tsx",
+          "type": "registry:block",
+          "target": "components/screens/payments.tsx"
+        }
+      ],
+      "name": "payments-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/caesura-button",
+        "@code-still/checkbox",
+        "@code-still/content-swap",
+        "@code-still/filter-chips",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/money-input",
+        "@code-still/motion",
+        "@code-still/segmented-control",
+        "@code-still/selection-bar-block",
+        "@code-still/spinner",
+        "@code-still/status-pill",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Payments",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/base/permission-picker.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "permission-picker",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/checkbox",
+        "@code-still/collapsible",
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/popover",
+        "@code-still/segmented-control",
+        "@code-still/switch",
+        "@code-still/theme",
+        "@code-still/tooltip",
+        "@code-still/utils"
+      ],
+      "title": "Permission picker",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/base/phone-field.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "phone-field",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Phone field",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/popover.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "popover",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Popover",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/progress.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "progress",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/types",
+        "@code-still/utils"
+      ],
+      "title": "Progress",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "files": [
+        {
+          "path": "components/base/property-list.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "property-list",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Property list",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/quote-composer.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/quote-composer.ts"
+        }
+      ],
+      "name": "quote-composer-demo",
+      "registryDependencies": [
+        "@code-still/quote-composer-screen",
+        "@code-still/theme"
+      ],
+      "title": "Quote composer",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/quote-composer.tsx",
+          "type": "registry:block",
+          "target": "components/screens/quote-composer.tsx"
+        }
+      ],
+      "name": "quote-composer-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/caesura-button",
+        "@code-still/content-swap",
+        "@code-still/field",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/segmented-control",
+        "@code-still/slider",
+        "@code-still/spinner",
+        "@code-still/switch",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Quote composer",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "files": [
+        {
+          "path": "components/base/radio-card.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "radio-card",
+      "registryDependencies": [
+        "@code-still/radio-group",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Radio card",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/radio-group.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "radio-group",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Radio group",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "charts"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/charts/range-histogram.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "name": "range-histogram",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/use-controllable-state",
+        "@code-still/utils"
+      ],
+      "title": "Range histogram",
+      "type": "registry:component"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/base/rating.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "rating",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/use-controllable-state",
+        "@code-still/utils"
+      ],
+      "title": "Rating",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/receivables.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/receivables.ts"
+        }
+      ],
+      "name": "receivables-demo",
+      "registryDependencies": [
+        "@code-still/receivables-screen",
+        "@code-still/theme"
+      ],
+      "title": "Receivables",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/receivables.tsx",
+          "type": "registry:block",
+          "target": "components/screens/receivables.tsx"
+        }
+      ],
+      "name": "receivables-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/caesura-button",
+        "@code-still/checkbox",
+        "@code-still/content-swap",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/kbd",
+        "@code-still/motion",
+        "@code-still/segmented-control",
+        "@code-still/selection-bar-block",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Receivables",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/record-header.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/record-header.tsx"
+        }
+      ],
+      "name": "record-header-block",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/count-badge",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/menu",
+        "@code-still/stage-stepper",
+        "@code-still/status-pill",
+        "@code-still/tabs",
+        "@code-still/tag",
+        "@code-still/theme"
+      ],
+      "title": "Record header",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "files": [
+        {
+          "path": "components/base/relative-time.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "relative-time",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/use-now",
+        "@code-still/utils"
+      ],
+      "title": "Relative time",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/request-access.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/request-access.tsx"
+        }
+      ],
+      "name": "request-access-block",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/textarea",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Request access",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "charts"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/charts/retention-grid.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "name": "retention-grid",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Retention grid",
+      "type": "registry:component"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "d3-shape@^3.2.1"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/revenue-card.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/revenue-card.tsx"
+        }
+      ],
+      "name": "revenue-card-block",
+      "registryDependencies": [
+        "@code-still/bklit",
+        "@code-still/number-ticker",
+        "@code-still/segmented-control",
+        "@code-still/stat",
+        "@code-still/theme"
+      ],
+      "title": "Revenue card",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/room-board.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/room-board.ts"
+        }
+      ],
+      "name": "room-board-demo",
+      "registryDependencies": [
+        "@code-still/room-board-screen",
+        "@code-still/theme"
+      ],
+      "title": "Room board",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/room-board.tsx",
+          "type": "registry:block",
+          "target": "components/screens/room-board.tsx"
+        }
+      ],
+      "name": "room-board-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/content-swap",
+        "@code-still/icons",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/segmented-control",
+        "@code-still/switch",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Room board",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/sales-pipeline.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/sales-pipeline.ts"
+        }
+      ],
+      "name": "sales-pipeline-demo",
+      "registryDependencies": [
+        "@code-still/sales-pipeline-screen",
+        "@code-still/theme"
+      ],
+      "title": "Sales pipeline",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/sales-pipeline.tsx",
+          "type": "registry:block",
+          "target": "components/screens/sales-pipeline.tsx"
+        }
+      ],
+      "name": "sales-pipeline-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/calendar",
+        "@code-still/content-swap",
+        "@code-still/filter-chips",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/money-input",
+        "@code-still/motion",
+        "@code-still/number-input",
+        "@code-still/number-ticker",
+        "@code-still/popover",
+        "@code-still/segmented-control",
+        "@code-still/slot-picker",
+        "@code-still/stage-stepper",
+        "@code-still/status-pill",
+        "@code-still/textarea",
+        "@code-still/theme",
+        "@code-still/tooltip",
+        "@code-still/utils"
+      ],
+      "title": "Sales pipeline",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/save-bar.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/save-bar.tsx"
+        }
+      ],
+      "name": "save-bar-block",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/icons",
+        "@code-still/kbd",
+        "@code-still/motion",
+        "@code-still/spinner",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Save bar",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/scroll-area.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "scroll-area",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Scroll area",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/search-results.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/search-results.ts"
+        }
+      ],
+      "name": "search-results-demo",
+      "registryDependencies": [
+        "@code-still/search-results-screen",
+        "@code-still/theme"
+      ],
+      "title": "Search results",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/search-results.tsx",
+          "type": "registry:block",
+          "target": "components/screens/search-results.tsx"
+        }
+      ],
+      "name": "search-results-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/status-pill",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Search results",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26",
+        "class-variance-authority@^0.7.1"
+      ],
+      "files": [
+        {
+          "path": "components/base/segmented-control.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "segmented-control",
+      "registryDependencies": [
+        "@code-still/glide-pill",
+        "@code-still/theme",
+        "@code-still/types",
+        "@code-still/use-controllable-state",
+        "@code-still/utils"
+      ],
+      "title": "Segmented control",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "files": [
+        {
+          "path": "components/base/segmented-progress.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "segmented-progress",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Segmented progress",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26",
+        "class-variance-authority@^0.7.1"
+      ],
+      "files": [
+        {
+          "path": "components/base/select.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "select",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/theme",
+        "@code-still/types",
+        "@code-still/utils"
+      ],
+      "title": "Select",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/selection-bar.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/selection-bar.tsx"
+        }
+      ],
+      "name": "selection-bar-block",
+      "registryDependencies": [
+        "@code-still/kbd",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Selection bar",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/separator.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "separator",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Separator",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/settings.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/settings.ts"
+        }
+      ],
+      "name": "settings-demo",
+      "registryDependencies": [
+        "@code-still/settings-screen",
+        "@code-still/theme"
+      ],
+      "title": "Settings",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/settings.tsx",
+          "type": "registry:block",
+          "target": "components/screens/settings.tsx"
+        }
+      ],
+      "name": "settings-screen",
+      "registryDependencies": [
+        "@code-still/alert-dialog",
+        "@code-still/button",
+        "@code-still/checkbox",
+        "@code-still/content-swap",
+        "@code-still/dialog",
+        "@code-still/field",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/meter",
+        "@code-still/motion",
+        "@code-still/save-bar-block",
+        "@code-still/segmented-control",
+        "@code-still/switch",
+        "@code-still/tag-input",
+        "@code-still/textarea",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Settings",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "files": [
+        {
+          "path": "components/base/shortcut-hints.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "shortcut-hints",
+      "registryDependencies": [
+        "@code-still/kbd",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Shortcut hints",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/shortcut-sheet.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/shortcut-sheet.tsx"
+        }
+      ],
+      "name": "shortcut-sheet-block",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/dialog",
+        "@code-still/icons",
+        "@code-still/kbd",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Shortcut sheet",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/sign-in-flow.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/sign-in-flow.tsx"
+        }
+      ],
+      "name": "sign-in-flow-block",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/code-entry",
+        "@code-still/field",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/motion",
+        "@code-still/radio-card",
+        "@code-still/radio-group",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Sign in flow",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "files": [
+        {
+          "path": "components/base/signal-bars.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "signal-bars",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Signal bars",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/base/signature-pad.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "signature-pad",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/icons",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Signature pad",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "files": [
+        {
+          "path": "components/base/skeleton.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "skeleton",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Skeleton",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26",
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/base/slider.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "slider",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/types",
+        "@code-still/utils"
+      ],
+      "title": "Slider",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "files": [
+        {
+          "path": "components/base/slot-picker.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "slot-picker",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/use-controllable-state",
+        "@code-still/utils"
+      ],
+      "title": "Slot picker",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/space-planner.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/space-planner.ts"
+        }
+      ],
+      "name": "space-planner-demo",
+      "registryDependencies": [
+        "@code-still/names",
+        "@code-still/space-planner-screen",
+        "@code-still/theme"
+      ],
+      "title": "Space planner",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/space-planner.tsx",
+          "type": "registry:block",
+          "target": "components/screens/space-planner.tsx"
+        }
+      ],
+      "name": "space-planner-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/content-swap",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/names",
+        "@code-still/number-input",
+        "@code-still/number-ticker",
+        "@code-still/segmented-control",
+        "@code-still/selection-bar-block",
+        "@code-still/status-pill",
+        "@code-still/textarea",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Space planner",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "files": [
+        {
+          "path": "components/base/spinner.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "spinner",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Spinner",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "files": [
+        {
+          "path": "components/base/split-button.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "split-button",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/icons",
+        "@code-still/menu",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Split button",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "files": [
+        {
+          "path": "components/base/stage-stepper.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "stage-stepper",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Stage stepper",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "files": [
+        {
+          "path": "components/base/stat.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "stat",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Stat",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/status-page.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/status-page.tsx"
+        }
+      ],
+      "name": "status-page-block",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/theme",
+        "@code-still/uptime-strip",
+        "@code-still/utils"
+      ],
+      "title": "Status page",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "class-variance-authority@^0.7.1"
+      ],
+      "files": [
+        {
+          "path": "components/base/status-pill.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "status-pill",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Status pill",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "files": [
+        {
+          "path": "components/base/suggested-edits.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "suggested-edits",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/kbd",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Suggested edits",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/switch.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "switch",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Switch",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "files": [
+        {
+          "path": "components/base/table.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "table",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Table",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/tabs.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "tabs",
+      "registryDependencies": [
+        "@code-still/glide-pill",
+        "@code-still/theme",
+        "@code-still/types",
+        "@code-still/use-controllable-state",
+        "@code-still/utils"
+      ],
+      "title": "Tabs",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "files": [
+        {
+          "path": "components/base/tag.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "tag",
+      "registryDependencies": [
+        "@code-still/status-pill",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Tag",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/base/tag-input.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "tag-input",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/use-controllable-state",
+        "@code-still/utils"
+      ],
+      "title": "Tag input",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/task-planner.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/task-planner.ts"
+        }
+      ],
+      "name": "task-planner-demo",
+      "registryDependencies": [
+        "@code-still/task-planner-screen",
+        "@code-still/theme"
+      ],
+      "title": "Task planner",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/task-planner.tsx",
+          "type": "registry:block",
+          "target": "components/screens/task-planner.tsx"
+        }
+      ],
+      "name": "task-planner-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/checkbox",
+        "@code-still/content-swap",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/segmented-control",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Task planner",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/team-chat.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/team-chat.ts"
+        }
+      ],
+      "name": "team-chat-demo",
+      "registryDependencies": [
+        "@code-still/team-chat-screen",
+        "@code-still/theme"
+      ],
+      "title": "Team chat",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/team-chat.tsx",
+          "type": "registry:block",
+          "target": "components/screens/team-chat.tsx"
+        }
+      ],
+      "name": "team-chat-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/chat-composer-block",
+        "@code-still/checkbox",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/kbd",
+        "@code-still/motion",
+        "@code-still/popover",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Team chat",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/team.ts",
+          "type": "registry:lib",
+          "target": "demo/team.ts"
+        }
+      ],
+      "name": "team-demo",
+      "registryDependencies": [
+        "@code-still/theme"
+      ],
+      "title": "Team",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/team-week.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/team-week.ts"
+        }
+      ],
+      "name": "team-week-demo",
+      "registryDependencies": [
+        "@code-still/team-week-screen",
+        "@code-still/theme"
+      ],
+      "title": "Team week",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/team-week.tsx",
+          "type": "registry:block",
+          "target": "components/screens/team-week.tsx"
+        }
+      ],
+      "name": "team-week-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/content-swap",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/kbd",
+        "@code-still/motion",
+        "@code-still/segmented-control",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Team week",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/terminal.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/terminal.tsx"
+        }
+      ],
+      "name": "terminal-block",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Terminal",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/textarea.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "textarea",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Textarea",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "providers"
+      ],
+      "dependencies": [
+        "next-themes@^0.4.6"
+      ],
+      "files": [
+        {
+          "path": "components/providers/theme-provider.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "name": "theme-provider",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/use-theme-hotkey"
+      ],
+      "title": "Theme provider",
+      "type": "registry:component"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/toast.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "toast",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Toast",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26",
+        "class-variance-authority@^0.7.1"
+      ],
+      "files": [
+        {
+          "path": "components/base/toggle.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "toggle",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Toggle",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/toolbar.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "toolbar",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/theme",
+        "@code-still/toggle",
+        "@code-still/utils"
+      ],
+      "title": "Toolbar",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/tooltip.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "tooltip",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Tooltip",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "charts"
+      ],
+      "dependencies": [
+        "d3-shape@^3.2.1",
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/charts/turning-donut.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "name": "turning-donut",
+      "registryDependencies": [
+        "@code-still/focus-layer",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Turning donut",
+      "type": "registry:component"
+    },
+    {
+      "categories": [
+        "lib"
+      ],
+      "files": [
+        {
+          "path": "lib/types.ts",
+          "type": "registry:lib"
+        }
+      ],
+      "name": "types",
+      "registryDependencies": [
+        "@code-still/theme"
+      ],
+      "title": "Types",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/base/upload-queue.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "upload-queue",
+      "registryDependencies": [
+        "@code-still/file-icon",
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Upload queue",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "charts"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/charts/uptime-strip.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "name": "uptime-strip",
+      "registryDependencies": [
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Uptime strip",
+      "type": "registry:component"
+    },
+    {
+      "categories": [
+        "hooks"
+      ],
+      "files": [
+        {
+          "path": "hooks/use-controllable-state.ts",
+          "type": "registry:hook"
+        }
+      ],
+      "name": "use-controllable-state",
+      "registryDependencies": [
+        "@code-still/theme"
+      ],
+      "title": "Use controllable state",
+      "type": "registry:hook"
+    },
+    {
+      "categories": [
+        "hooks"
+      ],
+      "files": [
+        {
+          "path": "hooks/use-now.ts",
+          "type": "registry:hook"
+        }
+      ],
+      "name": "use-now",
+      "registryDependencies": [
+        "@code-still/theme"
+      ],
+      "title": "Use now",
+      "type": "registry:hook"
+    },
+    {
+      "categories": [
+        "hooks"
+      ],
+      "files": [
+        {
+          "path": "hooks/use-theme-hotkey.ts",
+          "type": "registry:hook"
+        }
+      ],
+      "name": "use-theme-hotkey",
+      "registryDependencies": [
+        "@code-still/theme"
+      ],
+      "title": "Use theme hotkey",
+      "type": "registry:hook"
+    },
+    {
+      "categories": [
+        "lib"
+      ],
+      "dependencies": [
+        "clsx@^2.1.1",
+        "tailwind-merge@^3.7.3"
+      ],
+      "files": [
+        {
+          "path": "lib/utils.ts",
+          "type": "registry:lib"
+        }
+      ],
+      "name": "utils",
+      "registryDependencies": [
+        "@code-still/theme"
+      ],
+      "title": "Utils",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/webhook-inspector.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/webhook-inspector.tsx"
+        }
+      ],
+      "name": "webhook-inspector-block",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Webhook inspector",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/workflow-replay.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/workflow-replay.ts"
+        }
+      ],
+      "name": "workflow-replay-demo",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/workflow-replay-screen"
+      ],
+      "title": "Workflow replay",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/workflow-replay.tsx",
+          "type": "registry:block",
+          "target": "components/screens/workflow-replay.tsx"
+        }
+      ],
+      "name": "workflow-replay-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/content-swap",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/kbd",
+        "@code-still/motion",
+        "@code-still/segmented-control",
+        "@code-still/status-pill",
+        "@code-still/switch",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Workflow replay",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/workspace.ts",
+          "type": "registry:lib",
+          "target": "demo/workspace.ts"
+        }
+      ],
+      "name": "workspace-demo",
+      "registryDependencies": [
+        "@code-still/theme"
+      ],
+      "title": "Workspace",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/worst.ts",
+          "type": "registry:lib",
+          "target": "demo/worst.ts"
+        }
+      ],
+      "name": "worst-demo",
+      "registryDependencies": [
+        "@code-still/theme"
+      ],
+      "title": "Worst",
+      "type": "registry:lib"
+    }
+  ],
+  "name": "code-still"
+}

@@ -11,7 +11,7 @@ import { BarXAxis } from "@/components/charts/bklit/bar-x-axis";
 import { Grid } from "@/components/charts/bklit/grid";
 import { ChartTooltip } from "@/components/charts/bklit/tooltip/chart-tooltip";
 import { XAxis } from "@/components/charts/bklit/x-axis";
-import { CaesuraMark, EventMarks, EventNote, type FocusEvent, FocusPicker, focusTones } from "@/components/charts/focus-layer";
+import { CaesuraMark, calmTooltip, EventMarks, EventNote, type FocusEvent, FocusPicker, focusTones } from "@/components/charts/focus-layer";
 import { bookingsByMonth, revenueByMonth } from "@/demo/workspace";
 
 const AREA_KEYS = ["mrr", "collected"];
@@ -21,8 +21,7 @@ const AREA_EVENTS: FocusEvent[] = [
   { at: 6, title: "Riverside opened floor 2" },
 ];
 const BAR_EVENTS: FocusEvent[] = [{ at: 3, title: "Room hours in every plan" }];
-/** No glow: crisp dots with a gap around them, and a pill that sits in the surface. */
-const QUIET = { datePillClassName: "bg-secondary text-foreground shadow-xs", dotHaloScale: 0, dotStrokeWidth: 2 } as const;
+
 
 /** Side by side: the charts as they are, and the same charts with the MSW layer on top. */
 export function ChartsTrial() {
@@ -46,7 +45,7 @@ export function ChartsTrial() {
             <EventMarks events={AREA_EVENTS} />
             <CaesuraMark events={AREA_EVENTS} />
             <FocusPicker onFocus={setAreaFocus} />
-            <ChartTooltip {...QUIET} showCrosshair={false}>
+            <ChartTooltip {...calmTooltip} showCrosshair={false}>
               <EventNote events={AREA_EVENTS} />
             </ChartTooltip>
           </AreaChart>
@@ -64,7 +63,7 @@ export function ChartsTrial() {
             <BarXAxis />
             <EventMarks events={BAR_EVENTS} />
             <FocusPicker onFocus={setBarFocus} />
-            <ChartTooltip {...QUIET}>
+            <ChartTooltip {...calmTooltip}>
               <EventNote events={BAR_EVENTS} />
             </ChartTooltip>
           </BarChart>

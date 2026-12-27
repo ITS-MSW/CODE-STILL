@@ -13,6 +13,13 @@ export interface FocusEvent {
 }
 
 const NO_EVENTS: FocusEvent[] = [];
+
+/**
+ * ChartTooltip props for the MSW look: crisp dots with a clear ring and no
+ * glow halo, and a date pill that sits in the surface instead of a white
+ * lamp. Spread onto `<ChartTooltip {...calmTooltip}>`.
+ */
+export const calmTooltip = { datePillClassName: "bg-secondary text-foreground shadow-xs", dotHaloScale: 0, dotStrokeWidth: 2 } as const;
 const INK = ["var(--chart-ink-1)", "var(--chart-ink-2)", "var(--chart-ink-3)"];
 
 /** Violet for the series in focus, ink for the rest. */

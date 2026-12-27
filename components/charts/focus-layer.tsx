@@ -1,0 +1,128 @@
+"use client";
+
+import * as React from "react";
+import { selectTooltipData, useChartHoverSelector, useChartHoverStore, useChartStable } from "@/components/charts/bklit/chart-context";
+
+/** Something that happened at one point of a chart's data. */
+export interface FocusEvent {
+  /** Index of the data point it belongs to. */
+  at: number;
+  title: string;
+}
+
+const INK = ["var(--chart-ink-1)", "var(--chart-ink-2)", "var(--chart-ink-3)"];
+
+/** Violet for the series in focus, ink for the rest. */
+export function focusTones(keys: string[], focus: string): Record<string, string> {
+  let ink = 0;
+  return Object.fromEntries(keys.map((k) => [k, k === focus ? "var(--chart-focus)" : (INK[ink++ % INK.length] ?? "var(--chart-ink-1)")]));
+}
+
+/** Where a data point sits on the x axis, for time charts and bar charts. */
+function useX() {
+  const { barScale, data, xScale } = useChartStable();
+  return (i: number) => {
+    if (barScale) {
+      const label = barScale.domain()[i];
+      return label === undefined ? null : (barScale(label) ?? 0) + barScale.bandwidth() / 2;
+    }
+    const d = data[i]?.date;
+    return d instanceof Date || typeof d === "string" || typeof d === "number" ? xScale(new Date(d)) : null;
+  };
+}
+
+/**
+ * Small diamonds on the x axis where something happened. The one under
+ * the crosshair fills violet and draws a faint guide up the plot; what
+ * happened shows in the tooltip through `EventNote`. Adds no text.
+ */
+export function EventMarks({ events }: { events: FocusEvent[] }) {
+  const { innerHeight } = useChartStable();
+  const tooltipData = useChartHoverSelector(selectTooltipData);
+  const x = useX();
+  return (
+    <g aria-hidden pointerEvents="none">
+      {events.map((e) => {
+        const cx = x(e.at);
+        if (cx === null) return null;
+        const on = tooltipData?.index === e.at;
+        return (
+          <g key={`${e.at}-${e.title}`}>
+            <line stroke="var(--chart-focus)" strokeDasharray="2 3" strokeOpacity={on ? 0.5 : 0} style={{ transition: "stroke-opacity var(--duration-base) var(--ease-out)" }} x1={cx} x2={cx} y1={0} y2={innerHeight} />
+            <rect
+              height={7}
+              rx={1.5}
+              style={{
+                fill: on ? "var(--chart-focus)" : "var(--background)",
+                stroke: on ? "var(--chart-focus)" : "var(--muted-foreground)",
+                transform: `rotate(45deg) scale(${on ? 1.35 : 1})`,
+                transformBox: "fill-box",
+                transformOrigin: "center",
+                transition: "fill var(--duration-base) var(--ease-out), stroke var(--duration-base) var(--ease-out), transform var(--duration-base) var(--ease-out)",
+              }}
+              width={7}
+              x={cx - 3.5}
+              y={innerHeight - 3.5}
+            />
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+/** The line inside the tooltip that says what happened at this point. */
+export function EventNote({ events }: { events: FocusEvent[] }) {
+  const tooltipData = useChartHoverSelector(selectTooltipData);
+  const e = events.find((x) => x.at === tooltipData?.index);
+  if (!e) return null;
+  return (
+    <span className="mt-1.5 flex items-center gap-1.5 border-t pt-1.5 text-xs">
+      <span aria-hidden className="size-1.5 rotate-45 rounded-[1px] bg-(--chart-focus)" />
+      {e.title}
+    </span>
+  );
+}
+
+/**
+ * Click near a series and it takes the violet. Reads the crosshair's own
+ * positions, so it adds nothing to the plot and leaves hover untouched.
+ */
+export function FocusPicker({ onFocus }: { onFocus: (key: string) => void }) {
+  const { margin } = useChartStable();
+  const store = useChartHoverStore();
+  const pick = React.useRef(onFocus);
+  const [g, setG] = React.useState<SVGGElement | null>(null);
+  // Some charts clear the crosshair as the press starts, so keep the last one.
+  const last = React.useRef<ReturnType<typeof selectTooltipData>>(null);
+  React.useEffect(() => {
+    pick.current = onFocus;
+  });
+  React.useEffect(() => {
+    if (!store) return;
+    return store.subscribe(() => {
+      const t = store.getSnapshot().tooltipData;
+      if (t) last.current = t;
+    });
+  }, [store]);
+  React.useEffect(() => {
+    const svg = g?.ownerSVGElement;
+    if (!svg) return;
+    const onClick = (e: MouseEvent) => {
+      const t = store?.getSnapshot().tooltipData ?? last.current;
+      if (!t) return;
+      const rect = svg.getBoundingClientRect();
+      const px = e.clientX - rect.left - margin.left;
+      const py = e.clientY - rect.top - margin.top;
+      const xs = Object.entries(t.xPositions ?? {});
+      const ys = Object.entries(t.yPositions);
+      // Grouped bars sit side by side, so go by x; lines and areas by y.
+      const spread = new Set(xs.map(([, v]) => Math.round(v))).size > 1;
+      const near = (spread ? xs.map(([k, v]) => [k, Math.abs(v - px)] as const) : ys.map(([k, v]) => [k, Math.abs(v - py)] as const)).toSorted((a, b) => a[1] - b[1])[0];
+      if (near) pick.current(near[0]);
+    };
+    svg.addEventListener("click", onClick);
+    return () => svg.removeEventListener("click", onClick);
+  }, [g, margin.left, margin.top, store]);
+  return <g aria-hidden ref={setG} />;
+}

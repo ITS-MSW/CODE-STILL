@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
+import type { FocusEvent } from "@/components/charts/focus-layer";
 import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -16,8 +17,14 @@ export interface LiveTrafficProps {
   every?: number;
   /** What is being counted, like "people through the doors". */
   noun: string;
+  /** Moments worth a mark under their minute; `at` is the minute of the day. Shown in the readout on hover. */
+  events?: FocusEvent[];
   className?: string;
 }
+
+const NO_EVENTS: FocusEvent[] = [];
+/** How far the bars beside the hovered one step aside, in px. */
+const GAP = 2;
 
 const clock = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 
@@ -25,9 +32,11 @@ const clock = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")
  * A live count, a bar a minute, sliding in from the right. Point at it
  * and it holds still so you can read a bar, while a badge counts the
  * minutes that arrived meanwhile; let go and it catches up in one smooth
- * slide. Focus it and press Space to hold it from the keyboard.
+ * slide. Focus it and press Space to hold it from the keyboard. The
+ * newest bar in view is violet and the rest ink; the bar you point at
+ * stays as it is while the bars beside it step aside.
  */
-export function LiveTraffic({ read, startAt, span = 30, every = 2000, noun, className }: LiveTrafficProps) {
+export function LiveTraffic({ read, startAt, span = 30, every = 2000, noun, events = NO_EVENTS, className }: LiveTrafficProps) {
   const [head, setHead] = React.useState(startAt);
   const [held, setHeld] = React.useState<number | null>(null);
   const [hover, setHover] = React.useState<number | null>(null);
@@ -39,13 +48,15 @@ export function LiveTraffic({ read, startAt, span = 30, every = 2000, noun, clas
   }, [every]);
 
   const end = held ?? head;
-  const minutes = Array.from({ length: span }, (_, i) => end - span + 1 + i);
+  const minutes = Array.from({ length: Math.max(1, span) }, (_, i) => end - Math.max(1, span) + 1 + i);
   const counts = minutes.map(read);
   const tallest = Math.max(...counts, 12);
   const latest = read(head);
   const lastFive = Array.from({ length: 5 }, (_, i) => read(head - i)).reduce((a, b) => a + b, 0);
   const waiting = held !== null ? head - held : 0;
   const shown = hover !== null ? { count: read(hover), minute: hover } : null;
+  const notes = hover !== null ? events.filter((e) => e.at === hover) : NO_EVENTS;
+  const marked = new Set(events.map((e) => e.at));
 
   const hold = () => setHeld((h) => h ?? head);
   const release = () => {
@@ -56,15 +67,23 @@ export function LiveTraffic({ read, startAt, span = 30, every = 2000, noun, clas
   return (
     <div className={cn("flex flex-col gap-3", className)}>
       <div className="flex items-baseline justify-between gap-3">
-        <div aria-live="off" className="flex items-baseline gap-2">
+        <div aria-live="off" className="flex min-w-0 items-baseline gap-2">
           <span className="font-semibold text-2xl tabular-nums">{shown ? shown.count : latest}</span>
-          <span className="text-muted-foreground text-xs">
+          <span className="min-w-0 truncate text-muted-foreground text-xs">
             {shown ? `${noun} at ${clock(shown.minute)}` : `${noun} this minute · ${lastFive} in the last 5`}
           </span>
+          {notes.map((e) => (
+            <span className="flex min-w-0 items-baseline gap-1.5 text-xs" key={e.title}>
+              <span aria-hidden className="size-1.5 shrink-0 -translate-y-px rotate-45 rounded-[1px] bg-(--chart-focus)" />
+              <span className="truncate" title={e.title}>
+                {e.title}
+              </span>
+            </span>
+          ))}
         </div>
         <span
           className={cn(
-            "flex items-center gap-1.5 rounded-full px-2 py-0.5 text-2xs transition-colors",
+            "flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-2xs transition-colors",
             held !== null ? "bg-muted text-foreground" : "text-muted-foreground",
           )}
         >
@@ -93,10 +112,7 @@ export function LiveTraffic({ read, startAt, span = 30, every = 2000, noun, clas
           {minutes.map((m, i) => (
             <motion.div
               animate={{ opacity: 1, scaleY: 1 }}
-              className={cn(
-                "h-full flex-1 origin-bottom",
-                hover !== null && hover !== m && "opacity-40",
-              )}
+              className="h-full flex-1 origin-bottom"
               exit={{ opacity: 0, transition: { duration: duration.fast } }}
               initial={{ opacity: 0, scaleY: reduce ? 1 : 0.2 }}
               key={m}
@@ -104,11 +120,36 @@ export function LiveTraffic({ read, startAt, span = 30, every = 2000, noun, clas
               onPointerEnter={() => setHover(m)}
               transition={{ duration: duration.slow, ease: ease.out }}
             >
-              <div className="flex h-full flex-col justify-end">
-                <div
-                  className={cn("rounded-t-[3px] transition-[height] duration-(--duration-slow)", m === head ? "bg-chart-1" : "bg-chart-1/45")}
-                  style={{ height: `${(counts[i] / tallest) * 100}%` }}
-                />
+              {/* The gap and the dim live on the inner column: the outer one belongs to the layout animation. */}
+              <div
+                className="flex h-full flex-col gap-1"
+                style={{
+                  opacity: hover !== null && hover !== m ? 0.75 : 1,
+                  transform: hover !== null && !reduce ? `translateX(${Math.sign(m - hover) * GAP}px)` : undefined,
+                  transition: "transform var(--duration-fast) var(--ease-out), opacity var(--duration-fast) var(--ease-out)",
+                }}
+              >
+                <div className="flex min-h-0 flex-1 flex-col justify-end">
+                  <div
+                    className={cn("rounded-t-[3px] transition-[height] duration-(--duration-slow)", m === end ? "bg-(--chart-focus)" : "bg-(--chart-ink-1)")}
+                    style={{ height: `${(counts[i] / tallest) * 100}%` }}
+                  />
+                </div>
+                {events.length > 0 && (
+                  <span className="flex h-2 shrink-0 justify-center">
+                    {marked.has(m) && (
+                      <span
+                        className="size-[7px] rounded-[1.5px] border"
+                        style={{
+                          backgroundColor: hover === m ? "var(--chart-focus)" : "var(--background)",
+                          borderColor: hover === m ? "var(--chart-focus)" : "var(--muted-foreground)",
+                          transform: `rotate(45deg) scale(${hover === m ? 1.2 : 1})`,
+                          transition: "background-color var(--duration-base) var(--ease-out), border-color var(--duration-base) var(--ease-out), transform var(--duration-base) var(--ease-out)",
+                        }}
+                      />
+                    )}
+                  </span>
+                )}
               </div>
             </motion.div>
           ))}

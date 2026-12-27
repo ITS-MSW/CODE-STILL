@@ -1,20 +1,25 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, animate, type MotionValue, motion, useMotionValue, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Button } from "@/components/base/button";
 import { Calendar } from "@/components/base/calendar";
 import { ContentSwap } from "@/components/base/content-swap";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
+import { Spinner } from "@/components/base/spinner";
 import {
   CalendarIcon,
+  CheckIcon,
   ChevronDownIcon,
   ChevronsUpDownIcon,
   CopyIcon,
   EllipsisIcon,
+  GripVerticalIcon,
+  HistoryIcon,
   MonitorIcon,
   PlusIcon,
   ReceiptIcon,
+  ShieldAlertIcon,
   SmartphoneIcon,
   TagIcon,
   Trash2Icon,
@@ -25,6 +30,7 @@ import { Kbd } from "@/components/base/kbd";
 import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from "@/components/base/menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/base/popover";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
+import { StatusPill, type StatusTone } from "@/components/base/status-pill";
 import { duration, ease, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -157,13 +163,37 @@ const qtyText = (n: number) => (Number.isInteger(n) ? String(n) : String(round2(
 const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && Boolean(t.closest("input, textarea, [contenteditable]"));
 const lineOf = (t: EventTarget | null) => (t instanceof HTMLElement ? (t.closest("[data-line]")?.getAttribute("data-line") ?? null) : null);
 
-function figures(lines: Line[]) {
+const EU = new Set(["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE"]);
+type Regime = "domestic" | "reverse" | "export";
+/** Who pays the VAT: we charge it at home and to people, an EU business abroad reverse charges it, outside the EU there's none. */
+const regimeOf = (m: InvoiceMember, home: string): Regime => (!m.business || m.country === home ? "domestic" : EU.has(m.country) ? "reverse" : "export");
+const REGIME: Record<Regime, { label: string; tone: StatusTone }> = {
+  domestic: { label: "VAT charged", tone: "gray" },
+  export: { label: "Outside the EU, no VAT", tone: "blue" },
+  reverse: { label: "Reverse charge", tone: "violet" },
+};
+const REGIME_NOTE: Record<Regime, string | null> = {
+  domestic: null,
+  export: "Service supplied to a business outside the EU. No VAT charged.",
+  reverse: "VAT reverse charged to the customer, Article 196 of Council Directive 2006/112/EC.",
+};
+/** VAT numbers start with the country code (Greece uses EL), then 8 to 12 letters and digits. */
+const vatValid = (country: string, text: string) => new RegExp(`^${country === "GR" ? "EL" : country}[0-9A-Z]{8,12}$`).test(text.replace(/[\s.-]/g, "").toUpperCase());
+const move = <T,>(list: T[], from: number, to: number) => {
+  const next = [...list];
+  const [item] = next.splice(from, 1);
+  if (item !== undefined) next.splice(to, 0, item);
+  return next;
+};
+const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
+
+function figures(lines: Line[], charge = true) {
   const subtotal = round2(lines.reduce((n, l) => n + netOf(l), 0));
   const exact = lines.reduce((n, l) => n + exactOf(l), 0);
   const discounts = round2(lines.reduce((n, l) => n + round2(l.quantity * l.price) - netOf(l), 0));
   const byRate = new Map<number, number>();
   for (const l of lines) byRate.set(l.vat, round2((byRate.get(l.vat) ?? 0) + netOf(l)));
-  const rates = [...byRate.entries()].toSorted((a, b) => b[0] - a[0]).map(([rate, base]) => ({ base, rate, vat: round2((base * rate) / 100) }));
+  const rates = [...byRate.entries()].toSorted((a, b) => b[0] - a[0]).map(([rate, base]) => ({ base, rate, vat: charge ? round2((base * rate) / 100) : 0 }));
   const vat = round2(rates.reduce((n, r) => n + r.vat, 0));
   return { discounts, rates, rounding: round2(subtotal - round2(exact)), subtotal, total: round2(subtotal + vat), vat };
 }
@@ -190,10 +220,22 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
   const [device, setDevice] = React.useState<Device>("desktop");
   const [hot, setHot] = React.useState<string | null>(null);
   const [toast, setToast] = React.useState<Toast | null>(null);
+  const [vatNumbers, setVatNumbers] = React.useState<Record<string, string>>({});
+  const [vatDraft, setVatDraft] = React.useState("");
+  const [vatCheck, setVatCheck] = React.useState<"idle" | "checking" | "bad">("idle");
+  const [dragging, setDragging] = React.useState<string | null>(null);
+  const [said, setSaid] = React.useState("");
+  const dragY = useMotionValue(0);
+  const drag = React.useRef<{ id: string; pointer: number; startY: number; startTop: number; lastY: number; moved: boolean } | null>(null);
+  const rows = React.useRef(new Map<string, HTMLDivElement>());
 
   const member = members.find((m) => m.id === memberKey) ?? members[0];
+  const vatNumber = vatNumbers[member.id] ?? member.vatNumber;
+  const regime = regimeOf(member, seller.country);
+  const needsVat = regime === "reverse" && !vatNumber;
+  const unbilled = (member.unbilled ?? []).filter((u) => !lines.some((l) => l.usageId === u.id));
   const due = addDays(issued, terms);
-  const f = figures(lines);
+  const f = figures(lines, regime === "domestic");
   const money = React.useCallback(
     (n: number) => new Intl.NumberFormat("en-IE", { currency, minimumFractionDigits: 2, style: "currency" }).format(n).replace("-", "−"),
     [currency],
@@ -270,6 +312,90 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
     }
   };
 
+  const switchMember = (id: string) => {
+    if (id === member.id) return;
+    const before = { key: member.id, lines };
+    const dropped = lines.filter((l) => l.usageId);
+    setMemberKey(id);
+    setVatDraft("");
+    setVatCheck("idle");
+    if (dropped.length) {
+      setLines((all) => all.filter((l) => !l.usageId));
+      say(`Took off ${dropped.length} usage ${dropped.length === 1 ? "line" : "lines"} from ${member.name}`, () => {
+        setMemberKey(before.key);
+        setLines(before.lines);
+      });
+    }
+  };
+  const bill = (u: InvoiceUsage[]) => {
+    const fresh = u.map((x) => ({ description: x.description, discount: 0, id: nextId(), price: x.price, quantity: x.quantity, unit: x.unit, usageId: x.id, vat: x.vat }));
+    setLines((all) => [...all, ...fresh]);
+  };
+  const checkVat = () => {
+    const text = vatDraft.replace(/[\s.-]/g, "").toUpperCase();
+    if (!vatValid(member.country, text)) return setVatCheck("bad");
+    setVatCheck("checking");
+    const who = member;
+    setTimeout(
+      () => {
+        setVatNumbers((all) => ({ ...all, [who.id]: text }));
+        setVatCheck("idle");
+        setVatDraft("");
+        say(`VAT number saved to ${who.name}`);
+      },
+      reduce ? 0 : 900,
+    );
+  };
+
+  // Reordering: by pointer on the grip, or Alt+Arrow keys.
+  const shift = (id: string, by: number) => {
+    const from = lines.findIndex((l) => l.id === id);
+    const to = Math.max(0, Math.min(lines.length - 1, from + by));
+    if (from < 0 || from === to) return;
+    setLines((all) => move(all, from, to));
+    setSaid(`Moved to ${to + 1} of ${lines.length}`);
+  };
+  const follow = () => {
+    const d = drag.current;
+    const el = d && rows.current.get(d.id);
+    if (!d || !el) return;
+    dragY.set(d.lastY - d.startY - (el.offsetTop - d.startTop));
+  };
+  const onGripDown = (id: string, e: React.PointerEvent<HTMLButtonElement>) => {
+    const el = rows.current.get(id);
+    if (e.button !== 0 || !el) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { id, lastY: e.clientY, moved: false, pointer: e.pointerId, startTop: el.offsetTop, startY: e.clientY };
+  };
+  const onGripMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const d = drag.current;
+    const el = d && rows.current.get(d.id);
+    if (!d || !el || e.pointerId !== d.pointer) return;
+    d.lastY = e.clientY;
+    if (!d.moved) {
+      if (Math.abs(e.clientY - d.startY) < 4) return;
+      d.moved = true;
+      setDragging(d.id);
+    }
+    const centre = d.startTop + (e.clientY - d.startY) + el.offsetHeight / 2;
+    const others = lines.filter((l) => l.id !== d.id);
+    const to = others.filter((l) => {
+      const r = rows.current.get(l.id);
+      return r && r.offsetTop + r.offsetHeight / 2 < centre;
+    }).length;
+    const from = lines.findIndex((l) => l.id === d.id);
+    if (to !== from) setLines((all) => move(all, all.findIndex((l) => l.id === d.id), to));
+    follow();
+  };
+  const onGripUp = () => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d?.moved) return;
+    animate(dragY, 0, reduce ? { duration: 0 } : spring.snappy).then(() => setDragging(null));
+    setSaid(`Moved to ${lines.findIndex((l) => l.id === d.id) + 1} of ${lines.length}`);
+  };
+  React.useLayoutEffect(follow);
+
   const groups = [...new Set(catalog.map((c) => c.group))];
 
   return (
@@ -312,20 +438,70 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
                 <ChevronsUpDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
               </MenuTrigger>
               <MenuContent className="w-(--anchor-width)">
-                <MenuRadioGroup onValueChange={(v) => setMemberKey(String(v))} value={member.id}>
+                <MenuRadioGroup onValueChange={(v) => switchMember(String(v))} value={member.id}>
                   {members.map((m) => (
                     <MenuRadioItem key={m.id} value={m.id}>
                       <GradientAvatar name={m.name} size="sm" />
                       <span className="truncate">{m.name}</span>
                       <span className="ml-auto pl-3 text-muted-foreground text-xs">{countryName(m.country)}</span>
+                      {regimeOf(m, seller.country) === "reverse" && !(vatNumbers[m.id] ?? m.vatNumber) && <ShieldAlertIcon aria-label="VAT number missing" className="size-3.5 text-warning-foreground" />}
                     </MenuRadioItem>
                   ))}
                 </MenuRadioGroup>
               </MenuContent>
             </Menu>
-            <p className="truncate px-1 text-muted-foreground text-xs">
-              {member.address.join(", ")}, {countryName(member.country)}
-            </p>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-muted-foreground text-xs">
+              <span className="min-w-0 truncate">
+                {member.address.join(", ")}, {countryName(member.country)}
+              </span>
+              {vatNumber && <span className="font-mono">{vatNumber}</span>}
+              <StatusPill className="ml-auto" tone={REGIME[regime].tone}>
+                {REGIME[regime].label}
+              </StatusPill>
+            </div>
+            <AnimatePresence initial={false}>
+              {needsVat && (
+                <motion.div
+                  animate={{ height: "auto", opacity: 1 }}
+                  className="overflow-hidden"
+                  exit={{ height: 0, opacity: 0 }}
+                  initial={reduce ? false : { height: 0, opacity: 0 }}
+                  transition={{ duration: duration.base, ease: ease.out }}
+                >
+                  <form
+                    className="mt-1 flex flex-col gap-2 rounded-xl border border-warning/40 bg-warning/8 p-3 text-sm"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      checkVat();
+                    }}
+                  >
+                    <p className="flex items-center gap-2">
+                      <ShieldAlertIcon className="size-4 shrink-0 text-warning-foreground" />
+                      Reverse charge needs {member.name}&apos;s VAT number
+                    </p>
+                    <div className="flex gap-2">
+                      <Input
+                        aria-invalid={vatCheck === "bad" || undefined}
+                        aria-label={`VAT number for ${member.name}`}
+                        className={cn("bg-background font-mono", vatCheck === "bad" && "border-destructive/50")}
+                        disabled={vatCheck === "checking"}
+                        onChange={(e) => {
+                          setVatDraft(e.target.value);
+                          if (vatCheck === "bad") setVatCheck("idle");
+                        }}
+                        placeholder={`${member.country === "GR" ? "EL" : member.country}0123456789`}
+                        value={vatDraft}
+                      />
+                      <Button disabled={!vatDraft.trim() || vatCheck === "checking"} type="submit" variant="outline">
+                        {vatCheck === "checking" ? <Spinner className="size-3.5" /> : <CheckIcon className="size-3.5" variant="stroke" />}
+                        {vatCheck === "checking" ? "Checking" : "Check and save"}
+                      </Button>
+                    </div>
+                    {vatCheck === "bad" && <p className="text-destructive-foreground text-xs">Doesn&apos;t look like a {countryName(member.country)} VAT number</p>}
+                  </form>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
           {/* Number, dates, terms */}
@@ -442,10 +618,23 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
               </div>
             )}
 
-            <div className="flex flex-col gap-1.5">
+            <div className="relative flex flex-col gap-1.5">
               <AnimatePresence initial={false}>
-                {lines.map((l) => (
+                {lines.toSorted(byId).map((l) => (
                   <LineRow
+                    drag={{
+                      dragging: dragging === l.id,
+                      onDown: (e) => onGripDown(l.id, e),
+                      onKey: (e) => {
+                        if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+                        e.preventDefault();
+                        shift(l.id, e.key === "ArrowUp" ? -1 : 1);
+                      },
+                      onMove: onGripMove,
+                      onUp: onGripUp,
+                      order: lines.findIndex((x) => x.id === l.id),
+                      y: dragY,
+                    }}
                     hot={hot === l.id}
                     key={l.id}
                     line={l}
@@ -458,10 +647,18 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
                       if (el) fields.current.set(l.id, el);
                       else fields.current.delete(l.id);
                     }}
+                    rowRef={(el) => {
+                      if (el) rows.current.set(l.id, el);
+                      else rows.current.delete(l.id);
+                    }}
+                    usage={l.usageId ? member.unbilled?.find((u) => u.id === l.usageId)?.detail : undefined}
                     vatRates={vatRates}
                   />
                 ))}
               </AnimatePresence>
+              <span aria-live="polite" className="sr-only">
+                {said}
+              </span>
             </div>
 
             {lines.length === 0 && (
@@ -478,8 +675,61 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
             )}
           </div>
 
+          {/* Usage not billed yet */}
+          <AnimatePresence initial={false}>
+            {unbilled.length > 0 && (
+              <motion.div
+                animate={{ opacity: 1 }}
+                className="flex flex-col rounded-xl border border-dashed"
+                exit={{ opacity: 0 }}
+                initial={reduce ? false : { opacity: 0 }}
+                key={member.id}
+                transition={{ duration: duration.base }}
+              >
+                <div className="flex items-center gap-2 px-3 pt-2.5 pb-1.5">
+                  <HistoryIcon className="size-3.5 text-muted-foreground" />
+                  <h2 className="mr-auto font-medium text-sm">
+                    Unbilled usage <span className="text-muted-foreground tabular-nums">{money(unbilled.reduce((n, u) => n + round2(u.quantity * u.price), 0))}</span>
+                  </h2>
+                  {unbilled.length > 1 && (
+                    <Button onClick={() => bill(unbilled)} size="xs" variant="ghost">
+                      Add all
+                    </Button>
+                  )}
+                </div>
+                <ul className="flex flex-col pb-1">
+                  <AnimatePresence initial={false}>
+                    {unbilled.map((u) => (
+                      <motion.li
+                        animate={{ height: "auto", opacity: 1 }}
+                        className="overflow-hidden"
+                        exit={{ height: 0, opacity: 0 }}
+                        initial={reduce ? false : { height: 0, opacity: 0 }}
+                        key={u.id}
+                        transition={{ duration: duration.base, ease: ease.out }}
+                      >
+                        <div className="flex items-center gap-3 px-3 py-1.5">
+                          <span className="flex min-w-0 flex-1 flex-col">
+                            <span className="truncate text-sm">{u.description}</span>
+                            <span className="truncate text-muted-foreground text-xs">
+                              {u.detail} · {qtyText(u.quantity)} × {money(u.price)}
+                            </span>
+                          </span>
+                          <span className="text-sm tabular-nums">{money(round2(u.quantity * u.price))}</span>
+                          <Button aria-label={`Add ${u.description}`} onClick={() => bill([u])} size="icon" variant="outline">
+                            <PlusIcon className="size-3.5" />
+                          </Button>
+                        </div>
+                      </motion.li>
+                    ))}
+                  </AnimatePresence>
+                </ul>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
           {/* Totals */}
-          <Totals className="ml-auto w-full max-w-xs" f={f} money={money} />
+          <Totals className="ml-auto w-full max-w-xs" f={f} money={money} regime={regime} />
         </div>
 
         <footer className="flex items-center gap-3 border-t bg-card/40 px-5 py-3">
@@ -487,6 +737,11 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
             <span className="text-muted-foreground text-xs">Total due {longDate(due)}</span>
             <span className="font-semibold text-lg tabular-nums tracking-tight">{money(f.total)}</span>
           </div>
+          {needsVat && (
+            <span className="flex items-center gap-1.5 text-warning-foreground text-xs">
+              <ShieldAlertIcon className="size-3.5" /> VAT number needed to send
+            </span>
+          )}
         </footer>
       </section>
 
@@ -504,7 +759,7 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-5 lg:p-8">
           <ContentSwap className={cn("mx-auto", device === "phone" ? "w-[22rem] max-w-full" : "w-full max-w-[40rem]")} id={device}>
-            <Paper due={due} f={f} hot={hot} issued={issued} lines={lines} member={member} money={money} number={number} seller={seller} />
+            <Paper due={due} f={f} hot={hot} issued={issued} lines={lines} member={member} money={money} number={number} regime={regime} seller={seller} vatNumber={vatNumber} />
           </ContentSwap>
         </div>
       </aside>
@@ -608,8 +863,22 @@ function NumberCell({
   );
 }
 
+interface LineDrag {
+  /** Where the line sits in the invoice, while its element keeps a stable place in the DOM. */
+  order: number;
+  dragging: boolean;
+  y: MotionValue<number>;
+  onDown: (e: React.PointerEvent<HTMLButtonElement>) => void;
+  onMove: (e: React.PointerEvent<HTMLButtonElement>) => void;
+  onUp: () => void;
+  onKey: (e: React.KeyboardEvent<HTMLButtonElement>) => void;
+}
+
 interface LineRowProps {
   line: Line;
+  drag: LineDrag;
+  usage?: string;
+  rowRef: (el: HTMLDivElement | null) => void;
   money: (n: number) => string;
   vatRates: number[];
   hot: boolean;
@@ -620,7 +889,7 @@ interface LineRowProps {
   register: (el: HTMLInputElement | null) => void;
 }
 
-function LineRow({ line: l, money, vatRates, hot, onPatch, onDuplicate, onRemove, onHot, register }: LineRowProps) {
+function LineRow({ line: l, drag, usage, rowRef, money, vatRates, hot, onPatch, onDuplicate, onRemove, onHot, register }: LineRowProps) {
   const reduce = useReducedMotion();
   const amount = netOf(l);
   const rounded = Math.abs(exactOf(l) - amount) > 1e-9;
@@ -628,27 +897,38 @@ function LineRow({ line: l, money, vatRates, hot, onPatch, onDuplicate, onRemove
     <motion.div
       animate={{ opacity: 1, y: 0 }}
       className={cn(
-        "group/line flex flex-col gap-1.5 rounded-xl border bg-card p-2 transition-[border-color,box-shadow] duration-(--duration-fast) focus-within:border-ring/50",
+        "group/line relative flex flex-col gap-1.5 rounded-xl border bg-card p-2 transition-[border-color,box-shadow] duration-(--duration-fast) focus-within:border-ring/50",
         hot && "border-border-strong",
+        drag.dragging && "z-10 border-border-strong shadow-lg",
       )}
       data-line={l.id}
       exit={{ opacity: 0, transition: { duration: duration.fast } }}
       initial={reduce ? false : { opacity: 0, y: -4 }}
-      layout={reduce ? false : "position"}
+      layout={reduce || drag.dragging ? false : "position"}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && onHot(false)}
       onFocus={() => onHot(true)}
       onPointerEnter={() => onHot(true)}
       onPointerLeave={(e) => !e.currentTarget.contains(document.activeElement) && onHot(false)}
+      ref={rowRef}
+      style={{ order: drag.order, y: drag.dragging ? drag.y : 0 }}
       transition={reduce ? { duration: 0 } : spring.smooth}
     >
       <div className="grid grid-cols-[1.75rem_minmax(0,1fr)_1.75rem] items-center gap-2 sm:grid-cols-[1.75rem_minmax(0,1fr)_4.5rem_6.5rem_6.5rem_1.75rem]">
         <button
-          aria-label={`Line ${l.description || "blank"}. Delete removes it`}
-          className="focus-ring flex size-7 items-center justify-center rounded-md text-muted-foreground/60 transition-colors hover:bg-accent hover:text-foreground"
+          aria-label={`Line ${drag.order + 1}, ${l.description || "blank"}. Drag or Alt+Arrow keys to move, Delete removes it`}
+          className={cn(
+            "focus-ring flex size-7 touch-none items-center justify-center rounded-md text-muted-foreground/60 transition-colors hover:bg-accent hover:text-foreground",
+            drag.dragging ? "cursor-grabbing bg-accent text-foreground" : "cursor-grab",
+          )}
           data-grip=""
+          onKeyDown={drag.onKey}
+          onLostPointerCapture={drag.onUp}
+          onPointerDown={drag.onDown}
+          onPointerMove={drag.onMove}
+          onPointerUp={drag.onUp}
           type="button"
         >
-          <span aria-hidden className="size-1.5 rounded-full bg-current" />
+          <GripVerticalIcon className="size-3.5" variant="stroke" />
         </button>
         <Input aria-label="Description" onChange={(e) => onPatch({ description: e.target.value })} placeholder="What it's for" ref={register} value={l.description} />
         <div className="col-span-2 col-start-2 grid grid-cols-3 gap-2 sm:contents">
@@ -709,7 +989,12 @@ function LineRow({ line: l, money, vatRates, hot, onPatch, onDuplicate, onRemove
             )}
           </PopoverContent>
         </Popover>
-        <span className="ml-auto truncate pr-1 text-muted-foreground">
+        {usage && (
+          <span className="flex min-w-0 items-center gap-1 truncate text-muted-foreground">
+            <HistoryIcon className="size-3 shrink-0" /> {usage}
+          </span>
+        )}
+        <span className="ml-auto shrink-0 truncate pr-1 text-muted-foreground">
           {qtyText(l.quantity)} {l.unit}
           {l.quantity === 1 ? "" : "s"}
         </span>
@@ -718,14 +1003,16 @@ function LineRow({ line: l, money, vatRates, hot, onPatch, onDuplicate, onRemove
   );
 }
 
-function Totals({ f, money, className }: { f: Figures; money: (n: number) => string; className?: string }) {
+function Totals({ f, money, regime, className }: { f: Figures; money: (n: number) => string; regime: Regime; className?: string }) {
   return (
     <dl className={cn("flex flex-col gap-1.5 text-sm", className)}>
       <Row label="Subtotal" value={money(f.subtotal)} />
       {f.discounts > 0 && <Row label="Discounts included" muted value={`−${money(f.discounts)}`} />}
-      {f.rates.map((r) => (
-        <Row key={r.rate} label={`VAT ${r.rate}% on ${money(r.base)}`} value={money(r.vat)} />
-      ))}
+      {regime === "domestic" ? (
+        f.rates.map((r) => <Row key={r.rate} label={`VAT ${r.rate}% on ${money(r.base)}`} value={money(r.vat)} />)
+      ) : (
+        <Row label={regime === "reverse" ? "VAT, reverse charged" : "VAT, outside the EU"} value={money(0)} />
+      )}
       {f.rounding !== 0 && <Row label="Line rounding" muted value={`${f.rounding > 0 ? "+" : ""}${money(f.rounding)}`} />}
       <div className="mt-1 flex items-baseline justify-between border-t pt-2.5">
         <dt className="font-medium">Total</dt>
@@ -753,11 +1040,13 @@ interface PaperProps {
   lines: Line[];
   f: Figures;
   hot: string | null;
+  regime: Regime;
+  vatNumber?: string;
   money: (n: number) => string;
 }
 
 /** The invoice as the member receives it. Lays itself out by its own width. */
-function Paper({ seller, member, number, issued, due, lines, f, hot, money }: PaperProps) {
+function Paper({ seller, member, number, issued, due, lines, f, hot, regime, vatNumber, money }: PaperProps) {
   return (
     <article className="@container flex flex-col gap-6 rounded-xl border bg-card p-6 text-card-foreground text-sm shadow-lg @lg:p-9">
       <header className="flex flex-col gap-4 @lg:flex-row @lg:items-start @lg:justify-between">
@@ -785,6 +1074,7 @@ function Paper({ seller, member, number, issued, due, lines, f, hot, money }: Pa
             <span key={a}>{a}</span>
           ))}
           <span>{countryName(member.country)}</span>
+          {vatNumber && <span className="text-muted-foreground">VAT {vatNumber}</span>}
         </div>
         <div className="flex flex-col gap-0.5">
           <span className="text-muted-foreground">Issued</span>
@@ -817,18 +1107,21 @@ function Paper({ seller, member, number, issued, due, lines, f, hot, money }: Pa
               <span className="block truncate">{l.description || "Untitled line"}</span>
               {l.discount > 0 && <span className="block text-muted-foreground text-xs">Includes {qtyText(l.discount)}% off</span>}
               <span className="block text-muted-foreground text-xs tabular-nums @lg:hidden">
-                {qtyText(l.quantity)} × {money(l.price)} · VAT {l.vat}%
+                {qtyText(l.quantity)} × {money(l.price)}
+                {regime === "domestic" && ` · VAT ${l.vat}%`}
               </span>
             </span>
             <span className="hidden text-right tabular-nums @lg:block">{qtyText(l.quantity)}</span>
             <span className="hidden text-right tabular-nums @lg:block">{money(l.price)}</span>
-            <span className="hidden text-right text-muted-foreground tabular-nums @lg:block">{l.vat}%</span>
+            <span className="hidden text-right text-muted-foreground tabular-nums @lg:block">{regime === "domestic" ? `${l.vat}%` : regime === "reverse" ? "RC" : "—"}</span>
             <span className="text-right tabular-nums">{money(netOf(l))}</span>
           </div>
         ))}
       </div>
 
-      <Totals className="w-full @lg:ml-auto @lg:max-w-72" f={f} money={money} />
+      <Totals className="w-full @lg:ml-auto @lg:max-w-72" f={f} money={money} regime={regime} />
+
+      {REGIME_NOTE[regime] && <p className="rounded-md bg-muted px-3 py-2 text-muted-foreground text-xs">{REGIME_NOTE[regime]}</p>}
 
       <footer className="flex flex-col gap-1 border-t pt-4 text-muted-foreground text-xs">
         <span>

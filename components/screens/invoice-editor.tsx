@@ -2,8 +2,9 @@
 
 import { AnimatePresence, animate, type MotionValue, motion, useMotionValue, useReducedMotion } from "motion/react";
 import * as React from "react";
-import { Button } from "@/components/base/button";
+import { Button, buttonVariants } from "@/components/base/button";
 import { Calendar } from "@/components/base/calendar";
+import { Checkbox } from "@/components/base/checkbox";
 import { ContentSwap } from "@/components/base/content-swap";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
 import { Spinner } from "@/components/base/spinner";
@@ -16,9 +17,12 @@ import {
   EllipsisIcon,
   GripVerticalIcon,
   HistoryIcon,
+  LinkIcon,
+  MessageSquareQuoteIcon,
   MonitorIcon,
   PlusIcon,
   ReceiptIcon,
+  Repeat2Icon,
   ShieldAlertIcon,
   SmartphoneIcon,
   TagIcon,
@@ -30,6 +34,8 @@ import { Kbd } from "@/components/base/kbd";
 import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from "@/components/base/menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/base/popover";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
+import { Switch } from "@/components/base/switch";
+import { Textarea } from "@/components/base/textarea";
 import { StatusPill, type StatusTone } from "@/components/base/status-pill";
 import { duration, ease, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -139,6 +145,8 @@ export interface InvoiceEditorProps {
 
 type Line = Omit<InvoiceLineDraft, "discount"> & { id: string; discount: number; usageId?: string };
 type Device = "desktop" | "phone";
+type Mode = "invoice" | "credit";
+type Settle = "next" | "refund";
 type Toast = { id: number; text: string; undo?: () => void };
 
 const TERMS = [
@@ -147,6 +155,7 @@ const TERMS = [
   { days: 30, label: "30 days" },
 ];
 const DISCOUNTS = [0, 5, 10, 15, 25];
+const REASONS = ["Double-booked room", "Service outage", "Price correction", "Cancelled before start"];
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const exactOf = (l: Line) => l.quantity * l.price * (1 - l.discount / 100);
@@ -155,6 +164,21 @@ const addDays = (iso: string, days: number) => {
   const d = new Date(`${iso}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
+};
+const addMonths = (iso: string, months: number) => {
+  const d = new Date(`${iso}T12:00:00Z`);
+  const day = d.getUTCDate();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + months);
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(day, last));
+  return d.toISOString().slice(0, 10);
+};
+/** Splits a total into instalments that always add up: the first ones can be set, the last takes the rest. */
+const splitTotal = (total: number, count: number, set: (number | null)[]) => {
+  const even = Math.floor((total / count) * 100) / 100;
+  const firsts = Array.from({ length: count - 1 }, (_, i) => set[i] ?? even);
+  return [...firsts, round2(total - firsts.reduce((n, a) => n + a, 0))];
 };
 const longDate = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC", year: "numeric" });
 const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
@@ -185,7 +209,6 @@ const move = <T,>(list: T[], from: number, to: number) => {
   if (item !== undefined) next.splice(to, 0, item);
   return next;
 };
-const byId = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id);
 
 function figures(lines: Line[], charge = true) {
   const subtotal = round2(lines.reduce((n, l) => n + netOf(l), 0));
@@ -206,14 +229,23 @@ function figures(lines: Line[], charge = true) {
  * change, at desktop or phone width. N adds a line, Cmd or Ctrl+D
  * duplicates the focused one, Delete removes it with undo.
  */
-export function InvoiceEditor({ currency, seller, members, memberId, catalog, lines: start, vatRates, sequence, used, today, className }: InvoiceEditorProps) {
+export function InvoiceEditor({ currency, seller, members, memberId, catalog, lines: start, vatRates, sequence, creditSequence, used, snippets: savedSnippets, today, className }: InvoiceEditorProps) {
   const reduce = useReducedMotion();
   const root = React.useRef<HTMLDivElement>(null);
   const counter = React.useRef(start.length);
   const fields = React.useRef(new Map<string, HTMLInputElement>());
   const [lines, setLines] = React.useState<Line[]>(() => start.map((l, i) => ({ ...l, discount: l.discount ?? 0, id: `l${i + 1}` })));
   const [memberKey, setMemberKey] = React.useState(memberId);
-  const [number, setNumber] = React.useState(`${sequence.prefix}${sequence.next}`);
+  const [mode, setMode] = React.useState<Mode>("invoice");
+  const [numbers, setNumbers] = React.useState<Record<Mode, string>>({ credit: `${creditSequence.prefix}${creditSequence.next}`, invoice: `${sequence.prefix}${sequence.next}` });
+  const [creditOf, setCreditOf] = React.useState<string | null>(null);
+  const [picks, setPicks] = React.useState<Record<string, number>>({});
+  const [reason, setReason] = React.useState(REASONS[0] ?? "");
+  const [settle, setSettle] = React.useState<Settle>("next");
+  const [payLink, setPayLink] = React.useState(true);
+  const [split, setSplit] = React.useState<{ on: boolean; count: number; set: (number | null)[] }>({ count: 2, on: false, set: [] });
+  const [note, setNote] = React.useState("");
+  const [snippets, setSnippets] = React.useState(savedSnippets);
   const [issued, setIssued] = React.useState(today);
   const [dateOpen, setDateOpen] = React.useState(false);
   const [terms, setTerms] = React.useState(14);
@@ -224,6 +256,8 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
   const [vatDraft, setVatDraft] = React.useState("");
   const [vatCheck, setVatCheck] = React.useState<"idle" | "checking" | "bad">("idle");
   const [dragging, setDragging] = React.useState<string | null>(null);
+  // While a line is dragged, the DOM keeps the order it had when the drag began, so the pointer capture holds; CSS order shows the new one.
+  const [frozen, setFrozen] = React.useState<string[] | null>(null);
   const [said, setSaid] = React.useState("");
   const dragY = useMotionValue(0);
   const drag = React.useRef<{ id: string; pointer: number; startY: number; startTop: number; lastY: number; moved: boolean } | null>(null);
@@ -234,20 +268,31 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
   const regime = regimeOf(member, seller.country);
   const needsVat = regime === "reverse" && !vatNumber;
   const unbilled = (member.unbilled ?? []).filter((u) => !lines.some((l) => l.usageId === u.id));
+  const credit = mode === "credit";
+  const seq = credit ? creditSequence : sequence;
+  const number = numbers[mode];
+  const setNumber = (v: string) => setNumbers((all) => ({ ...all, [mode]: v }));
+  const past = member.invoices?.find((i) => i.number === creditOf) ?? member.invoices?.[0];
+  const creditLines: Line[] = (past?.lines ?? [])
+    .filter((pl) => picks[pl.id])
+    .map((pl) => ({ description: pl.description, discount: 0, id: `c-${pl.id}`, price: pl.price, quantity: -(picks[pl.id] ?? 0), unit: pl.unit, vat: pl.vat }));
+  const shownLines = credit ? creditLines : lines;
   const due = addDays(issued, terms);
-  const f = figures(lines, regime === "domestic");
+  const f = figures(shownLines, regime === "domestic");
+  const plan = split.on && !credit ? splitTotal(f.total, split.count, split.set).map((amount, i) => ({ amount, date: addMonths(due, i) })) : [];
+  const planBad = plan.some((x) => x.amount <= 0);
   const money = React.useCallback(
     (n: number) => new Intl.NumberFormat("en-IE", { currency, minimumFractionDigits: 2, style: "currency" }).format(n).replace("-", "−"),
     [currency],
   );
 
-  const expected = `${sequence.prefix}${sequence.next}`;
+  const expected = `${seq.prefix}${seq.next}`;
   const numberIssue = !number.trim()
     ? { text: "Needs a number", tone: "bad" as const }
     : used.includes(number.trim())
       ? { text: `${number.trim()} is already used`, tone: "bad" as const }
       : number.trim() !== expected
-        ? { text: `Leaves a gap after ${sequence.prefix}${sequence.next - 1}`, tone: "warn" as const }
+        ? { text: `Leaves a gap after ${seq.prefix}${seq.next - 1}`, tone: "warn" as const }
         : null;
 
   React.useEffect(() => {
@@ -297,12 +342,13 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
   const onKey = (e: React.KeyboardEvent) => {
     const typing = isTyping(e.target);
     const id = lineOf(e.target);
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "d" && id) {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "d" && id && !credit) {
       e.preventDefault();
       return duplicate(id);
     }
     if (e.key === "Escape" && typing) return (e.target as HTMLElement).blur();
     if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (credit) return;
     if (e.key === "n" || e.key === "N") {
       e.preventDefault();
       addLine();
@@ -317,6 +363,8 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
     const before = { key: member.id, lines };
     const dropped = lines.filter((l) => l.usageId);
     setMemberKey(id);
+    setCreditOf(null);
+    setPicks({});
     setVatDraft("");
     setVatCheck("idle");
     if (dropped.length) {
@@ -376,6 +424,7 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
       if (Math.abs(e.clientY - d.startY) < 4) return;
       d.moved = true;
       setDragging(d.id);
+      setFrozen(lines.map((l) => l.id));
     }
     const centre = d.startTop + (e.clientY - d.startY) + el.offsetHeight / 2;
     const others = lines.filter((l) => l.id !== d.id);
@@ -391,7 +440,10 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
     const d = drag.current;
     drag.current = null;
     if (!d?.moved) return;
-    animate(dragY, 0, reduce ? { duration: 0 } : spring.snappy).then(() => setDragging(null));
+    animate(dragY, 0, reduce ? { duration: 0 } : spring.snappy).then(() => {
+      setDragging(null);
+      setFrozen(null);
+    });
     setSaid(`Moved to ${lines.findIndex((l) => l.id === d.id) + 1} of ${lines.length}`);
   };
   React.useLayoutEffect(follow);
@@ -409,8 +461,15 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
       <section aria-label="Invoice" className="flex min-h-0 min-w-0 flex-col">
         <header className="flex items-center gap-3 border-b px-5 py-3.5">
           <ReceiptIcon className="size-4 text-muted-foreground" />
-          <h1 className="mr-auto truncate font-semibold text-base tracking-tight">New invoice</h1>
-          <span className="font-mono text-muted-foreground text-xs">{number || "—"}</span>
+          <h1 className="mr-auto truncate font-semibold text-base tracking-tight">{credit ? "New credit note" : "New invoice"}</h1>
+          <SegmentedControl aria-label="Kind" onValueChange={(v) => v && setMode(v as Mode)} value={mode}>
+            <SegmentedControlItem size="sm" value="invoice">
+              Invoice
+            </SegmentedControlItem>
+            <SegmentedControlItem size="sm" value="credit">
+              Credit note
+            </SegmentedControlItem>
+          </SegmentedControl>
         </header>
 
         <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-5">
@@ -562,179 +621,381 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
               </Popover>
             </div>
             <div className="col-span-2 flex flex-col gap-1.5 sm:col-span-1">
-              <span className="text-muted-foreground text-xs">
-                Terms · due <span className="text-foreground tabular-nums">{longDate(due)}</span>
-              </span>
-              <SegmentedControl aria-label="Payment terms" onValueChange={(v) => v && setTerms(Number(v))} value={String(terms)}>
-                {TERMS.map((t) => (
-                  <SegmentedControlItem key={t.days} value={String(t.days)}>
-                    {t.label}
-                  </SegmentedControlItem>
-                ))}
-              </SegmentedControl>
+              {credit ? (
+                <>
+                  <span className="text-muted-foreground text-xs">Settled by</span>
+                  <SegmentedControl aria-label="Settled by" onValueChange={(v) => v && setSettle(v as Settle)} value={settle}>
+                    <SegmentedControlItem value="next">Next invoice</SegmentedControlItem>
+                    <SegmentedControlItem value="refund">Refund</SegmentedControlItem>
+                  </SegmentedControl>
+                </>
+              ) : (
+                <>
+                  <span className="text-muted-foreground text-xs">
+                    Terms · due <span className="text-foreground tabular-nums">{longDate(due)}</span>
+                  </span>
+                  <SegmentedControl aria-label="Payment terms" onValueChange={(v) => v && setTerms(Number(v))} value={String(terms)}>
+                    {TERMS.map((t) => (
+                      <SegmentedControlItem key={t.days} value={String(t.days)}>
+                        {t.label}
+                      </SegmentedControlItem>
+                    ))}
+                  </SegmentedControl>
+                </>
+              )}
             </div>
           </div>
 
-          {/* Lines */}
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-2">
-              <h2 className="mr-auto font-medium text-sm">
-                Lines <span className="text-muted-foreground tabular-nums">{lines.length || ""}</span>
-              </h2>
-              <Menu>
-                <MenuTrigger render={<Button size="sm" variant="outline" />}>
-                  <PlusIcon className="size-3.5" /> Add line <Kbd className="ml-0.5">N</Kbd>
-                </MenuTrigger>
-                <MenuContent align="end" className="w-64">
-                  {groups.map((g) => (
-                    <MenuGroup key={g}>
-                      <MenuGroupLabel>{g}</MenuGroupLabel>
-                      {catalog
-                        .filter((c) => c.group === g)
-                        .map((c) => (
-                          <MenuItem key={c.id} onSelect={() => addItem(c)}>
-                            <span className="truncate">{c.name}</span>
-                            <span className="ml-auto pl-3 text-muted-foreground text-xs tabular-nums">{money(c.price)}</span>
-                          </MenuItem>
-                        ))}
-                    </MenuGroup>
-                  ))}
-                  <MenuSeparator />
-                  <MenuItem onSelect={() => addLine()}>
-                    <PlusIcon className="size-3.5" /> Blank line
-                  </MenuItem>
-                </MenuContent>
-              </Menu>
-            </div>
-
-            {lines.length > 0 && (
-              <div className="hidden grid-cols-[1.75rem_minmax(0,1fr)_4.5rem_6.5rem_6.5rem_1.75rem] gap-2 px-2 text-muted-foreground text-xs sm:grid">
-                <span />
-                <span>Description</span>
-                <span className="text-right">Qty</span>
-                <span className="text-right">Unit price</span>
-                <span className="text-right">Amount</span>
-                <span />
-              </div>
-            )}
-
-            <div className="relative flex flex-col gap-1.5">
-              <AnimatePresence initial={false}>
-                {lines.toSorted(byId).map((l) => (
-                  <LineRow
-                    drag={{
-                      dragging: dragging === l.id,
-                      onDown: (e) => onGripDown(l.id, e),
-                      onKey: (e) => {
-                        if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
-                        e.preventDefault();
-                        shift(l.id, e.key === "ArrowUp" ? -1 : 1);
-                      },
-                      onMove: onGripMove,
-                      onUp: onGripUp,
-                      order: lines.findIndex((x) => x.id === l.id),
-                      y: dragY,
-                    }}
-                    hot={hot === l.id}
-                    key={l.id}
-                    line={l}
-                    money={money}
-                    onDuplicate={() => duplicate(l.id)}
-                    onHot={(on) => setHot(on ? l.id : null)}
-                    onPatch={(p) => patch(l.id, p)}
-                    onRemove={() => remove(l.id)}
-                    register={(el) => {
-                      if (el) fields.current.set(l.id, el);
-                      else fields.current.delete(l.id);
-                    }}
-                    rowRef={(el) => {
-                      if (el) rows.current.set(l.id, el);
-                      else rows.current.delete(l.id);
-                    }}
-                    usage={l.usageId ? member.unbilled?.find((u) => u.id === l.usageId)?.detail : undefined}
-                    vatRates={vatRates}
-                  />
-                ))}
-              </AnimatePresence>
-              <span aria-live="polite" className="sr-only">
-                {said}
-              </span>
-            </div>
-
-            {lines.length === 0 && (
-              <button
-                className="focus-ring flex flex-col items-center gap-1 rounded-xl border border-dashed py-8 text-muted-foreground text-sm transition-colors hover:bg-accent/40 hover:text-foreground"
-                onClick={() => addLine()}
-                type="button"
-              >
-                No lines yet
-                <span className="flex items-center gap-1 text-xs">
-                  Press <Kbd>N</Kbd> or pick from the catalog
-                </span>
-              </button>
-            )}
-          </div>
-
-          {/* Usage not billed yet */}
-          <AnimatePresence initial={false}>
-            {unbilled.length > 0 && (
-              <motion.div
-                animate={{ opacity: 1 }}
-                className="flex flex-col rounded-xl border border-dashed"
-                exit={{ opacity: 0 }}
-                initial={reduce ? false : { opacity: 0 }}
-                key={member.id}
-                transition={{ duration: duration.base }}
-              >
-                <div className="flex items-center gap-2 px-3 pt-2.5 pb-1.5">
-                  <HistoryIcon className="size-3.5 text-muted-foreground" />
-                  <h2 className="mr-auto font-medium text-sm">
-                    Unbilled usage <span className="text-muted-foreground tabular-nums">{money(unbilled.reduce((n, u) => n + round2(u.quantity * u.price), 0))}</span>
-                  </h2>
-                  {unbilled.length > 1 && (
-                    <Button onClick={() => bill(unbilled)} size="xs" variant="ghost">
-                      Add all
-                    </Button>
-                  )}
-                </div>
-                <ul className="flex flex-col pb-1">
-                  <AnimatePresence initial={false}>
-                    {unbilled.map((u) => (
-                      <motion.li
-                        animate={{ height: "auto", opacity: 1 }}
-                        className="overflow-hidden"
-                        exit={{ height: 0, opacity: 0 }}
-                        initial={reduce ? false : { height: 0, opacity: 0 }}
-                        key={u.id}
-                        transition={{ duration: duration.base, ease: ease.out }}
+          <ContentSwap className="flex flex-col gap-6" id={mode}>
+            {credit ? (
+              <div className="flex flex-col gap-3">
+                {past ? (
+                  <>
+                    <div className="flex items-center gap-2">
+                      <h2 className="mr-auto font-medium text-sm">
+                        Credit lines from{" "}
+                        {(member.invoices?.length ?? 0) > 1 ? (
+                          <Menu>
+                            <MenuTrigger render={<Button className="font-mono" size="xs" variant="outline" />}>
+                              {past.number} <ChevronDownIcon className="size-3" variant="stroke" />
+                            </MenuTrigger>
+                            <MenuContent>
+                              <MenuRadioGroup
+                                onValueChange={(v) => {
+                                  setCreditOf(String(v));
+                                  setPicks({});
+                                }}
+                                value={past.number}
+                              >
+                                {member.invoices?.map((inv) => (
+                                  <MenuRadioItem key={inv.number} value={inv.number}>
+                                    <span className="font-mono">{inv.number}</span>
+                                    <span className="ml-auto pl-3 text-muted-foreground text-xs">{longDate(inv.issued)}</span>
+                                  </MenuRadioItem>
+                                ))}
+                              </MenuRadioGroup>
+                            </MenuContent>
+                          </Menu>
+                        ) : (
+                          <span className="font-mono">{past.number}</span>
+                        )}{" "}
+                        <span className="font-normal text-muted-foreground">of {longDate(past.issued)}</span>
+                      </h2>
+                      <Button
+                        onClick={() => setPicks(past.lines.every((pl) => picks[pl.id]) ? {} : Object.fromEntries(past.lines.map((pl) => [pl.id, pl.quantity])))}
+                        size="xs"
+                        variant="ghost"
                       >
-                        <div className="flex items-center gap-3 px-3 py-1.5">
-                          <span className="flex min-w-0 flex-1 flex-col">
-                            <span className="truncate text-sm">{u.description}</span>
-                            <span className="truncate text-muted-foreground text-xs">
-                              {u.detail} · {qtyText(u.quantity)} × {money(u.price)}
+                        {past.lines.every((pl) => picks[pl.id]) ? "Clear" : "Credit all"}
+                      </Button>
+                    </div>
+                    <ul className="flex flex-col gap-1.5">
+                      {past.lines.map((pl) => {
+                        const on = Boolean(picks[pl.id]);
+                        const take = picks[pl.id] ?? pl.quantity;
+                        return (
+                          <li className={cn("flex items-center gap-3 rounded-xl border p-2.5 transition-colors duration-(--duration-fast)", on ? "border-border-strong bg-card" : "bg-transparent")} key={pl.id}>
+                            <Checkbox
+                              aria-label={`Credit ${pl.description}`}
+                              checked={on}
+                              onCheckedChange={(v) =>
+                                setPicks((all) => {
+                                  const next = { ...all };
+                                  if (v === true) next[pl.id] = pl.quantity;
+                                  else delete next[pl.id];
+                                  return next;
+                                })
+                              }
+                            />
+                            <span className="flex min-w-0 flex-1 flex-col">
+                              <span className={cn("truncate text-sm", !on && "text-muted-foreground")}>{pl.description}</span>
+                              <span className="text-muted-foreground text-xs tabular-nums">
+                                {qtyText(pl.quantity)} × {money(pl.price)}
+                              </span>
                             </span>
-                          </span>
-                          <span className="text-sm tabular-nums">{money(round2(u.quantity * u.price))}</span>
-                          <Button aria-label={`Add ${u.description}`} onClick={() => bill([u])} size="icon" variant="outline">
-                            <PlusIcon className="size-3.5" />
+                            {on && pl.quantity > 1 && (
+                              <NumberCell className="w-24" label={`How many of ${pl.description}`} max={pl.quantity} min={0.5} onValue={(n) => setPicks((all) => ({ ...all, [pl.id]: n }))} step={pl.unit === "hour" ? 0.5 : 1} suffix={`of ${qtyText(pl.quantity)}`} value={take} />
+                            )}
+                            <span className={cn("w-24 text-right text-sm tabular-nums", on ? "text-foreground" : "text-muted-foreground")}>{on ? money(-round2(take * pl.price)) : money(round2(pl.quantity * pl.price))}</span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-muted-foreground text-xs">Reason</span>
+                      <div className="flex flex-wrap gap-1">
+                        {REASONS.map((r) => (
+                          <Button key={r} onClick={() => setReason(r)} size="xs" variant={reason === r ? "secondary" : "ghost"}>
+                            {r}
                           </Button>
-                        </div>
-                      </motion.li>
+                        ))}
+                      </div>
+                      <Input aria-label="Reason for the credit" onChange={(e) => setReason(e.target.value)} value={reason} />
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed py-10 text-muted-foreground text-sm">
+                    No invoices to credit for {member.name}
+                    <Button onClick={() => setMode("invoice")} size="sm" variant="outline">
+                      Write an invoice
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <>
+              {/* Lines */}
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center gap-2">
+                  <h2 className="mr-auto font-medium text-sm">
+                    Lines <span className="text-muted-foreground tabular-nums">{lines.length || ""}</span>
+                  </h2>
+                  <Menu>
+                    <MenuTrigger render={<Button size="sm" variant="outline" />}>
+                      <PlusIcon className="size-3.5" /> Add line <Kbd className="ml-0.5">N</Kbd>
+                    </MenuTrigger>
+                    <MenuContent align="end" className="w-64">
+                      {groups.map((g) => (
+                        <MenuGroup key={g}>
+                          <MenuGroupLabel>{g}</MenuGroupLabel>
+                          {catalog
+                            .filter((c) => c.group === g)
+                            .map((c) => (
+                              <MenuItem key={c.id} onSelect={() => addItem(c)}>
+                                <span className="truncate">{c.name}</span>
+                                <span className="ml-auto pl-3 text-muted-foreground text-xs tabular-nums">{money(c.price)}</span>
+                              </MenuItem>
+                            ))}
+                        </MenuGroup>
+                      ))}
+                      <MenuSeparator />
+                      <MenuItem onSelect={() => addLine()}>
+                        <PlusIcon className="size-3.5" /> Blank line
+                      </MenuItem>
+                    </MenuContent>
+                  </Menu>
+                </div>
+
+                {lines.length > 0 && (
+                  <div className="hidden grid-cols-[1.75rem_minmax(0,1fr)_4.5rem_6.5rem_6.5rem_1.75rem] gap-2 px-2 text-muted-foreground text-xs sm:grid">
+                    <span />
+                    <span>Description</span>
+                    <span className="text-right">Qty</span>
+                    <span className="text-right">Unit price</span>
+                    <span className="text-right">Amount</span>
+                    <span />
+                  </div>
+                )}
+
+                <div className="relative flex flex-col gap-1.5">
+                  <AnimatePresence initial={false}>
+                    {(frozen ? frozen.map((id) => lines.find((x) => x.id === id)).filter((x): x is Line => Boolean(x)) : lines).map((l) => (
+                      <LineRow
+                        drag={{
+                          dragging: dragging === l.id,
+                          onDown: (e) => onGripDown(l.id, e),
+                          onKey: (e) => {
+                            if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+                            e.preventDefault();
+                            shift(l.id, e.key === "ArrowUp" ? -1 : 1);
+                          },
+                          onMove: onGripMove,
+                          onUp: onGripUp,
+                          order: lines.findIndex((x) => x.id === l.id),
+                          y: dragY,
+                        }}
+                        hot={hot === l.id}
+                        key={l.id}
+                        line={l}
+                        money={money}
+                        onDuplicate={() => duplicate(l.id)}
+                        onHot={(on) => setHot(on ? l.id : null)}
+                        onPatch={(p) => patch(l.id, p)}
+                        onRemove={() => remove(l.id)}
+                        register={(el) => {
+                          if (el) fields.current.set(l.id, el);
+                          else fields.current.delete(l.id);
+                        }}
+                        rowRef={(el) => {
+                          if (el) rows.current.set(l.id, el);
+                          else rows.current.delete(l.id);
+                        }}
+                        usage={l.usageId ? member.unbilled?.find((u) => u.id === l.usageId)?.detail : undefined}
+                        vatRates={vatRates}
+                      />
                     ))}
                   </AnimatePresence>
-                </ul>
-              </motion.div>
+                  <span aria-live="polite" className="sr-only">
+                    {said}
+                  </span>
+                </div>
+
+                {lines.length === 0 && (
+                  <button
+                    className="focus-ring flex flex-col items-center gap-1 rounded-xl border border-dashed py-8 text-muted-foreground text-sm transition-colors hover:bg-accent/40 hover:text-foreground"
+                    onClick={() => addLine()}
+                    type="button"
+                  >
+                    No lines yet
+                    <span className="flex items-center gap-1 text-xs">
+                      Press <Kbd>N</Kbd> or pick from the catalog
+                    </span>
+                  </button>
+                )}
+              </div>
+
+              {/* Usage not billed yet */}
+              <AnimatePresence initial={false}>
+                {unbilled.length > 0 && (
+                  <motion.div
+                    animate={{ opacity: 1 }}
+                    className="flex flex-col rounded-xl border border-dashed"
+                    exit={{ opacity: 0 }}
+                    initial={reduce ? false : { opacity: 0 }}
+                    key={member.id}
+                    transition={{ duration: duration.base }}
+                  >
+                    <div className="flex items-center gap-2 px-3 pt-2.5 pb-1.5">
+                      <HistoryIcon className="size-3.5 text-muted-foreground" />
+                      <h2 className="mr-auto font-medium text-sm">
+                        Unbilled usage <span className="text-muted-foreground tabular-nums">{money(unbilled.reduce((n, u) => n + round2(u.quantity * u.price), 0))}</span>
+                      </h2>
+                      {unbilled.length > 1 && (
+                        <Button onClick={() => bill(unbilled)} size="xs" variant="ghost">
+                          Add all
+                        </Button>
+                      )}
+                    </div>
+                    <ul className="flex flex-col pb-1">
+                      <AnimatePresence initial={false}>
+                        {unbilled.map((u) => (
+                          <motion.li
+                            animate={{ height: "auto", opacity: 1 }}
+                            className="overflow-hidden"
+                            exit={{ height: 0, opacity: 0 }}
+                            initial={reduce ? false : { height: 0, opacity: 0 }}
+                            key={u.id}
+                            transition={{ duration: duration.base, ease: ease.out }}
+                          >
+                            <div className="flex items-center gap-3 px-3 py-1.5">
+                              <span className="flex min-w-0 flex-1 flex-col">
+                                <span className="truncate text-sm">{u.description}</span>
+                                <span className="truncate text-muted-foreground text-xs">
+                                  {u.detail} · {qtyText(u.quantity)} × {money(u.price)}
+                                </span>
+                              </span>
+                              <span className="text-sm tabular-nums">{money(round2(u.quantity * u.price))}</span>
+                              <Button aria-label={`Add ${u.description}`} onClick={() => bill([u])} size="icon" variant="outline">
+                                <PlusIcon className="size-3.5" />
+                              </Button>
+                            </div>
+                          </motion.li>
+                        ))}
+                      </AnimatePresence>
+                    </ul>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+              </>
             )}
-          </AnimatePresence>
+          </ContentSwap>
 
           {/* Totals */}
-          <Totals className="ml-auto w-full max-w-xs" f={f} money={money} regime={regime} />
+          <Totals className="ml-auto w-full max-w-xs" credit={credit} f={f} money={money} regime={regime} />
+
+          {/* Options */}
+          <div className="flex flex-col divide-y rounded-xl border">
+            {!credit && (
+              <>
+                <Option icon={<LinkIcon className="size-3.5" />} label="Payment link" on={payLink} onChange={setPayLink} />
+                <Option
+                  icon={<Repeat2Icon className="size-3.5" />}
+                  label="Split into instalments"
+                  on={split.on}
+                  onChange={(on) => setSplit((x) => ({ ...x, on }))}
+                  trailing={
+                    split.on && (
+                      <SegmentedControl aria-label="Instalments" onValueChange={(v) => v && setSplit((x) => ({ ...x, count: Number(v), set: [] }))} value={String(split.count)}>
+                        <SegmentedControlItem size="sm" value="2">
+                          2
+                        </SegmentedControlItem>
+                        <SegmentedControlItem size="sm" value="3">
+                          3
+                        </SegmentedControlItem>
+                      </SegmentedControl>
+                    )
+                  }
+                >
+                  <ol className="flex flex-col gap-1.5">
+                    {plan.map((x, i) => {
+                      const lastOne = i === plan.length - 1;
+                      return (
+                        <li className="grid grid-cols-[1.25rem_minmax(0,1fr)_7.5rem] items-center gap-2 text-sm" key={x.date}>
+                          <span className="text-muted-foreground text-xs tabular-nums">{i + 1}</span>
+                          <span className="tabular-nums">{longDate(x.date)}</span>
+                          {lastOne ? (
+                            <output className={cn("flex h-7 items-center justify-end px-2 tabular-nums", x.amount <= 0 && "text-destructive-foreground")}>{money(x.amount)}</output>
+                          ) : (
+                            <NumberCell
+                              fixed
+                              label={`Instalment ${i + 1}`}
+                              onValue={(n) => setSplit((s0) => ({ ...s0, set: Object.assign([...s0.set], { [i]: n }) }))}
+                              prefix="€"
+                              value={x.amount}
+                            />
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className={cn("mr-auto", planBad ? "text-destructive-foreground" : "text-muted-foreground")}>
+                      {planBad ? "The last instalment has to be more than €0" : `Adds up to ${money(plan.reduce((n, x) => n + x.amount, 0))}`}
+                    </span>
+                    {split.set.length > 0 && (
+                      <Button onClick={() => setSplit((x) => ({ ...x, set: [] }))} size="xs" variant="ghost">
+                        Even split
+                      </Button>
+                    )}
+                  </div>
+                </Option>
+              </>
+            )}
+            <Option icon={<MessageSquareQuoteIcon className="size-3.5" />} label="Note to the member" on={note.length > 0 || undefined} trailing={
+              <Menu>
+                <MenuTrigger render={<Button size="xs" variant="ghost" />}>
+                  Snippets <ChevronDownIcon className="size-3" variant="stroke" />
+                </MenuTrigger>
+                <MenuContent align="end" className="w-72">
+                  {snippets.map((sn) => (
+                    <MenuItem key={sn} onSelect={() => setNote((n) => (n.trim() ? `${n.trimEnd()}\n${sn}` : sn))}>
+                      <span className="line-clamp-2 whitespace-normal">{sn}</span>
+                    </MenuItem>
+                  ))}
+                  {note.trim() && !snippets.includes(note.trim()) && (
+                    <>
+                      <MenuSeparator />
+                      <MenuItem
+                        onSelect={() => {
+                          setSnippets((all) => [...all, note.trim()]);
+                          say("Saved as a snippet");
+                        }}
+                      >
+                        <PlusIcon className="size-3.5" /> Save this note
+                      </MenuItem>
+                    </>
+                  )}
+                </MenuContent>
+              </Menu>
+            }>
+              <Textarea aria-label="Note to the member" onChange={(e) => setNote(e.target.value)} placeholder="Shown under the totals" value={note} />
+            </Option>
+          </div>
         </div>
 
         <footer className="flex items-center gap-3 border-t bg-card/40 px-5 py-3">
           <div className="mr-auto flex flex-col">
-            <span className="text-muted-foreground text-xs">Total due {longDate(due)}</span>
+            <span className="text-muted-foreground text-xs">{credit ? (settle === "next" ? "Taken off the next invoice" : "Refunded to the member") : plan.length ? `${plan.length} instalments, first due ${longDate(due)}` : `Total due ${longDate(due)}`}</span>
             <span className="font-semibold text-lg tabular-nums tracking-tight">{money(f.total)}</span>
           </div>
           {needsVat && (
@@ -759,7 +1020,23 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-5 lg:p-8">
           <ContentSwap className={cn("mx-auto", device === "phone" ? "w-[22rem] max-w-full" : "w-full max-w-[40rem]")} id={device}>
-            <Paper due={due} f={f} hot={hot} issued={issued} lines={lines} member={member} money={money} number={number} regime={regime} seller={seller} vatNumber={vatNumber} />
+            <Paper
+              credit={credit ? { of: past, reason, settle } : null}
+              due={due}
+              f={f}
+              hot={hot}
+              issued={issued}
+              lines={shownLines}
+              member={member}
+              money={money}
+              note={note}
+              number={number}
+              payLink={payLink && !credit}
+              plan={plan}
+              regime={regime}
+              seller={seller}
+              vatNumber={vatNumber}
+            />
           </ContentSwap>
         </div>
       </aside>
@@ -1003,11 +1280,39 @@ function LineRow({ line: l, drag, usage, rowRef, money, vatRates, hot, onPatch, 
   );
 }
 
-function Totals({ f, money, regime, className }: { f: Figures; money: (n: number) => string; regime: Regime; className?: string }) {
+function Option({ icon, label, on, onChange, trailing, children }: { icon: React.ReactNode; label: string; on?: boolean; onChange?: (on: boolean) => void; trailing?: React.ReactNode; children?: React.ReactNode }) {
+  const reduce = useReducedMotion();
+  const open = onChange ? Boolean(on) : true;
+  return (
+    <div className="flex flex-col">
+      <div className="flex min-h-11 items-center gap-2.5 px-3 py-2">
+        <span className={cn("transition-colors duration-(--duration-fast)", on ? "text-primary" : "text-muted-foreground")}>{icon}</span>
+        <span className="mr-auto text-sm">{label}</span>
+        {trailing}
+        {onChange && <Switch aria-label={label} checked={Boolean(on)} onCheckedChange={(v) => onChange(v === true)} />}
+      </div>
+      <AnimatePresence initial={false}>
+        {open && children && (
+          <motion.div
+            animate={{ height: "auto", opacity: 1 }}
+            className="overflow-hidden"
+            exit={{ height: 0, opacity: 0 }}
+            initial={reduce ? false : { height: 0, opacity: 0 }}
+            transition={{ duration: duration.base, ease: ease.out }}
+          >
+            <div className="flex flex-col gap-2 px-3 pt-0.5 pb-3">{children}</div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function Totals({ f, money, regime, credit, className }: { f: Figures; money: (n: number) => string; regime: Regime; credit?: boolean; className?: string }) {
   return (
     <dl className={cn("flex flex-col gap-1.5 text-sm", className)}>
       <Row label="Subtotal" value={money(f.subtotal)} />
-      {f.discounts > 0 && <Row label="Discounts included" muted value={`−${money(f.discounts)}`} />}
+      {f.discounts !== 0 && <Row label="Discounts included" muted value={`−${money(f.discounts)}`} />}
       {regime === "domestic" ? (
         f.rates.map((r) => <Row key={r.rate} label={`VAT ${r.rate}% on ${money(r.base)}`} value={money(r.vat)} />)
       ) : (
@@ -1015,7 +1320,7 @@ function Totals({ f, money, regime, className }: { f: Figures; money: (n: number
       )}
       {f.rounding !== 0 && <Row label="Line rounding" muted value={`${f.rounding > 0 ? "+" : ""}${money(f.rounding)}`} />}
       <div className="mt-1 flex items-baseline justify-between border-t pt-2.5">
-        <dt className="font-medium">Total</dt>
+        <dt className="font-medium">{credit ? "Total credited" : "Total"}</dt>
         <dd className="font-semibold text-base tabular-nums">{money(f.total)}</dd>
       </div>
     </dl>
@@ -1042,11 +1347,15 @@ interface PaperProps {
   hot: string | null;
   regime: Regime;
   vatNumber?: string;
+  credit: { of?: InvoicePast; reason: string; settle: Settle } | null;
+  payLink: boolean;
+  plan: { amount: number; date: string }[];
+  note: string;
   money: (n: number) => string;
 }
 
 /** The invoice as the member receives it. Lays itself out by its own width. */
-function Paper({ seller, member, number, issued, due, lines, f, hot, regime, vatNumber, money }: PaperProps) {
+function Paper({ seller, member, number, issued, due, lines, f, hot, regime, vatNumber, credit, payLink, plan, note, money }: PaperProps) {
   return (
     <article className="@container flex flex-col gap-6 rounded-xl border bg-card p-6 text-card-foreground text-sm shadow-lg @lg:p-9">
       <header className="flex flex-col gap-4 @lg:flex-row @lg:items-start @lg:justify-between">
@@ -1060,8 +1369,13 @@ function Paper({ seller, member, number, issued, due, lines, f, hot, regime, vat
           <span className="text-muted-foreground text-xs">VAT {seller.vatNumber}</span>
         </div>
         <div className="flex flex-col gap-0.5 @lg:items-end">
-          <span className="font-semibold text-xl tracking-tight">Invoice</span>
+          <span className={cn("font-semibold text-xl tracking-tight", credit && "text-primary")}>{credit ? "Credit note" : "Invoice"}</span>
           <span className="font-mono text-muted-foreground text-xs">{number || "—"}</span>
+          {credit?.of && (
+            <span className="text-muted-foreground text-xs">
+              Credits <span className="font-mono text-foreground">{credit.of.number}</span> of {longDate(credit.of.issued)}
+            </span>
+          )}
         </div>
       </header>
 
@@ -1080,10 +1394,17 @@ function Paper({ seller, member, number, issued, due, lines, f, hot, regime, vat
           <span className="text-muted-foreground">Issued</span>
           <span className="tabular-nums">{longDate(issued)}</span>
         </div>
-        <div className="flex flex-col gap-0.5">
-          <span className="text-muted-foreground">Due</span>
-          <span className="tabular-nums">{longDate(due)}</span>
-        </div>
+        {credit ? (
+          <div className="flex flex-col gap-0.5">
+            <span className="text-muted-foreground">Reason</span>
+            <span>{credit.reason || "—"}</span>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-0.5">
+            <span className="text-muted-foreground">Due</span>
+            <span className="tabular-nums">{longDate(due)}</span>
+          </div>
+        )}
       </div>
 
       <div className="flex flex-col">
@@ -1119,14 +1440,41 @@ function Paper({ seller, member, number, issued, due, lines, f, hot, regime, vat
         ))}
       </div>
 
-      <Totals className="w-full @lg:ml-auto @lg:max-w-72" f={f} money={money} regime={regime} />
+      <Totals className="w-full @lg:ml-auto @lg:max-w-72" credit={Boolean(credit)} f={f} money={money} regime={regime} />
+
+      {plan.length > 0 && (
+        <div className="flex flex-col gap-1.5 text-xs">
+          <span className="text-muted-foreground">Paid in {plan.length} instalments</span>
+          {plan.map((x, i) => (
+            <div className="flex justify-between border-b border-dashed pb-1.5 tabular-nums last:border-b-0" key={x.date}>
+              <span>
+                {i + 1}. {longDate(x.date)}
+              </span>
+              <span>{money(x.amount)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {payLink && f.total > 0 && (
+        <div className="flex flex-col items-center gap-1.5 rounded-lg border border-dashed p-4 @lg:flex-row @lg:justify-between">
+          <span className="font-mono text-muted-foreground text-xs">pay.meridian.works/{number}</span>
+          <span className={cn(buttonVariants({ size: "lg" }), "pointer-events-none w-full @lg:w-auto")}>Pay {money(plan[0]?.amount ?? f.total)}</span>
+        </div>
+      )}
+
+      {note.trim() && <p className="whitespace-pre-line text-sm">{note}</p>}
 
       {REGIME_NOTE[regime] && <p className="rounded-md bg-muted px-3 py-2 text-muted-foreground text-xs">{REGIME_NOTE[regime]}</p>}
 
       <footer className="flex flex-col gap-1 border-t pt-4 text-muted-foreground text-xs">
-        <span>
-          Pay by transfer to <span className="font-mono text-foreground">{seller.iban}</span>, reference <span className="font-mono text-foreground">{number}</span>
-        </span>
+        {credit ? (
+          <span>{credit.settle === "next" ? "This amount comes off your next invoice." : "This amount is refunded to the account you paid from."}</span>
+        ) : (
+          <span>
+            Pay by transfer to <span className="font-mono text-foreground">{seller.iban}</span>, reference <span className="font-mono text-foreground">{number}</span>
+          </span>
+        )}
         <span>Questions: {seller.email}</span>
       </footer>
     </article>

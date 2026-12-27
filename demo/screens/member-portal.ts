@@ -3,6 +3,7 @@ import type { MemberPortalProps } from "@/components/screens/member-portal";
 /** Vistula Software's own portal at Meridian Works, Sunday 27 December 2026. */
 export const memberPortal: Omit<MemberPortalProps, "className"> = {
   bookings: [
+    { by: "p1", date: "2026-12-27", end: "12:00", id: "b4", roomId: "r2", start: "11:00", title: "Intro with Bay Capital" },
     { by: "p1", date: "2026-12-27", end: "15:30", id: "b1", roomId: "r2", start: "14:00", title: "Release planning" },
     { by: "p2", date: "2026-12-29", end: "11:00", id: "b2", roomId: "r1", start: "10:00", title: "Hiring sync" },
     { by: "p1", date: "2027-01-05", end: "11:30", id: "b3", roomId: "r3", start: "09:30", title: "Q1 kickoff" },
@@ -93,7 +94,7 @@ export const memberPortal: Omit<MemberPortalProps, "className"> = {
     { id: "n2", location: "Riverside", title: "The front door opens with your access card only from 31 December to 3 January.", tone: "info" },
     { id: "n3", location: "Atlas House", title: "New phone booths on the second floor, free to use, no booking.", tone: "info" },
   ],
-  now: "10:20",
+  now: "10:38",
   rooms: [
     { id: "r1", location: "Riverside", name: "Willow", rate: 25, seats: 4 },
     { id: "r2", location: "Riverside", name: "Delta", rate: 35, screen: true, seats: 8 },

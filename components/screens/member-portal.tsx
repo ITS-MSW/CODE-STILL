@@ -10,6 +10,7 @@ import {
   ArrowRightIcon,
   CalendarClockIcon,
   CheckIcon,
+  ChevronsUpDownIcon,
   ChevronDownIcon,
   CreditCardIcon,
   DownloadIcon,
@@ -19,13 +20,18 @@ import {
   MapPinIcon,
   PartyPopperIcon,
   ReceiptIcon,
+  SendIcon,
+  Trash2Icon,
   TriangleAlertIcon,
+  UserPlusIcon,
   UserRoundCheckIcon,
   UsersIcon,
   XIcon,
 } from "@/components/base/icons";
+import { Field, FieldError, FieldLabel } from "@/components/base/field";
 import { Input } from "@/components/base/input";
 import { Kbd } from "@/components/base/kbd";
+import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/base/menu";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import { StatusPill, type StatusTone } from "@/components/base/status-pill";
 import { duration, ease, spring } from "@/lib/motion";
@@ -165,14 +171,16 @@ export interface MemberPortalProps {
   className?: string;
 }
 
-type SectionId = "home" | "book" | "billing";
+type SectionId = "home" | "book" | "guests" | "billing";
 const SECTIONS: { id: SectionId; label: string; icon: typeof HouseIcon }[] = [
   { icon: HouseIcon, id: "home", label: "Home" },
   { icon: CalendarClockIcon, id: "book", label: "Book a room" },
+  { icon: UserRoundCheckIcon, id: "guests", label: "Guests" },
   { icon: ReceiptIcon, id: "billing", label: "Billing" },
 ];
 
 type Toast = { id: number; text: string; undo?: () => void };
+const NO_CHECK_INS: PortalCheckIn[] = [];
 
 const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
@@ -194,6 +202,7 @@ const PARTS = [
   { from: 1020, id: "evening", label: "Evening", to: 1440 },
 ] as const;
 type Part = (typeof PARTS)[number]["id"] | "any";
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const INVOICE_TONE: Record<PortalInvoice["status"], StatusTone> = { due: "amber", paid: "green", upcoming: "gray" };
 const INVOICE_LABEL: Record<PortalInvoice["status"], string> = { due: "Due", paid: "Paid", upcoming: "Upcoming" };
 
@@ -247,12 +256,14 @@ function monthHours(m: string, allowance: number, spent: Record<string, number>,
  * room hours left as a gauge, building notices, and billing in plain
  * words with invoices to open and download. Number keys switch sections.
  */
-export function MemberPortal({ company, you, team, locations, rooms, bookings: startBookings, busy, spent, guests, events, notices: startNotices, invoices, card, currency, today, now, className }: MemberPortalProps) {
+export function MemberPortal({ company, you, team, locations, rooms, bookings: startBookings, busy, spent, guests: startGuests, checkIns = NO_CHECK_INS, events, notices: startNotices, invoices, card, currency, today, now, className }: MemberPortalProps) {
   const reduce = useReducedMotion();
   const root = React.useRef<HTMLDivElement>(null);
   const [section, setSection] = React.useState<SectionId>("home");
   const [bookings, setBookings] = React.useState(startBookings);
   const [notices, setNotices] = React.useState(startNotices);
+  const [guests, setGuests] = React.useState(startGuests);
+  const [inviting, setInviting] = React.useState(false);
   const [going, setGoing] = React.useState<Set<string>>(new Set());
   const [toast, setToast] = React.useState<Toast | null>(null);
   React.useEffect(() => {
@@ -260,6 +271,18 @@ export function MemberPortal({ company, you, team, locations, rooms, bookings: s
     const t = setTimeout(() => setToast(null), 6000);
     return () => clearTimeout(t);
   }, [toast]);
+
+  // Front-desk check-ins arrive while the portal is open.
+  React.useEffect(() => {
+    const timers = checkIns.map((c) =>
+      setTimeout(() => {
+        setGuests((all) => all.map((g) => (g.id === c.guestId && g.status === "expected" ? { ...g, arrivedAt: c.at, status: "arrived" } : g)));
+        const g = startGuests.find((x) => x.id === c.guestId);
+        if (g) setToast((t) => ({ id: (t?.id ?? 0) + 1, text: `${g.name} arrived at ${g.location}` }));
+      }, c.after),
+    );
+    return () => timers.forEach(clearTimeout);
+  }, [checkIns, startGuests]);
 
   const me = team.find((p) => p.id === you) ?? team[0];
   const money = (n: number, cents = false) => new Intl.NumberFormat("en-IE", { currency, maximumFractionDigits: cents ? 2 : 0, minimumFractionDigits: cents ? 2 : 0, style: "currency" }).format(n);
@@ -283,6 +306,10 @@ export function MemberPortal({ company, you, team, locations, rooms, bookings: s
     } else if (e.key === "b" || e.key === "B") {
       e.preventDefault();
       setSection("book");
+    } else if (e.key === "g" || e.key === "G") {
+      e.preventDefault();
+      setSection("guests");
+      setInviting(true);
     }
   };
 
@@ -370,6 +397,10 @@ export function MemberPortal({ company, you, team, locations, rooms, bookings: s
                 now={now}
                 onDismiss={dismissNotice}
                 onGo={go}
+                onGuest={() => {
+                  setSection("guests");
+                  setInviting(true);
+                }}
                 onGoing={(ev) => {
                   const on = !going.has(ev.id);
                   setGoing((s) => {
@@ -411,6 +442,33 @@ export function MemberPortal({ company, you, team, locations, rooms, bookings: s
                 roomAllowance={company.roomHours}
                 rooms={rooms}
                 start={company.location}
+                today={today}
+              />
+            )}
+            {section === "guests" && (
+              <GuestsView
+                guests={guests}
+                home={company.location}
+                inviting={inviting}
+                locations={locations}
+                me={me}
+                now={now}
+                onAdd={(g) => {
+                  setGuests((all) => [...all, g]);
+                  say(`Arrival note sent to ${g.email}`, () => setGuests((all) => all.filter((x) => x.id !== g.id)));
+                }}
+                onCancel={(g) => {
+                  const before = guests;
+                  setGuests((all) => all.map((x) => (x.id === g.id ? { ...x, status: "cancelled" } : x)));
+                  say(`${g.name}'s visit cancelled`, () => setGuests(before));
+                }}
+                onInviting={(on) => {
+                  setInviting(on);
+                  if (!on) requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
+                }}
+                onResend={(g) => say(`Arrival note sent again to ${g.email}`)}
+                personOf={personOf}
+                team={team}
                 today={today}
               />
             )}
@@ -456,7 +514,7 @@ export function MemberPortal({ company, you, team, locations, rooms, bookings: s
 type Hours = ReturnType<typeof monthHours>;
 type Money = (n: number, cents?: boolean) => string;
 
-type Upcoming = { id: string; date: string; start: number; end?: number; kind: "booking" | "guest" | "event"; title: string; sub: string; event?: PortalEvent };
+type Upcoming = { arrived?: string; id: string; date: string; start: number; end?: number; kind: "booking" | "guest" | "event"; title: string; sub: string; event?: PortalEvent };
 
 function HomeView({
   company,
@@ -475,6 +533,7 @@ function HomeView({
   roomOf,
   personOf,
   onGo,
+  onGuest,
   onGoing,
   onDismiss,
 }: {
@@ -494,6 +553,7 @@ function HomeView({
   roomOf: (id: string) => PortalRoom | undefined;
   personOf: (id: string) => PortalPerson | undefined;
   onGo: (s: SectionId) => void;
+  onGuest: () => void;
   onGoing: (e: PortalEvent) => void;
   onDismiss: (n: PortalNotice) => void;
 }) {
@@ -508,12 +568,12 @@ function HomeView({
         return { date: b.date, end: toMin(b.end), id: b.id, kind: "booking" as const, start: toMin(b.start), sub: `${r?.name} · ${r?.location} · ${fmtHours(hoursOf(b))}`, title: b.title };
       }),
     ...guests
-      .filter((g) => g.status === "expected" && soon(g.date))
-      .map((g) => ({ date: g.date, id: g.id, kind: "guest" as const, start: toMin(g.time), sub: `Visiting ${firstName(personOf(g.host)?.name ?? "")} · ${g.location}`, title: g.company ? `${g.name}, ${g.company}` : g.name })),
+      .filter((g) => (g.status === "expected" && soon(g.date)) || (g.status === "arrived" && g.date === today))
+      .map((g) => ({ arrived: g.arrivedAt, date: g.date, id: g.id, kind: "guest" as const, start: toMin(g.time), sub: `${g.host === me.id ? "Visiting you" : `Visiting ${firstName(personOf(g.host)?.name ?? "")}`} · ${g.location}`, title: g.company ? `${g.name}, ${g.company}` : g.name })),
     ...events.filter((e) => soon(e.date)).map((e) => ({ date: e.date, event: e, id: e.id, kind: "event" as const, start: toMin(e.start), sub: e.location, title: e.title })),
   ].toSorted((a, b) => a.date.localeCompare(b.date) || a.start - b.start);
   const days = [...new Set(items.map((i) => i.date))];
-  const todayCount = items.filter((i) => i.date === today).length;
+  const todayCount = items.filter((i) => i.date === today && !i.arrived).length;
 
   return (
     <>
@@ -527,6 +587,9 @@ function HomeView({
           <div className="flex gap-2">
             <Button onClick={() => onGo("book")} size="sm" variant="outline">
               <CalendarClockIcon className="size-3.5" /> Book a room <Kbd>B</Kbd>
+            </Button>
+            <Button onClick={() => onGuest()} size="sm" variant="outline">
+              <UserPlusIcon className="size-3.5" /> Add a guest <Kbd>G</Kbd>
             </Button>
           </div>
         </div>
@@ -561,6 +624,8 @@ function HomeView({
                           {isGoing ? "Going" : "Join"}
                           <span className="text-muted-foreground tabular-nums">{i.event.going + (isGoing ? 1 : 0)}</span>
                         </Button>
+                      ) : i.arrived ? (
+                        <StatusPill tone="green">Arrived {i.arrived}</StatusPill>
                       ) : live ? (
                         <StatusPill live tone="violet">
                           Now
@@ -1066,6 +1131,287 @@ function DayTrack({
   );
 }
 
+type GuestDraft = { name: string; email: string; company: string; date: string; time: string; location: string; host: string };
+
+/**
+ * Who is coming in: today's guests with their state as the front desk
+ * checks them in, then the days ahead. Invite with a name, email and
+ * arrival time; the arrival note goes out at once and can be resent.
+ */
+function GuestsView({
+  guests,
+  team,
+  me,
+  locations,
+  home,
+  inviting,
+  today,
+  now,
+  personOf,
+  onInviting,
+  onAdd,
+  onCancel,
+  onResend,
+}: {
+  guests: PortalGuest[];
+  team: PortalPerson[];
+  me: PortalPerson;
+  locations: string[];
+  home: string;
+  inviting: boolean;
+  today: string;
+  now: string;
+  personOf: (id: string) => PortalPerson | undefined;
+  onInviting: (on: boolean) => void;
+  onAdd: (g: PortalGuest) => void;
+  onCancel: (g: PortalGuest) => void;
+  onResend: (g: PortalGuest) => void;
+}) {
+  const still = useReducedMotion();
+  const tween = useTween();
+  const nowMin = toMin(now);
+  const blank: GuestDraft = { company: "", date: today, email: "", host: me.id, location: home, name: "", time: "" };
+  const [draft, setDraft] = React.useState<GuestDraft>(blank);
+  const [tried, setTried] = React.useState(false);
+  const [sent, setSent] = React.useState<string | null>(null);
+  const [showPast, setShowPast] = React.useState(false);
+  const counter = React.useRef(1);
+  React.useEffect(() => {
+    if (!sent) return;
+    const t = setTimeout(() => setSent(null), 2000);
+    return () => clearTimeout(t);
+  }, [sent]);
+
+  const [open, close] = openHours(draft.date);
+  const t = draft.time ? toMin(draft.time) : null;
+  const errors = {
+    email: !draft.email.trim() ? "Needed for the arrival note" : !EMAIL.test(draft.email.trim()) ? "That doesn't look like an email" : "",
+    name: draft.name.trim() ? "" : "Add their name",
+    time: t === null ? "Pick an arrival time" : t < open || t >= close ? `Open ${clock(open)} to ${clock(close)}` : draft.date === today && t < nowMin ? "That's already passed" : "",
+  };
+  const valid = !errors.email && !errors.name && !errors.time;
+  const set = (patch: Partial<GuestDraft>) => setDraft((d) => ({ ...d, ...patch }));
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setTried(true);
+    if (!valid) return;
+    onAdd({ company: draft.company.trim() || undefined, date: draft.date, email: draft.email.trim(), host: draft.host, id: `ng${counter.current++}`, location: draft.location, name: draft.name.trim(), status: "expected", time: draft.time });
+    setDraft(blank);
+    setTried(false);
+    onInviting(false);
+  };
+
+  const todays = guests.filter((g) => g.date === today).toSorted((a, b) => a.time.localeCompare(b.time));
+  const ahead = guests.filter((g) => g.date > today && g.status !== "cancelled").toSorted((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`));
+  const aheadDays = [...new Set(ahead.map((g) => g.date))];
+  const expected = todays.filter((g) => g.status === "expected").length;
+  const arrived = todays.filter((g) => g.status === "arrived").length;
+  const shownToday = showPast ? todays : todays.filter((g) => g.status !== "cancelled");
+  const hostOptions = team.filter((p) => !p.invited);
+
+  const row = (g: PortalGuest) => {
+    const late = g.status === "expected" && g.date === today && toMin(g.time) + 15 < nowMin;
+    const host = personOf(g.host);
+    return (
+      <motion.li animate={{ height: "auto", opacity: 1 }} className="overflow-hidden" exit={{ height: 0, opacity: 0 }} initial={{ height: 0, opacity: 0 }} key={g.id} layout={still ? false : "position"} transition={tween(duration.base)}>
+        <div className={cn("group flex items-center gap-3 border-t px-4 py-2.5", g.status === "cancelled" && "text-muted-foreground")}>
+          <span className="w-11 shrink-0 text-sm tabular-nums">{g.time}</span>
+          <GradientAvatar className={cn(g.status === "cancelled" && "opacity-40")} name={g.name} size="lg" variant="initials" />
+          <div className="min-w-0 flex-1">
+            <p className={cn("truncate font-medium text-sm", g.status === "cancelled" && "line-through")}>
+              {g.name}
+              {g.company && <span className="font-normal text-muted-foreground"> · {g.company}</span>}
+            </p>
+            <p className="truncate text-muted-foreground text-xs">
+              {host?.id === me.id ? "Visiting you" : `Visiting ${host?.name ?? "the team"}`} · {g.location}
+            </p>
+          </div>
+          <ContentSwap className="shrink-0" id={`${g.status}-${late}`}>
+            {g.status === "arrived" ? (
+              <StatusPill tone="green">Arrived {g.arrivedAt}</StatusPill>
+            ) : g.status === "cancelled" ? (
+              <StatusPill tone="gray">Cancelled</StatusPill>
+            ) : late ? (
+              <StatusPill tone="amber">Not here yet</StatusPill>
+            ) : (
+              <StatusPill tone="blue" variant="outline">
+                Expected
+              </StatusPill>
+            )}
+          </ContentSwap>
+          {g.status === "expected" && (
+            <div className="flex shrink-0 gap-0.5 opacity-60 transition-opacity duration-(--duration-fast) group-hover:opacity-100 group-focus-within:opacity-100">
+              <Button
+                aria-label={`Resend arrival note to ${g.name}`}
+                onClick={() => {
+                  setSent(g.id);
+                  onResend(g);
+                }}
+                size="icon-sm"
+                variant="ghost"
+              >
+                {sent === g.id ? <CheckIcon className="size-3.5 text-success" variant="stroke" /> : <SendIcon className="size-3.5" />}
+              </Button>
+              <Button aria-label={`Cancel ${g.name}'s visit`} onClick={() => onCancel(g)} size="icon-sm" variant="ghost">
+                <Trash2Icon className="size-3.5" />
+              </Button>
+            </div>
+          )}
+        </div>
+      </motion.li>
+    );
+  };
+
+  return (
+    <>
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <h1 className="font-semibold text-2xl tracking-tight">Guests</h1>
+          <p className="text-muted-foreground text-sm tabular-nums">
+            Today: {expected} expected · {arrived} arrived
+          </p>
+        </div>
+        {!inviting && (
+          <Button onClick={() => onInviting(true)} size="sm">
+            <UserPlusIcon className="size-3.5" /> Add a guest <Kbd className="border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground shadow-none">G</Kbd>
+          </Button>
+        )}
+      </header>
+
+      <AnimatePresence initial={false}>
+        {inviting && (
+          <motion.form
+            animate={{ height: "auto", opacity: 1 }}
+            aria-label="Invite a guest"
+            className="overflow-hidden"
+            exit={{ height: 0, opacity: 0 }}
+            initial={{ height: 0, opacity: 0 }}
+            noValidate
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                onInviting(false);
+              }
+            }}
+            onSubmit={submit}
+            transition={tween(duration.slow)}
+          >
+            <div className="flex flex-col gap-4 rounded-xl border bg-card p-4">
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Field invalid={tried && !!errors.name}>
+                  <FieldLabel>Name</FieldLabel>
+                  <Input onChange={(e) => set({ name: e.target.value })} ref={focusOnMount} placeholder="Full name" value={draft.name} />
+                  {tried && errors.name && <FieldError match>{errors.name}</FieldError>}
+                </Field>
+                <Field invalid={tried && !!errors.email}>
+                  <FieldLabel>Email</FieldLabel>
+                  <Input onChange={(e) => set({ email: e.target.value })} placeholder="name@company.com" type="email" value={draft.email} />
+                  {tried && errors.email && <FieldError match>{errors.email}</FieldError>}
+                </Field>
+                <Field>
+                  <FieldLabel>Company</FieldLabel>
+                  <Input onChange={(e) => set({ company: e.target.value })} placeholder="Optional" value={draft.company} />
+                </Field>
+              </div>
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="flex flex-col gap-1.5">
+                  <span className="font-medium text-sm">Day</span>
+                  <div className="scrollbar-none flex gap-1 overflow-x-auto overflow-y-hidden">
+                    {Array.from({ length: 7 }, (_, i) => addDays(today, i)).map((d) => (
+                      <button
+                        aria-pressed={draft.date === d}
+                        className={cn("focus-ring h-7 shrink-0 rounded-md border px-2 text-xs transition-colors duration-(--duration-fast)", draft.date === d ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:bg-accent")}
+                        key={d}
+                        onClick={() => set({ date: d })}
+                        type="button"
+                      >
+                        {dayDiff(today, d) < 2 ? relDay(today, d) : fmtDate(d, { day: "numeric", weekday: "short" })}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <Field className="w-28" invalid={tried && !!errors.time}>
+                  <FieldLabel>Arrives</FieldLabel>
+                  <Input onChange={(e) => set({ time: e.target.value })} step={900} type="time" value={draft.time} />
+                </Field>
+                <div className="flex flex-col gap-1.5">
+                  <span className="font-medium text-sm">Where</span>
+                  <SegmentedControl aria-label="Location" onValueChange={(v) => v && set({ location: v })} value={draft.location}>
+                    {locations.map((l) => (
+                      <SegmentedControlItem key={l} size="sm" value={l}>
+                        {l}
+                      </SegmentedControlItem>
+                    ))}
+                  </SegmentedControl>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <span className="font-medium text-sm">Visiting</span>
+                  <Menu>
+                    <MenuTrigger render={<Button className="justify-between" variant="outline" />}>
+                      <GradientAvatar name={personOf(draft.host)?.name ?? ""} size="xs" />
+                      {draft.host === me.id ? "You" : personOf(draft.host)?.name}
+                      <ChevronsUpDownIcon className="size-3.5 text-muted-foreground" />
+                    </MenuTrigger>
+                    <MenuContent>
+                      <MenuRadioGroup onValueChange={(v) => set({ host: String(v) })} value={draft.host}>
+                        {hostOptions.map((p) => (
+                          <MenuRadioItem key={p.id} value={p.id}>
+                            {p.id === me.id ? `${p.name} (you)` : p.name}
+                          </MenuRadioItem>
+                        ))}
+                      </MenuRadioGroup>
+                    </MenuContent>
+                  </Menu>
+                </div>
+              </div>
+              {tried && errors.time && <p className="-mt-2 text-destructive-foreground text-xs">{errors.time}</p>}
+              <div className="flex items-center justify-end gap-2 border-t pt-3">
+                <Button onClick={() => onInviting(false)} type="button" variant="ghost">
+                  Cancel
+                </Button>
+                <Button disabled={tried && !valid} type="submit">
+                  <SendIcon className="size-3.5" /> Invite and send note
+                </Button>
+              </div>
+            </div>
+          </motion.form>
+        )}
+      </AnimatePresence>
+
+      <section aria-label="Today" className="flex flex-col rounded-xl border bg-card">
+        <div className="flex items-center justify-between px-4 pt-4 pb-2">
+          <h2 className="font-medium text-sm">Today</h2>
+          {todays.some((g) => g.status === "cancelled") && (
+            <button className="focus-ring rounded text-muted-foreground text-xs hover:text-foreground" onClick={() => setShowPast((v) => !v)} type="button">
+              {showPast ? "Hide cancelled" : "Show cancelled"}
+            </button>
+          )}
+        </div>
+        {shownToday.length === 0 ? (
+          <p className="border-t px-4 py-8 text-center text-muted-foreground text-sm">No guests today</p>
+        ) : (
+          <ul>
+            <AnimatePresence initial={false}>{shownToday.map(row)}</AnimatePresence>
+          </ul>
+        )}
+      </section>
+
+      <section aria-label="Coming up" className="flex flex-col rounded-xl border bg-card">
+        <h2 className="px-4 pt-4 pb-2 font-medium text-sm">Coming up</h2>
+        {aheadDays.length === 0 && <p className="border-t px-4 py-8 text-center text-muted-foreground text-sm">No one invited yet</p>}
+        {aheadDays.map((d) => (
+          <div key={d}>
+            <p className="border-t bg-muted/30 px-4 py-1.5 text-muted-foreground text-xs">{relDay(today, d)}</p>
+            <ul>
+              <AnimatePresence initial={false}>{ahead.filter((g) => g.date === d).map(row)}</AnimatePresence>
+            </ul>
+          </div>
+        ))}
+      </section>
+    </>
+  );
+}
+
 function BillingView({
   company,
   team,
@@ -1233,4 +1579,8 @@ function UsageBar({ hours, allowance }: { hours: Hours; allowance: number }) {
       </p>
     </div>
   );
+}
+
+function focusOnMount(el: HTMLInputElement | null) {
+  el?.focus({ preventScroll: true });
 }

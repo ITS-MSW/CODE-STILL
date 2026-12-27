@@ -97,6 +97,12 @@ export interface BarProps {
   animationType?: BarAnimationType;
   /** Opacity when not hovered (when another bar is hovered). Default: 0.3 */
   fadedOpacity?: number;
+  /**
+   * Caesura gap: while a bar is hovered, the others step this many px away
+   * from it, so it stands apart through space rather than light. Off under
+   * reduced motion. Default: 0 (off)
+   */
+  hoverGap?: number;
   /** Stagger delay between bars in seconds. Auto-calculated if not provided. */
   staggerDelay?: number;
   /** Gap between stacked bars in pixels. Default: 0 */
@@ -364,7 +370,7 @@ function AnimatedBar({
   return (
     <g
       opacity={isFaded ? fadedOpacity : 1}
-      style={{ transition: "opacity 0.15s ease-in-out" }}
+      style={{ transition: "opacity var(--duration-fast) var(--ease-out)" }}
     >
       {layers.map((layer) => (
         <m.rect
@@ -404,9 +410,9 @@ interface BarGeometry {
 
 const STATIC_BAR_STYLE = {
   cursor: "default",
-  transition: "opacity 0.15s ease-in-out",
+  transition: "opacity var(--duration-fast) var(--ease-out)",
 } as const;
-const STATIC_LABEL_STYLE = { transition: "opacity 0.15s ease-in-out" } as const;
+const STATIC_LABEL_STYLE = { transition: "opacity var(--duration-fast) var(--ease-out)" } as const;
 
 interface StaticBarProps extends Omit<BarPaint, "fill"> {
   geometry: BarGeometry;
@@ -421,6 +427,9 @@ interface StaticBarProps extends Omit<BarPaint, "fill"> {
   morphTransition: Transition | null;
   /** Bar box to grow from on mount — a category added after the reveal. */
   enterFrom?: { x: number; y: number; width: number; height: number };
+  /** Caesura gap offset in px, along the category axis. */
+  shift?: number;
+  isHorizontal?: boolean;
 }
 
 /**
@@ -440,9 +449,18 @@ const StaticBar = memo(function StaticBar({
   valueLabelClassName,
   morphTransition,
   enterFrom,
+  shift = 0,
+  isHorizontal = false,
 }: StaticBarProps) {
   return (
-    <g>
+    <g
+      style={{
+        transform: isHorizontal
+          ? `translateY(${shift}px)`
+          : `translateX(${shift}px)`,
+        transition: "transform var(--duration-fast) var(--ease-out)",
+      }}
+    >
       <g opacity={opacity} style={STATIC_BAR_STYLE}>
         {barLayers({ fill, pattern, insideStroke, insideStrokeWidth }).map(
           (layer) => {
@@ -533,6 +551,7 @@ const BarInner = memo(function BarInner({
   animate = true,
   animationType = "grow",
   fadedOpacity = 0.3,
+  hoverGap = 0,
   staggerDelay,
   stackGap = 0,
   groupGap = 4,
@@ -1004,8 +1023,14 @@ const BarInner = memo(function BarInner({
             insideStroke={insideStroke ?? bar.fill ?? stroke}
             insideStrokeWidth={insideStrokeWidth}
             key={bar.key}
+            isHorizontal={isHorizontal}
             morphTransition={morphTransition}
             opacity={isFaded ? fadedOpacity : 1}
+            shift={
+              hoverGap && !reducedMotion && hoveredBarIndex !== null
+                ? Math.sign(bar.index - hoveredBarIndex) * hoverGap
+                : 0
+            }
             pattern={paint.pattern}
             valueLabelClassName={valueLabelClassName}
             valueLabelColor={valueLabelColor}

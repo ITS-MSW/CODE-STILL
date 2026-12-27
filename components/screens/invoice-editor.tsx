@@ -3,6 +3,7 @@
 import { AnimatePresence, animate, type MotionValue, motion, useMotionValue, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Button, buttonVariants } from "@/components/base/button";
+import { CaesuraButton } from "@/components/base/caesura-button";
 import { Calendar } from "@/components/base/calendar";
 import { Checkbox } from "@/components/base/checkbox";
 import { ContentSwap } from "@/components/base/content-swap";
@@ -13,15 +14,21 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ChevronsUpDownIcon,
+  CircleCheckIcon,
+  ClockIcon,
   CopyIcon,
+  DownloadIcon,
   EllipsisIcon,
+  EyeIcon,
   GripVerticalIcon,
   HistoryIcon,
   LinkIcon,
   MessageSquareQuoteIcon,
   MonitorIcon,
+  PencilIcon,
   PlusIcon,
   ReceiptIcon,
+  SendIcon,
   Repeat2Icon,
   ShieldAlertIcon,
   SmartphoneIcon,
@@ -148,6 +155,7 @@ type Device = "desktop" | "phone";
 type Mode = "invoice" | "credit";
 type Settle = "next" | "refund";
 type Toast = { id: number; text: string; undo?: () => void };
+type Status = { kind: "draft" } | { kind: "scheduled"; day: string; time: string } | { kind: "sent"; viewed: boolean };
 
 const TERMS = [
   { days: 0, label: "On receipt" },
@@ -155,6 +163,7 @@ const TERMS = [
   { days: 30, label: "30 days" },
 ];
 const DISCOUNTS = [0, 5, 10, 15, 25];
+const TIMES = ["08:00", "09:00", "13:00"];
 const REASONS = ["Double-booked room", "Service outage", "Price correction", "Cancelled before start"];
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -183,7 +192,7 @@ const splitTotal = (total: number, count: number, set: (number | null)[]) => {
 const longDate = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC", year: "numeric" });
 const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
 const countryName = (code: string) => regionNames.of(code) ?? code;
-const qtyText = (n: number) => (Number.isInteger(n) ? String(n) : String(round2(n)));
+const qtyText = (n: number) => `${n < 0 ? "−" : ""}${Number.isInteger(n) ? Math.abs(n) : Math.abs(round2(n))}`;
 const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && Boolean(t.closest("input, textarea, [contenteditable]"));
 const lineOf = (t: EventTarget | null) => (t instanceof HTMLElement ? (t.closest("[data-line]")?.getAttribute("data-line") ?? null) : null);
 
@@ -246,6 +255,14 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
   const [split, setSplit] = React.useState<{ on: boolean; count: number; set: (number | null)[] }>({ count: 2, on: false, set: [] });
   const [note, setNote] = React.useState("");
   const [snippets, setSnippets] = React.useState(savedSnippets);
+  const [status, setStatus] = React.useState<Status>({ kind: "draft" });
+  const [version, setVersion] = React.useState(1);
+  const [scheduleOpen, setScheduleOpen] = React.useState(false);
+  const [when, setWhen] = React.useState({ day: addDays(today, 6), time: "09:00" });
+  const [pdf, setPdf] = React.useState(false);
+  const [sends, setSends] = React.useState(0);
+  const timers = React.useRef<ReturnType<typeof setTimeout>[]>([]);
+  React.useEffect(() => () => timers.current.forEach(clearTimeout), []);
   const [issued, setIssued] = React.useState(today);
   const [dateOpen, setDateOpen] = React.useState(false);
   const [terms, setTerms] = React.useState(14);
@@ -281,6 +298,7 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
   const f = figures(shownLines, regime === "domestic");
   const plan = split.on && !credit ? splitTotal(f.total, split.count, split.set).map((amount, i) => ({ amount, date: addMonths(due, i) })) : [];
   const planBad = plan.some((x) => x.amount <= 0);
+  const locked = status.kind !== "draft";
   const money = React.useCallback(
     (n: number) => new Intl.NumberFormat("en-IE", { currency, minimumFractionDigits: 2, style: "currency" }).format(n).replace("-", "−"),
     [currency],
@@ -301,6 +319,55 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
     return () => clearTimeout(t);
   }, [toast]);
 
+  const later = (ms: number, fn: () => void) => timers.current.push(setTimeout(fn, reduce ? Math.min(ms, 600) : ms));
+  const kind = credit ? "credit note" : "invoice";
+  const blocker = needsVat
+    ? "Add the VAT number first"
+    : numberIssue?.tone === "bad"
+      ? numberIssue.text
+      : shownLines.length === 0
+        ? credit
+          ? "Pick lines to credit"
+          : "Add a line first"
+        : planBad
+          ? "Fix the instalments"
+          : !credit && f.total <= 0
+            ? "The total has to be more than €0"
+            : null;
+  const send = () => {
+    setSends((n) => n + 1);
+    if (status.kind === "sent") return;
+    setStatus({ kind: "sent", viewed: false });
+    later(2800, () => setStatus((st) => (st.kind === "sent" ? { kind: "sent", viewed: true } : st)));
+  };
+  const unsend = () => {
+    setSends((n) => Math.max(0, n - 1));
+    if (sends > 1) return;
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+    setStatus({ kind: "draft" });
+  };
+  const correct = () => {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+    setVersion((v) => v + 1);
+    setSends(0);
+    setStatus({ kind: "draft" });
+    refocus();
+  };
+  const schedule = () => {
+    setScheduleOpen(false);
+    setStatus({ day: when.day, kind: "scheduled", time: when.time });
+    say(`Goes out ${longDate(when.day)}, ${when.time}`, () => setStatus({ kind: "draft" }));
+    refocus();
+  };
+  const download = () => {
+    setPdf(true);
+    later(900, () => {
+      setPdf(false);
+      say(`${number || "Draft"}.pdf downloaded`);
+    });
+  };
   const say = (text: string, undo?: () => void) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo }));
   const refocus = () => requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
   const focusLine = (id: string) => requestAnimationFrame(() => fields.current.get(id)?.focus());
@@ -342,11 +409,12 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
   const onKey = (e: React.KeyboardEvent) => {
     const typing = isTyping(e.target);
     const id = lineOf(e.target);
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "d" && id && !credit) {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "d" && id && !credit && !locked) {
       e.preventDefault();
       return duplicate(id);
     }
     if (e.key === "Escape" && typing) return (e.target as HTMLElement).blur();
+    if (locked) return;
     if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
     if (credit) return;
     if (e.key === "n" || e.key === "N") {
@@ -461,8 +529,11 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
       <section aria-label="Invoice" className="flex min-h-0 min-w-0 flex-col">
         <header className="flex items-center gap-3 border-b px-5 py-3.5">
           <ReceiptIcon className="size-4 text-muted-foreground" />
-          <h1 className="mr-auto truncate font-semibold text-base tracking-tight">{credit ? "New credit note" : "New invoice"}</h1>
-          <SegmentedControl aria-label="Kind" onValueChange={(v) => v && setMode(v as Mode)} value={mode}>
+          <h1 className="truncate font-semibold text-base tracking-tight">{version > 1 ? `Correcting ${number}` : credit ? "New credit note" : "New invoice"}</h1>
+          <StatusPill className="mr-auto" live={status.kind === "sent" && !status.viewed} tone={status.kind === "sent" ? (status.viewed ? "green" : "blue") : status.kind === "scheduled" ? "amber" : "gray"}>
+            {status.kind === "sent" ? (status.viewed ? "Viewed" : "Sent") : status.kind === "scheduled" ? "Scheduled" : version > 1 ? `Draft, version ${version}` : "Draft"}
+          </StatusPill>
+          <SegmentedControl aria-label="Kind" disabled={locked || version > 1} onValueChange={(v) => v && setMode(v as Mode)} value={mode}>
             <SegmentedControlItem size="sm" value="invoice">
               Invoice
             </SegmentedControlItem>
@@ -473,6 +544,49 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
         </header>
 
         <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-5">
+          <AnimatePresence initial={false}>
+            {locked && (
+              <motion.div
+                animate={{ height: "auto", opacity: 1 }}
+                className="-mb-6 shrink-0 overflow-hidden"
+                exit={{ height: 0, opacity: 0 }}
+                initial={reduce ? false : { height: 0, opacity: 0 }}
+                transition={{ duration: duration.base, ease: ease.out }}
+              >
+                <div className="mb-6 flex items-center gap-3 rounded-xl border bg-card p-3 text-sm">
+                  <ContentSwap className="flex min-w-0 flex-1 flex-col gap-0.5" id={status.kind === "sent" ? (status.viewed ? "viewed" : "sent") : "scheduled"}>
+                    {status.kind === "scheduled" ? (
+                      <>
+                        <span className="flex items-center gap-1.5 font-medium">
+                          <ClockIcon className="size-3.5 text-muted-foreground" /> Goes out {longDate(status.day)}, {status.time}
+                        </span>
+                        <span className="truncate text-muted-foreground text-xs">To {member.email}</span>
+                      </>
+                    ) : status.kind === "sent" ? (
+                      <>
+                        <span className="flex items-center gap-1.5 font-medium">
+                          {status.viewed ? <EyeIcon className="size-3.5 text-success-foreground" /> : <CircleCheckIcon className="size-3.5 text-muted-foreground" />}
+                          {status.viewed ? `Viewed by ${member.contact}` : `Sent to ${member.email}`}
+                        </span>
+                        <span className="truncate text-muted-foreground text-xs">{status.viewed ? `Sent to ${member.email}, opened a moment later` : "Waiting for them to open it"}</span>
+                      </>
+                    ) : null}
+                  </ContentSwap>
+                  {status.kind === "scheduled" ? (
+                    <Button onClick={() => setStatus({ kind: "draft" })} size="sm" variant="outline">
+                      Cancel
+                    </Button>
+                  ) : (
+                    <Button onClick={correct} size="sm" variant="outline">
+                      <PencilIcon className="size-3.5" /> Correct it
+                    </Button>
+                  )}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <fieldset className={cn("m-0 flex min-w-0 flex-col gap-6 border-0 p-0 transition-opacity duration-(--duration-base)", locked && "opacity-70")} disabled={locked}>
           {/* Who it's for */}
           <div className="flex flex-col gap-2">
             <Menu>
@@ -991,6 +1105,7 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
               <Textarea aria-label="Note to the member" onChange={(e) => setNote(e.target.value)} placeholder="Shown under the totals" value={note} />
             </Option>
           </div>
+          </fieldset>
         </div>
 
         <footer className="flex items-center gap-3 border-t bg-card/40 px-5 py-3">
@@ -998,17 +1113,59 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
             <span className="text-muted-foreground text-xs">{credit ? (settle === "next" ? "Taken off the next invoice" : "Refunded to the member") : plan.length ? `${plan.length} instalments, first due ${longDate(due)}` : `Total due ${longDate(due)}`}</span>
             <span className="font-semibold text-lg tabular-nums tracking-tight">{money(f.total)}</span>
           </div>
-          {needsVat && (
-            <span className="flex items-center gap-1.5 text-warning-foreground text-xs">
-              <ShieldAlertIcon className="size-3.5" /> VAT number needed to send
+          {!locked && blocker && (
+            <span className="hidden items-center gap-1.5 text-warning-foreground text-xs sm:flex">
+              <ShieldAlertIcon className="size-3.5 shrink-0" /> {blocker}
             </span>
+          )}
+          <Button aria-label="Download as PDF" disabled={pdf || shownLines.length === 0} onClick={download} size="icon" variant="ghost">
+            {pdf ? <Spinner className="size-3.5" /> : <DownloadIcon className="size-3.5" />}
+          </Button>
+          {status.kind !== "sent" && (
+            <Popover onOpenChange={setScheduleOpen} open={scheduleOpen}>
+              <PopoverTrigger render={<Button aria-label="Schedule" disabled={locked || Boolean(blocker)} size="icon" variant="ghost" />}>
+                <ClockIcon className="size-3.5" />
+              </PopoverTrigger>
+              <PopoverContent align="end" className="flex w-auto flex-col gap-2 p-2">
+                <Calendar defaultMonth={when.day.slice(0, 7)} min={addDays(today, 1)} onValueChange={(v) => typeof v === "string" && setWhen((w) => ({ ...w, day: v }))} today={today} value={when.day} />
+                <SegmentedControl aria-label="Time" className="w-full" onValueChange={(v) => v && setWhen((w) => ({ ...w, time: v }))} value={when.time}>
+                  {TIMES.map((t) => (
+                    <SegmentedControlItem className="flex-1 tabular-nums" key={t} value={t}>
+                      {t}
+                    </SegmentedControlItem>
+                  ))}
+                </SegmentedControl>
+                <Button onClick={schedule}>
+                  Send {longDate(when.day)}, {when.time}
+                </Button>
+              </PopoverContent>
+            </Popover>
+          )}
+          {status.kind === "draft" || status.kind === "sent" ? (
+            <CaesuraButton
+              disabled={Boolean(blocker) && status.kind === "draft"}
+              key={version}
+              done={sends > 1 ? "Sent again" : version > 1 ? `Version ${version} sent` : "Sent"}
+              onAct={send}
+              onUndo={unsend}
+              pending={status.kind === "sent" ? "Sending again" : "Sending"}
+            >
+              <SendIcon className="size-3.5" /> {status.kind === "sent" ? "Send again" : version > 1 ? "Send correction" : `Send ${kind}`}
+            </CaesuraButton>
+          ) : (
+            <Button disabled>
+              <ClockIcon className="size-3.5" /> Scheduled
+            </Button>
           )}
         </footer>
       </section>
 
       <aside aria-label="What the member receives" className="flex min-h-0 flex-col border-t bg-sunken lg:border-t-0 lg:border-l">
         <div className="flex items-center gap-2 border-b px-5 py-2.5">
-          <span className="mr-auto truncate text-muted-foreground text-xs">To {member.email}</span>
+          <span className="mr-auto flex min-w-0 items-center gap-1.5 truncate text-muted-foreground text-xs">
+            {status.kind === "sent" && status.viewed && <EyeIcon className="size-3.5 shrink-0 text-success-foreground" />}
+            {status.kind === "sent" && status.viewed ? `Opened by ${member.contact}` : `To ${member.email}`}
+          </span>
           <SegmentedControl aria-label="Preview width" onValueChange={(v) => v && setDevice(v as Device)} value={device}>
             <SegmentedControlItem aria-label="Desktop" size="sm" value="desktop">
               <MonitorIcon className="size-3.5" />
@@ -1019,7 +1176,7 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
           </SegmentedControl>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-5 lg:p-8">
-          <ContentSwap className={cn("mx-auto", device === "phone" ? "w-[22rem] max-w-full" : "w-full max-w-[40rem]")} id={device}>
+          <ContentSwap className={cn("mx-auto", device === "phone" ? "w-[22rem] max-w-full" : "w-full max-w-[40rem]")} id={`${device}-${mode}`}>
             <Paper
               credit={credit ? { of: past, reason, settle } : null}
               due={due}
@@ -1032,6 +1189,7 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
               note={note}
               number={number}
               payLink={payLink && !credit}
+              version={version}
               plan={plan}
               regime={regime}
               seller={seller}
@@ -1351,11 +1509,12 @@ interface PaperProps {
   payLink: boolean;
   plan: { amount: number; date: string }[];
   note: string;
+  version: number;
   money: (n: number) => string;
 }
 
 /** The invoice as the member receives it. Lays itself out by its own width. */
-function Paper({ seller, member, number, issued, due, lines, f, hot, regime, vatNumber, credit, payLink, plan, note, money }: PaperProps) {
+function Paper({ seller, member, number, issued, due, lines, f, hot, regime, vatNumber, credit, payLink, plan, note, version, money }: PaperProps) {
   return (
     <article className="@container flex flex-col gap-6 rounded-xl border bg-card p-6 text-card-foreground text-sm shadow-lg @lg:p-9">
       <header className="flex flex-col gap-4 @lg:flex-row @lg:items-start @lg:justify-between">
@@ -1370,7 +1529,11 @@ function Paper({ seller, member, number, issued, due, lines, f, hot, regime, vat
         </div>
         <div className="flex flex-col gap-0.5 @lg:items-end">
           <span className={cn("font-semibold text-xl tracking-tight", credit && "text-primary")}>{credit ? "Credit note" : "Invoice"}</span>
-          <span className="font-mono text-muted-foreground text-xs">{number || "—"}</span>
+          <span className="font-mono text-muted-foreground text-xs">
+            {number || "—"}
+            {version > 1 && ` · version ${version}`}
+          </span>
+          {version > 1 && <span className="text-muted-foreground text-xs">Replaces the version sent earlier</span>}
           {credit?.of && (
             <span className="text-muted-foreground text-xs">
               Credits <span className="font-mono text-foreground">{credit.of.number}</span> of {longDate(credit.of.issued)}

@@ -17,6 +17,7 @@ import DrawerPreview from "../previews/components/drawer";
 import EmptyPreview from "../previews/components/empty";
 import FieldPreview from "../previews/components/field";
 import FileIconPreview from "../previews/components/file-icon";
+import ApprovalCardPreview from "../previews/components/approval-card";
 import PermissionPickerPreview from "../previews/components/permission-picker";
 import FacetListPreview from "../previews/components/facet-list";
 import FilterChipsPreview from "../previews/components/filter-chips";
@@ -135,6 +136,7 @@ export const components: Entry[] = [
   { Preview: SegmentedProgressPreview, aka: ["wizard steps"], category: "Feedback", description: "Wizard progress as segments that fill in.", files: ui("segmented-progress"), name: "Segmented Progress", section: "components", slug: "segmented-progress", noWorstCase: true },
   { Preview: StagePreview, aka: ["pipeline"], category: "Feedback", description: "A pipeline of stages. Click one to move the record there.", files: ui("stage-stepper"), name: "Stage Stepper", section: "components", slug: "stage-stepper", size: "md" },
   { Preview: PermissionPickerPreview, aka: ["permissions", "roles", "access", "sharing", "capabilities", "rbac"], category: "Forms", dependencies: ["motion"], description: "What someone may do: role presets, linked capabilities, location scope and the changes so far.", files: ui("permission-picker"), name: "Permission Picker", noWorstCase: true, section: "components", size: "md", slug: "permission-picker" },
+  { Preview: ApprovalCardPreview, aka: ["approval", "sign-off", "request", "approve reject", "discount approval", "refund"], category: "Actions", dependencies: ["motion"], description: "A request that needs sign-off: policy checks, the approver chain, and approve, reject or ask in place.", files: ui("approval-card"), name: "Approval Card", noWorstCase: true, section: "components", size: "md", slug: "approval-card" },
   { Preview: FacetListPreview, aka: ["facets", "filter rail", "refine", "checkbox filter"], category: "Forms", dependencies: ["motion"], description: "One facet of a filter rail, with counts, Only on hover and Show more.", files: ui("facet-list"), name: "Facet List", noWorstCase: true, section: "components", size: "sm", slug: "facet-list" },
   { Preview: FilterChipsPreview, aka: ["filters", "chips", "toggle group"], category: "Forms", dependencies: ["motion"], description: "Filters switched with one click, one at a time or several. Empty filters dim.", files: ui("filter-chips"), name: "Filter Chips", noWorstCase: true, section: "components", size: "sm", slug: "filter-chips" },
   { Preview: TagInputPreview, aka: ["chips", "recipients", "guests"], category: "Forms", dependencies: ["motion"], description: "Turns typed or pasted text into tags. Pasting a list checks each entry, and bad ones stay editable.", files: ui("tag-input"), name: "Tag Input", noWorstCase: true, section: "components", size: "sm", slug: "tag-input" },

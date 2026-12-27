@@ -1,7 +1,9 @@
 "use client";
 
 import { arc, pie, type PieArcDatum } from "d3-shape";
+import { useReducedMotion } from "motion/react";
 import * as React from "react";
+import { focusTones } from "@/components/charts/focus-layer";
 import { cn } from "@/lib/utils";
 
 export interface DonutSlice {
@@ -18,19 +20,26 @@ export interface TurningDonutProps {
   className?: string;
 }
 
-const FILLS = ["fill-chart-1", "fill-chart-2", "fill-chart-3", "fill-chart-4", "fill-chart-5", "fill-muted-foreground/50"];
-const DOTS = ["bg-chart-1", "bg-chart-2", "bg-chart-3", "bg-chart-4", "bg-chart-5", "bg-muted-foreground/50"];
 const R = 80;
+/** How far the other slices pull in while one is turned to the top. */
+const GAP = 6;
 const plain = (n: number) => n.toLocaleString("en-GB");
 
 /**
  * A donut that turns to face you. Pick a slice, or press and slide along
  * the legend to scrub through them, and the ring rotates so that slice
- * sits at the top, lifted out, with its share in the middle. The legend
- * is a list you can walk with the arrow keys.
+ * sits at the top, with its share in the middle, while the other slices
+ * pull in a little so it stands apart. Click a slice or a legend row to
+ * give it the violet. The legend is a list you can walk with the arrow keys.
  */
 export function TurningDonut({ slices, format = plain, totalLabel, "aria-label": label, className }: TurningDonutProps) {
   const [{ active, turn }, setView] = React.useState<{ active: number | null; turn: number }>({ active: null, turn: 0 });
+  const [focus, setFocus] = React.useState(0);
+  const reduced = useReducedMotion();
+  const tones = focusTones(
+    slices.map((_, i) => String(i)),
+    String(Math.min(focus, slices.length - 1)),
+  );
   const scrubbing = React.useRef(false);
   const listRef = React.useRef<HTMLUListElement>(null);
   const total = slices.reduce((n, s) => n + s.value, 0);
@@ -45,7 +54,6 @@ export function TurningDonut({ slices, format = plain, totalLabel, "aria-label":
     [slices],
   );
   const shape = arc<PieArcDatum<DonutSlice>>().innerRadius(R * 0.62).outerRadius(R).cornerRadius(3);
-  const lifted = arc<PieArcDatum<DonutSlice>>().innerRadius(R * 0.62).outerRadius(R + 6).cornerRadius(3);
 
   // Turn so the active slice's middle points up, always the short way round.
   const setActive = (index: number | null) =>
@@ -72,24 +80,33 @@ export function TurningDonut({ slices, format = plain, totalLabel, "aria-label":
     <div className={cn("flex flex-wrap items-center justify-center gap-6", className)}>
       <svg aria-label={label} className="size-44 shrink-0 overflow-visible" role="img" viewBox={`${-R - 8} ${-R - 8} ${2 * R + 16} ${2 * R + 16}`}>
         <g className="transition-transform duration-(--duration-panel) ease-out motion-reduce:transition-none" style={{ transform: `rotate(${turn}deg)` }}>
-          {arcs.map((a, i) => (
-            // Slices are pointer shortcuts; the legend list is the keyboard path.
-            // oxlint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events
-            <path
-              className={cn(
-                "cursor-pointer transition-opacity duration-(--duration-base) ease-out",
-                FILLS[i % FILLS.length],
-                active !== null && active !== i && "opacity-35",
-              )}
-              d={(active === i ? lifted(a) : shape(a)) ?? ""}
-              key={a.data.label}
-              onClick={() => setActive(active === i ? null : i)}
-              onPointerEnter={() => setActive(i)}
-            />
-          ))}
+          {arcs.map((a, i) => {
+            const aside = active !== null && active !== i;
+            return (
+              // Slices are pointer shortcuts; the legend list is the keyboard path.
+              // oxlint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events
+              <path
+                className={cn("cursor-pointer transition-[opacity,transform] duration-(--duration-fast) ease-out", aside && "opacity-75")}
+                d={shape(a) ?? ""}
+                key={a.data.label}
+                onClick={() => {
+                  setFocus(i);
+                  setActive(i);
+                }}
+                onPointerEnter={() => setActive(i)}
+                style={{
+                  fill: tones[String(i)],
+                  // The others pull in toward the center; the turned slice holds still.
+                  transform: aside && !reduced ? `scale(${(R - GAP) / R})` : "none",
+                  transformBox: "view-box",
+                  transformOrigin: "0px 0px",
+                }}
+              />
+            );
+          })}
         </g>
         <text className="fill-foreground font-semibold text-[17px] tabular-nums" dominantBaseline="middle" textAnchor="middle" y={-6}>
-          {shown ? `${Math.round((shown.value / total) * 100)}%` : format(total)}
+          {shown ? `${total > 0 ? Math.round((shown.value / total) * 100) : 0}%` : format(total)}
         </text>
         <text className="fill-muted-foreground text-[9px]" dominantBaseline="middle" textAnchor="middle" y={12}>
           {shown ? shown.label : totalLabel}
@@ -124,6 +141,7 @@ export function TurningDonut({ slices, format = plain, totalLabel, "aria-label":
                 active === i ? "bg-muted" : active !== null && "text-muted-foreground",
               )}
               onBlur={() => setActive(null)}
+              onClick={() => setFocus(i)}
               onFocus={() => setActive(i)}
               onKeyDown={(event) => {
                 const to = event.key === "ArrowDown" ? i + 1 : event.key === "ArrowUp" ? i - 1 : null;
@@ -133,7 +151,7 @@ export function TurningDonut({ slices, format = plain, totalLabel, "aria-label":
               }}
               type="button"
             >
-              <span className={cn("size-2 shrink-0 rounded-full", DOTS[i % DOTS.length])} />
+              <span className="size-2 shrink-0 rounded-full transition-colors duration-(--duration-fast)" style={{ background: tones[String(i)] }} />
               <span className="flex-1 truncate">{s.label}</span>
               <span className="tabular-nums">{format(s.value)}</span>
             </button>

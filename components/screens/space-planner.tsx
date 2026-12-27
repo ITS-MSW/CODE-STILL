@@ -5,11 +5,14 @@ import * as React from "react";
 import { Button } from "@/components/base/button";
 import { ContentSwap } from "@/components/base/content-swap";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
-import { BanIcon, MaximizeIcon, MinusIcon, PlusIcon } from "@/components/base/icons";
+import { BanIcon, CheckIcon, MaximizeIcon, MinusIcon, PlusIcon, UserMinusIcon, UserPlusIcon, WrenchIcon, XIcon } from "@/components/base/icons";
+import { Input } from "@/components/base/input";
 import { Kbd } from "@/components/base/kbd";
+import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator, MenuTrigger } from "@/components/base/menu";
 import { NumberTicker } from "@/components/base/number-ticker";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
-import { StatusDot, type StatusTone, statusTone } from "@/components/base/status-pill";
+import { StatusDot, StatusPill, type StatusTone, statusTone } from "@/components/base/status-pill";
+import { Textarea } from "@/components/base/textarea";
 import { duration, ease, spring } from "@/lib/motion";
 import { initials } from "@/lib/names";
 import { cn } from "@/lib/utils";
@@ -130,6 +133,8 @@ const ZONE_LOOK: Record<PlannerZone["kind"], string> = {
   meeting: "border-border bg-muted/60",
   office: "border-border-strong bg-background",
 };
+const REASONS = ["Chair broken", "Monitor fault", "Power socket", "Deep clean", "Being refitted"];
+const SEAT_TONE: Record<Seat, StatusTone> = { free: "green", out: "red", reserved: "amber", taken: "gray" };
 const ARROWS: Record<string, [number, number]> = { ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1] };
 
 const seatOf = (d: PlannerDesk): Seat => (d.state === "out" ? "out" : d.state === "reserved" ? "reserved" : d.member ? "taken" : "free");
@@ -154,6 +159,22 @@ function step(from: PlannerDesk, all: PlannerDesk[], [dx, dy]: [number, number])
   return best;
 }
 
+const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC", year: "numeric" });
+
+/** "2 years 3 months", "5 months", "this week". */
+function tenure(from: string, to: string) {
+  const [fy, fm, fd] = from.split("-").map(Number);
+  const [ty, tm, td] = to.split("-").map(Number);
+  const months = (ty - fy) * 12 + (tm - fm) - (td < fd ? 1 : 0);
+  if (months <= 0) {
+    const days = Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000);
+    return days <= 7 ? "this week" : `${days} days`;
+  }
+  const y = Math.floor(months / 12);
+  const m = months % 12;
+  return [y && `${y} ${y === 1 ? "year" : "years"}`, m && `${m} ${m === 1 ? "month" : "months"}`].filter(Boolean).join(" ");
+}
+
 /** Desks in use or held, out of the ones that can be used. */
 function countSeats(list: PlannerDesk[]) {
   const n = { free: 0, out: 0, reserved: 0, taken: 0 };
@@ -169,9 +190,13 @@ function countSeats(list: PlannerDesk[]) {
  * availability or by how much each desk is actually used. The legend
  * filters as well as explains.
  */
-export function SpacePlanner({ locations, zones, desks: start, members, asks: _asks, today: _today, className }: SpacePlannerProps) {
+export function SpacePlanner({ locations, zones, desks: start, members, asks: startAsks, today, className }: SpacePlannerProps) {
   const reduce = useReducedMotion();
-  const [desks] = React.useState(start);
+  const [desks, setDesks] = React.useState(start);
+  const [asks, setAsks] = React.useState(startAsks);
+  const [past, setPast] = React.useState<{ desks: PlannerDesk[]; asks: DeskAsk[] }[]>([]);
+  const [toast, setToast] = React.useState<{ id: number; text: string; undo: boolean } | null>(null);
+  const [panel, setPanel] = React.useState(false);
   const [locId, setLocId] = React.useState(locations[0]?.id ?? "");
   const [floorBy, setFloorBy] = React.useState<Record<string, string>>({});
   const [mode, setMode] = React.useState<Mode>("member");
@@ -185,6 +210,11 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: _a
   const port = React.useRef<HTMLDivElement>(null);
   const touched = React.useRef(false);
   const pan = React.useRef<{ id: number; sx: number; sy: number; x: number; y: number } | null>(null);
+  React.useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   const loc = locations.find((l) => l.id === locId) ?? locations[0];
   const floor = loc?.floors.find((f) => f.id === floorBy[loc.id]) ?? loc?.floors[0];
@@ -223,6 +253,38 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: _a
       { count: counts.out, key: "out", label: "Out of order", swatch: <span className={cn("size-2.5 rounded-[3px] border", SEAT_LOOK.out)} /> },
     ].filter((e) => e.count > 0);
   })();
+
+  // ---- Changes, all undoable ----
+  const say = (text: string, undo = false) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo }));
+  const commit = (text: string, next: (all: PlannerDesk[]) => PlannerDesk[], nextAsks?: (all: DeskAsk[]) => DeskAsk[]) => {
+    setPast((p) => [...p.slice(-49), { asks, desks }]);
+    setDesks(next);
+    if (nextAsks) setAsks(nextAsks);
+    say(text, true);
+  };
+  const undo = () => {
+    const last = past.at(-1);
+    if (!last) return;
+    setPast((p) => p.slice(0, -1));
+    setDesks(last.desks);
+    setAsks(last.asks);
+    say("Undone");
+  };
+  const edit = (ids: Iterable<string>, fn: (d: PlannerDesk) => PlannerDesk) => {
+    const set = new Set(ids);
+    return (all: PlannerDesk[]) => all.map((d) => (set.has(d.id) ? fn(d) : d));
+  };
+  const release = (ids: string[]) => {
+    const list = desks.filter((d) => ids.includes(d.id) && d.member);
+    if (!list.length) return;
+    const who = memberOf(list[0].member)?.name ?? "member";
+    commit(list.length === 1 ? `${list[0].label} released from ${who}` : `${list.length} desks released`, edit(ids, ({ member: _m, since: _s, state, ...d }) => ({ ...d, state: state === "out" ? "out" : undefined })));
+  };
+  const assign = (ids: string[], member: string, hold = false) =>
+    commit(
+      `${ids.length === 1 ? (desks.find((d) => d.id === ids[0])?.label ?? "Desk") : `${ids.length} desks`} ${hold ? "held for" : "assigned to"} ${memberOf(member)?.name ?? "member"}`,
+      edit(ids, (d) => ({ ...d, member, since: hold ? undefined : today, state: hold ? "reserved" : undefined })),
+    );
 
   // ---- View: fit, zoom, pan ----
   const fit = (animate: boolean, to = floor) => {
@@ -355,7 +417,10 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: _a
     const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea, [contenteditable]");
     if (typing || e.altKey) return;
     if (e.metaKey || e.ctrlKey) {
-      if (e.key === "=" || e.key === "+" || e.key === "-") {
+      if (e.key.toLowerCase() === "z" && !e.shiftKey) {
+        e.preventDefault();
+        undo();
+      } else if (e.key === "=" || e.key === "+" || e.key === "-") {
         e.preventDefault();
         zoomBy(e.key === "-" ? 1 / 1.25 : 1.25);
       }
@@ -382,8 +447,17 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: _a
     } else if (e.key === "PageUp" || e.key === "PageDown") {
       e.preventDefault();
       shiftFloor(e.key === "PageUp" ? 1 : -1);
+    } else if (e.key === "Enter" && cursor && (e.target as HTMLElement).dataset.desk) {
+      e.preventDefault();
+      setPanel((p) => !p);
+    } else if ((e.key === "Delete" || e.key === "Backspace") && cursor) {
+      e.preventDefault();
+      release([cursor]);
     } else if (e.key === "Escape") {
-      if (hidden.size) setHidden(new Set());
+      if (panel && cursor) {
+        setPanel(false);
+        focusDesk(cursor);
+      } else if (hidden.size) setHidden(new Set());
       else if (cursor) {
         setCursor(null);
         root.current?.focus({ preventScroll: true });
@@ -392,6 +466,12 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: _a
   };
 
   const hovered = here.find((d) => d.id === hover);
+  const openDesk = panel ? here.find((d) => d.id === cursor) : undefined;
+  const closePanel = () => {
+    setPanel(false);
+    if (cursor) focusDesk(cursor);
+    else root.current?.focus({ preventScroll: true });
+  };
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
@@ -458,7 +538,10 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: _a
                         )}
                         data-desk={d.id}
                         key={d.id}
-                        onClick={() => focusDesk(d.id)}
+                        onClick={() => {
+                          focusDesk(d.id);
+                          setPanel(true);
+                        }}
                         onPointerEnter={() => setHover(d.id)}
                         onPointerLeave={() => setHover((h) => (h === d.id ? null : h))}
                         style={{ height: DESK_H, left: d.x, top: d.y, width: DESK_W }}
@@ -555,7 +638,7 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: _a
           </div>
 
           {/* Zoom */}
-          <div className="absolute right-3 bottom-3 z-20 flex items-center gap-0.5 rounded-xl border bg-popover p-1 shadow-md">
+          <div className={cn("absolute bottom-3 z-20 flex items-center gap-0.5 rounded-xl border bg-popover p-1 shadow-md transition-[right] duration-(--duration-slow) ease-out", openDesk ? "right-[19.75rem]" : "right-3")}>
             <Button aria-label="Zoom out" disabled={view.k <= MIN_K} onClick={() => zoomBy(1 / 1.25)} size="icon-sm" variant="ghost">
               <MinusIcon className="size-3.5" variant="stroke" />
             </Button>
@@ -575,6 +658,74 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: _a
               <MaximizeIcon className="size-3.5" />
             </Button>
           </div>
+
+          {/* Desk details */}
+          <AnimatePresence>
+            {openDesk && (
+              <motion.aside
+                animate={{ opacity: 1, x: 0 }}
+                aria-label={`Desk ${openDesk.label}`}
+                className="absolute inset-y-3 right-3 z-30 flex w-76 flex-col overflow-y-auto rounded-xl border bg-popover shadow-lg"
+                exit={{ opacity: 0, transition: { duration: duration.fast }, x: 12 }}
+                initial={reduce ? false : { opacity: 0, x: 12 }}
+                transition={{ duration: duration.slow, ease: ease.out }}
+              >
+                <ContentSwap className="flex flex-col" id={openDesk.id}>
+                  <DeskPanel
+                    desk={openDesk}
+                    floorName={floor?.name ?? ""}
+                    member={memberOf(openDesk.member)}
+                    members={members}
+                    near={nearby(openDesk, here)}
+                    onAssign={(m, hold) => assign([openDesk.id], m, hold)}
+                    onClose={closePanel}
+                    onFix={() => commit(`${openDesk.label} back in service`, edit([openDesk.id], ({ reason: _r, ...d }) => ({ ...d, state: undefined })))}
+                    onMoveIn={() => commit(`${memberOf(openDesk.member)?.name ?? "Member"} moved in at ${openDesk.label}`, edit([openDesk.id], (d) => ({ ...d, since: today, state: undefined })))}
+                    onNote={(note) => commit(`Note saved on ${openDesk.label}`, edit([openDesk.id], (d) => ({ ...d, note: note || undefined })))}
+                    onOut={(reason) => commit(`${openDesk.label} marked out of order`, edit([openDesk.id], (d) => ({ ...d, reason, state: "out" })))}
+                    onRelease={() => release([openDesk.id])}
+                    today={today}
+                    tone={openDesk.member ? toneOf(openDesk.member) : undefined}
+                    toneOf={toneOf}
+                    waiting={asks.filter((a) => a.location === loc?.id && a.desks > 0).map((a) => a.member)}
+                    zone={rooms.find((z) => z.id === openDesk.zone)?.name}
+                  />
+                </ContentSwap>
+              </motion.aside>
+            )}
+          </AnimatePresence>
+
+          {/* Undo */}
+          <AnimatePresence>
+            {toast && (
+              <motion.div
+                animate={{ opacity: 1, y: 0 }}
+                className="absolute top-3 left-1/2 z-40 flex max-w-[min(28rem,calc(100%-8rem))] -translate-x-1/2 items-center gap-3 rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md"
+                exit={{ opacity: 0, transition: { duration: duration.fast }, y: -6 }}
+                initial={reduce ? false : { opacity: 0, y: -6 }}
+                key={toast.id}
+                role="status"
+                transition={{ duration: duration.base, ease: ease.out }}
+              >
+                <span className="truncate">{toast.text}</span>
+                {toast.undo && past.length > 0 && (
+                  <button
+                    className="focus-ring flex shrink-0 items-center gap-1.5 rounded font-medium text-primary hover:underline"
+                    onClick={() => {
+                      undo();
+                      root.current?.focus({ preventScroll: true });
+                    }}
+                    type="button"
+                  >
+                    Undo <Kbd>⌘Z</Kbd>
+                  </button>
+                )}
+                <button aria-label="Dismiss" className="shrink-0 text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
+                  <XIcon className="size-3" variant="stroke" />
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </div>
 
@@ -584,6 +735,12 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: _a
           <Kbd>↓</Kbd>
           <Kbd>←</Kbd>
           <Kbd>→</Kbd> desks
+        </span>
+        <span className="flex items-center gap-1">
+          <Kbd>↵</Kbd> details
+        </span>
+        <span className="flex items-center gap-1">
+          <Kbd>Del</Kbd> release
         </span>
         <span className="flex items-center gap-1">
           <Kbd>F</Kbd> fit
@@ -693,4 +850,241 @@ function Occupancy({ counts, offices: [let_, total], reduce }: { counts: ReturnT
       </dl>
     </div>
   );
+}
+
+/** Who sits within a couple of desks in the same bay, most first. */
+function nearby(d: PlannerDesk, all: PlannerDesk[]) {
+  const counts = new Map<string, number>();
+  for (const o of all) {
+    if (o.id === d.id || !o.member || o.state === "out" || o.zone !== d.zone) continue;
+    if (Math.hypot(o.x - d.x, o.y - d.y) <= 100) counts.set(o.member, (counts.get(o.member) ?? 0) + 1);
+  }
+  return [...counts].toSorted((a, b) => b[1] - a[1]);
+}
+
+interface DeskPanelProps {
+  desk: PlannerDesk;
+  member?: PlannerMember;
+  members: PlannerMember[];
+  tone?: StatusTone;
+  toneOf: (id: string) => StatusTone;
+  zone?: string;
+  floorName: string;
+  today: string;
+  near: [string, number][];
+  /** Members still waiting for desks here, first in the assign menu. */
+  waiting: string[];
+  onClose: () => void;
+  onAssign: (member: string, hold: boolean) => void;
+  onRelease: () => void;
+  onMoveIn: () => void;
+  onOut: (reason: string) => void;
+  onFix: () => void;
+  onNote: (note: string) => void;
+}
+
+function DeskPanel({ desk: d, member, members, tone, toneOf, zone, floorName, today, near, waiting, onClose, onAssign, onRelease, onMoveIn, onOut, onFix, onNote }: DeskPanelProps) {
+  const reduce = useReducedMotion();
+  const seat = seatOf(d);
+  const [note, setNote] = React.useState(d.note ?? "");
+  const [breaking, setBreaking] = React.useState(false);
+  const [reason, setReason] = React.useState(REASONS[0]);
+  const [other, setOther] = React.useState("");
+  const days = Math.round(d.use * 22);
+  const byName = (id: string) => members.find((m) => m.id === id)?.name ?? id;
+  const sorted = members.toSorted((a, b) => a.name.localeCompare(b.name));
+  const first = sorted.filter((m) => waiting.includes(m.id));
+
+  const assignMenu = (hold: boolean, label: React.ReactNode, variant: "default" | "outline") => (
+    <Menu>
+      <MenuTrigger render={<Button className="flex-1" size="sm" variant={variant} />}>{label}</MenuTrigger>
+      <MenuContent className="max-h-72 w-64 overflow-y-auto">
+        {first.length > 0 && (
+          <MenuGroup>
+            <MenuGroupLabel>Waiting for desks</MenuGroupLabel>
+            {first.map((m) => (
+              <MenuItem key={m.id} onSelect={() => onAssign(m.id, hold)}>
+                <GradientAvatar name={m.name} shape="square" size="xs" /> <span className="truncate">{m.name}</span>
+              </MenuItem>
+            ))}
+            <MenuSeparator />
+          </MenuGroup>
+        )}
+        <MenuGroup>
+          <MenuGroupLabel>All members</MenuGroupLabel>
+          {sorted
+            .filter((m) => !waiting.includes(m.id))
+            .map((m) => (
+              <MenuItem key={m.id} onSelect={() => onAssign(m.id, hold)}>
+                <GradientAvatar name={m.name} shape="square" size="xs" /> <span className="truncate">{m.name}</span>
+              </MenuItem>
+            ))}
+        </MenuGroup>
+      </MenuContent>
+    </Menu>
+  );
+
+  return (
+    <>
+      <div className="flex items-start gap-3 border-b p-4">
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold text-xl tabular-nums tracking-tight">{d.label}</p>
+          <p className="truncate text-muted-foreground text-xs">
+            {zone ?? "Desk"} · Floor {floorName}
+          </p>
+        </div>
+        <StatusPill tone={SEAT_TONE[seat]}>{SEATS.find((x) => x.id === seat)?.label}</StatusPill>
+        <button aria-label="Close" className="focus-ring rounded p-0.5 text-muted-foreground hover:text-foreground" onClick={onClose} type="button">
+          <XIcon className="size-3.5" variant="stroke" />
+        </button>
+      </div>
+
+      <div className="flex flex-col gap-5 p-4">
+        {member && seat !== "out" ? (
+          <div className="flex flex-col gap-2.5">
+            <div className={cn("flex items-center gap-3 rounded-lg border border-(--tone)/30 bg-(--tone)/6 p-2.5", tone && statusTone[tone])}>
+              <GradientAvatar name={member.name} shape="square" size="lg" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium text-sm">{member.name}</p>
+                <p className="text-muted-foreground text-xs">{seat === "reserved" ? "Held, not moved in" : d.since ? `Since ${day(d.since)} · ${tenure(d.since, today)}` : "Assigned"}</p>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              {seat === "reserved" && (
+                <Button className="flex-1" onClick={onMoveIn} size="sm">
+                  <CheckIcon className="size-3.5" variant="stroke" /> Moved in
+                </Button>
+              )}
+              <Button className="flex-1" onClick={onRelease} size="sm" variant="outline">
+                <UserMinusIcon className="size-3.5" /> {seat === "reserved" ? "Drop hold" : "Release"}
+              </Button>
+            </div>
+          </div>
+        ) : seat === "free" ? (
+          <div className="flex gap-2">
+            {assignMenu(
+              false,
+              <>
+                <UserPlusIcon className="size-3.5" /> Assign
+              </>,
+              "default",
+            )}
+            {assignMenu(true, "Hold for…", "outline")}
+          </div>
+        ) : null}
+
+        {seat === "out" ? (
+          <div className={cn("flex flex-col gap-2 rounded-lg border border-(--tone)/30 bg-(--tone)/6 p-3", statusTone.red)}>
+            <p className="flex items-center gap-2 font-medium text-sm">
+              <WrenchIcon className="size-3.5 text-(--tone)" /> {d.reason ?? "Out of order"}
+            </p>
+            {d.member && <p className="text-muted-foreground text-xs">{byName(d.member)} gets it back once fixed.</p>}
+            <Button onClick={onFix} size="sm" variant="outline">
+              <CheckIcon className="size-3.5" variant="stroke" /> Back in service
+            </Button>
+          </div>
+        ) : (
+          <AnimatePresence initial={false} mode="popLayout">
+            {breaking ? (
+              <motion.form
+                animate={{ opacity: 1, y: 0 }}
+                className="flex flex-col gap-2.5 rounded-lg border p-3"
+                exit={{ opacity: 0, transition: { duration: duration.fast } }}
+                initial={reduce ? false : { opacity: 0, y: -4 }}
+                key="form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  onOut(reason === "Other" ? other.trim() || "Out of order" : reason);
+                  setBreaking(false);
+                }}
+                transition={{ duration: duration.base, ease: ease.out }}
+              >
+                <span className="font-medium text-xs">Reason</span>
+                <div className="flex flex-wrap gap-1">
+                  {[...REASONS, "Other"].map((r) => (
+                    <button
+                      aria-pressed={reason === r}
+                      className={cn("focus-ring rounded-full border px-2 py-0.5 text-xs transition-colors", reason === r ? "border-foreground bg-foreground text-background" : "text-muted-foreground hover:bg-accent hover:text-foreground")}
+                      key={r}
+                      onClick={() => setReason(r)}
+                      type="button"
+                    >
+                      {r}
+                    </button>
+                  ))}
+                </div>
+                {reason === "Other" && <Input aria-label="Reason" onChange={(e) => setOther(e.target.value)} placeholder="What is wrong?" ref={focusOnMount} size="sm" value={other} />}
+                <div className="flex gap-2">
+                  <Button className="flex-1" size="sm" type="submit" variant="destructive">
+                    Mark out of order
+                  </Button>
+                  <Button onClick={() => setBreaking(false)} size="sm" variant="ghost">
+                    Cancel
+                  </Button>
+                </div>
+              </motion.form>
+            ) : (
+              <motion.div animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: duration.fast } }} initial={reduce ? false : { opacity: 0 }} key="ask">
+                <Button className="w-full" onClick={() => setBreaking(true)} size="sm" variant="ghost">
+                  <BanIcon className="size-3.5" variant="stroke" /> Out of order…
+                </Button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        )}
+
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-baseline justify-between">
+            <span className="text-muted-foreground text-xs">Used, last 30 days</span>
+            <span className="font-semibold text-sm tabular-nums">{Math.round(d.use * 100)}%</span>
+          </div>
+          <div aria-hidden className="flex gap-0.5">
+            {DAYS.map((i) => (
+              <span className={cn("h-4 flex-1 rounded-[2px] transition-colors duration-(--duration-base)", i < days ? "bg-chart-scale-04" : "bg-muted")} key={i} />
+            ))}
+          </div>
+          <span className="text-muted-foreground text-xs tabular-nums">
+            {days} of 22 working days{d.use < 0.25 && seat === "taken" ? " · rarely used" : ""}
+          </span>
+        </div>
+
+        {near.length > 0 && (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-muted-foreground text-xs">Nearby</span>
+            <ul className="flex flex-col gap-1">
+              {near.slice(0, 4).map(([id, n]) => (
+                <li className="flex items-center gap-2 text-xs" key={id}>
+                  <span className={cn("size-2 shrink-0 rounded-full bg-(--tone)", statusTone[toneOf(id)])} />
+                  <span className="min-w-0 flex-1 truncate">{byName(id)}</span>
+                  <span className="text-muted-foreground tabular-nums">{n}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <div className="flex flex-col gap-1.5">
+          <label className="text-muted-foreground text-xs" htmlFor={`note-${d.id}`}>
+            Note
+          </label>
+          <Textarea
+            id={`note-${d.id}`}
+            onBlur={() => note.trim() !== (d.note ?? "") && onNote(note.trim())}
+            onChange={(e) => setNote(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") (e.target as HTMLTextAreaElement).blur();
+            }}
+            placeholder="Standing desk, dual monitors…"
+            value={note}
+          />
+        </div>
+      </div>
+    </>
+  );
+}
+
+const DAYS = Array.from({ length: 22 }, (_, i) => i);
+
+function focusOnMount(el: HTMLInputElement | null) {
+  el?.focus();
 }

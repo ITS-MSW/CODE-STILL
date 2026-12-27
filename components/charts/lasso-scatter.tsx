@@ -1,6 +1,7 @@
 "use client";
 
 import { scaleLinear } from "d3-scale";
+import { useReducedMotion } from "motion/react";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
@@ -30,6 +31,15 @@ const W = 480;
 const H = 280;
 const M = { bottom: 28, left: 40, right: 12, top: 12 };
 const plain = (n: number) => String(n);
+const SETTLE = "opacity var(--duration-fast) var(--ease-out), fill var(--duration-base) var(--ease-out), r var(--duration-base) var(--ease-out), transform var(--duration-fast) var(--ease-out)";
+const DOT = 4.5;
+const PICKED = 6;
+/** The ring sits this far off the dot, and crowding dots part by at least as much. */
+const PART = 4;
+/** No dot steps further aside than this. */
+const MAX_PART = 8;
+/** Spreads dots that sit on the exact same spot in different directions. */
+const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 
 type Pt = [number, number];
 
@@ -47,8 +57,10 @@ function inside([x, y]: Pt, loop: Pt[]) {
 /**
  * A scatter you select from by drawing around the points you mean, the
  * way you'd circle them on paper. Hold Shift to add another loop, click a
- * point to toggle it, click empty space or press Escape to clear. From
- * the keyboard, the arrows walk the points left to right and Space picks.
+ * point to toggle it, click empty space or press Escape to clear. The
+ * dots crowding the one under the pointer step aside so it reads alone.
+ * From the keyboard, the arrows walk the points left to right and Space
+ * picks.
  */
 export function LassoScatter<P extends ScatterPoint>({
   points,
@@ -68,8 +80,11 @@ export function LassoScatter<P extends ScatterPoint>({
   const [loop, setLoop] = React.useState<Pt[] | null>(null);
   const [fading, setFading] = React.useState<Pt[] | null>(null);
   const [hover, setHover] = React.useState<string | null>(null);
+  // Only a mouse or pen parts the crowd; a tap would just make dots jump.
+  const [fine, setFine] = React.useState(false);
   const [cursor, setCursor] = React.useState(-1);
   const additive = React.useRef(false);
+  const reduced = useReducedMotion();
 
   const x = scaleLinear().domain(xDomain).range([M.left, W - M.right]).nice();
   const y = scaleLinear().domain(yDomain).range([H - M.bottom, M.top]).nice();
@@ -123,6 +138,7 @@ export function LassoScatter<P extends ScatterPoint>({
     const step = event.key === "ArrowRight" || event.key === "ArrowUp" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowDown" ? -1 : 0;
     if (step) {
       event.preventDefault();
+      if (byX.length === 0) return;
       setCursor((c) => (c + step + byX.length) % byX.length);
     } else if ((event.key === " " || event.key === "Enter") && byX[cursor]) {
       event.preventDefault();
@@ -133,15 +149,30 @@ export function LassoScatter<P extends ScatterPoint>({
   const path = (pts: Pt[]) => `M${pts.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join("L")}Z`;
   const picked = points.filter((p) => selected.has(p.id));
   const focus = hover ? points.find((p) => p.id === hover) : cursor >= 0 ? byX[cursor] : undefined;
+  const ring = (focus && selected.has(focus.id) ? PICKED : DOT) + PART;
+  // Pointer hover only: the arrow keys move the ring without moving dots,
+  // and nothing parts while a loop is being drawn.
+  const under = hover && fine && !loop ? focus : undefined;
+  /** How far a dot steps away from the one under the pointer, falling off with distance. */
+  const crowd = (p: P, i: number): [number, number] | null => {
+    if (!under || p.id === under.id) return null;
+    const dx = x(p.x) - x(under.x);
+    const dy = y(p.y) - y(under.y);
+    const d = Math.hypot(dx, dy);
+    const push = Math.min(MAX_PART, ring + (selected.has(p.id) ? PICKED : DOT) + PART - d);
+    if (push <= 0) return null;
+    const a = d === 0 ? i * GOLDEN : Math.atan2(dy, dx);
+    return [Math.cos(a) * push, Math.sin(a) * push];
+  };
 
   return (
     <div className={cn("flex flex-col gap-2", className)}>
-      <div aria-live="polite" className="flex min-h-5 items-center justify-between gap-3 text-sm">
+      <div aria-live="polite" className="flex min-h-5 items-start justify-between gap-3 text-sm tabular-nums">
         {picked.length ? (
           <>
-            <span>{describe ? describe(picked) : `${picked.length} selected`}</span>
+            <span className="min-w-0 text-pretty">{describe ? describe(picked) : `${picked.length} selected`}</span>
             <button
-              className="text-muted-foreground text-xs transition-colors hover:text-foreground"
+              className="shrink-0 text-muted-foreground text-xs leading-5 transition-colors hover:text-foreground"
               onClick={() => commit(new Set())}
               type="button"
             >
@@ -193,46 +224,54 @@ export function LassoScatter<P extends ScatterPoint>({
 
         {fading && (
           <path
-            className="pointer-events-none animate-let-go fill-chart-1/10 stroke-chart-1"
+            className="pointer-events-none animate-let-go"
             d={path(fading)}
             onAnimationEnd={() => setFading(null)}
+            style={{ fill: "var(--chart-focus-wash)", stroke: "var(--chart-focus)" }}
             strokeWidth={1}
           />
         )}
-        {loop && <path className="pointer-events-none fill-chart-1/8 stroke-chart-1" d={path(loop)} strokeDasharray="4 3" strokeWidth={1.25} />}
+        {loop && <path className="pointer-events-none" d={path(loop)} strokeDasharray="4 3" strokeWidth={1.25} style={{ fill: "var(--chart-focus-wash)", stroke: "var(--chart-focus)" }} />}
 
-        {points.map((p) => {
+        {points.map((p, i) => {
           const on = selected.has(p.id);
-          const dim = selected.size > 0 && !on;
+          const away = crowd(p, i);
+          // Outside the selection dots fade a little; under reduced motion the crowd fades instead of moving.
+          const dim = (selected.size > 0 && !on && p.id !== focus?.id) || (reduced && away !== null);
           return (
             // Each dot is a pointer target; the keyboard path is the group's arrows.
             // oxlint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events
             <circle
-              className={cn(
-                "origin-center cursor-pointer transition-[opacity,r,fill] duration-(--duration-base) ease-out [transform-box:fill-box]",
-                on ? "fill-chart-1" : "fill-foreground/55",
-                dim && "opacity-25",
-              )}
+              className={cn("origin-center cursor-pointer [transform-box:fill-box]", dim && "opacity-75")}
               cx={x(p.x)}
               cy={y(p.y)}
               data-point
               key={p.id}
               onClick={() => toggle(p.id)}
-              onPointerEnter={() => setHover(p.id)}
+              onPointerEnter={(event) => {
+                setHover(p.id);
+                setFine(event.pointerType !== "touch");
+              }}
               onPointerLeave={() => setHover(null)}
-              r={on ? 6 : 4.5}
+              r={on ? PICKED : DOT}
+              style={{
+                fill: on ? "var(--chart-focus)" : "var(--chart-ink-1)",
+                transform: away && !reduced ? `translate(${away[0].toFixed(2)}px, ${away[1].toFixed(2)}px)` : undefined,
+                transition: SETTLE,
+              }}
             />
           );
         })}
 
         {focus && (
           <g className="pointer-events-none" transform={`translate(${x(focus.x)},${y(focus.y)})`}>
-            <circle className="fill-none stroke-foreground" r={9} strokeWidth={1.25} />
+            <circle className="fill-none stroke-foreground" r={ring} strokeWidth={1.5} />
             <text
-              className="fill-foreground font-medium text-[11px] [paint-order:stroke] [stroke-width:3px] stroke-card"
-              textAnchor={x(focus.x) > W - 140 ? "end" : "start"}
-              x={x(focus.x) > W - 140 ? -14 : 14}
-              y={-12}
+              className="fill-foreground font-medium text-[11px] tabular-nums [paint-order:stroke] [stroke-width:3px] stroke-card"
+              dominantBaseline={y(focus.y) < M.top + 24 ? "hanging" : "auto"}
+              textAnchor={x(focus.x) > W / 2 ? "end" : "start"}
+              x={x(focus.x) > W / 2 ? -(ring + 4) : ring + 4}
+              y={y(focus.y) < M.top + 24 ? ring + 2 : -(ring + 2)}
             >
               {focus.label} · {formatX(focus.x)}, {formatY(focus.y)}
             </text>

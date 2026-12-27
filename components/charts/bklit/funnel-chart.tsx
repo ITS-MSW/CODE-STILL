@@ -1,7 +1,13 @@
 "use client";
 
 import type { Transition } from "motion/react";
-import { domAnimation, LazyMotion, m, useTransform } from "motion/react";
+import {
+  domAnimation,
+  LazyMotion,
+  m,
+  useReducedMotion,
+  useTransform,
+} from "motion/react";
 import {
   type CSSProperties,
   type ReactNode,
@@ -10,6 +16,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { useEnterComplete } from "./use-enter-complete";
 import { useMountProgress } from "./use-mount-progress";
@@ -50,6 +57,18 @@ export interface FunnelChartProps {
   hoveredIndex?: number | null;
   /** Callback when hover state changes */
   onHoverChange?: (index: number | null) => void;
+  /**
+   * Caesura gap: while a segment is hovered, the segments before and after
+   * it step this many px away along the funnel, and the hovered one holds
+   * its size instead of growing. Default: 0 (off)
+   */
+  hoverGap?: number;
+  /** Opacity of the segments that are not hovered. Default: 0.4 */
+  fadedOpacity?: number;
+  /** Called when a segment is clicked. */
+  onSelect?: (index: number) => void;
+  /** Class for the percentage pill. Default: a solid foreground pill */
+  percentPillClassName?: string;
   formatPercentage?: (pct: number) => string;
   formatValue?: (value: number) => string;
   /** Stagger delay between segments in seconds. Default 0.12 */
@@ -218,6 +237,9 @@ function HSegment({
   renderPattern,
   straight,
   gradientStops,
+  shift = 0,
+  fadedOpacity = 0.4,
+  grow = true,
 }: {
   index: number;
   normStart: number;
@@ -230,6 +252,11 @@ function HSegment({
   enterTransition?: Transition;
   hovered: boolean;
   dimmed: boolean;
+  /** Px to step along the funnel's axis (Caesura gap). */
+  shift?: number;
+  fadedOpacity?: number;
+  /** Grow the rings while hovered. */
+  grow?: boolean;
   renderPattern?: (id: string, color: string) => ReactNode;
   straight: boolean;
   gradientStops?: FunnelGradientStop[];
@@ -256,14 +283,18 @@ function HSegment({
 
   return (
     <m.div
-      animate={{ opacity: dimmed ? 0.4 : 1 }}
+      animate={{ opacity: dimmed ? fadedOpacity : 1, x: shift }}
       className="pointer-events-none relative shrink-0 overflow-visible"
       style={{
         width: segW,
         height: fullH,
         zIndex: hovered ? 10 : 1,
       }}
-      transition={{ opacity: { duration: 0.15 } }}
+      transition={{
+        opacity: { duration: 0.15 },
+        x: { duration: duration.fast, ease: ease.out },
+        y: { duration: duration.fast, ease: ease.out },
+      }}
     >
       {enterComplete ? (
         <div className="absolute inset-0 overflow-visible">
@@ -306,7 +337,7 @@ function HSegment({
                   color={color}
                   d={r.d}
                   fill={ringFill}
-                  hovered={hovered}
+                  hovered={grow && hovered}
                   key={ringKey}
                   opacity={r.opacity}
                   ringIndex={i}
@@ -364,7 +395,7 @@ function HSegment({
                   color={color}
                   d={r.d}
                   fill={ringFill}
-                  hovered={hovered}
+                  hovered={grow && hovered}
                   key={ringKey}
                   opacity={r.opacity}
                   ringIndex={i}
@@ -429,6 +460,9 @@ function VSegment({
   renderPattern,
   straight,
   gradientStops,
+  shift = 0,
+  fadedOpacity = 0.4,
+  grow = true,
 }: {
   index: number;
   normStart: number;
@@ -441,6 +475,11 @@ function VSegment({
   enterTransition?: Transition;
   hovered: boolean;
   dimmed: boolean;
+  /** Px to step along the funnel's axis (Caesura gap). */
+  shift?: number;
+  fadedOpacity?: number;
+  /** Grow the rings while hovered. */
+  grow?: boolean;
   renderPattern?: (id: string, color: string) => ReactNode;
   straight: boolean;
   gradientStops?: FunnelGradientStop[];
@@ -467,14 +506,18 @@ function VSegment({
 
   return (
     <m.div
-      animate={{ opacity: dimmed ? 0.4 : 1 }}
+      animate={{ opacity: dimmed ? fadedOpacity : 1, y: shift }}
       className="pointer-events-none relative shrink-0 overflow-visible"
       style={{
         width: fullW,
         height: segH,
         zIndex: hovered ? 10 : 1,
       }}
-      transition={{ opacity: { duration: 0.15 } }}
+      transition={{
+        opacity: { duration: 0.15 },
+        x: { duration: duration.fast, ease: ease.out },
+        y: { duration: duration.fast, ease: ease.out },
+      }}
     >
       {enterComplete ? (
         <div className="absolute inset-0 overflow-visible">
@@ -517,7 +560,7 @@ function VSegment({
                   color={color}
                   d={r.d}
                   fill={ringFill}
-                  hovered={hovered}
+                  hovered={grow && hovered}
                   key={ringKey}
                   opacity={r.opacity}
                   ringIndex={i}
@@ -575,7 +618,7 @@ function VSegment({
                   color={color}
                   d={r.d}
                   fill={ringFill}
-                  hovered={hovered}
+                  hovered={grow && hovered}
                   key={ringKey}
                   opacity={r.opacity}
                   ringIndex={i}
@@ -606,7 +649,9 @@ function SegmentLabel({
   layout = "spread",
   orientation,
   align = "center",
+  pillClassName,
 }: {
+  pillClassName?: string;
   stage: FunnelStage;
   pct: number;
   isHorizontal: boolean;
@@ -629,7 +674,12 @@ function SegmentLabel({
     </span>
   );
   const pctEl = showPercentage && (
-    <span className="rounded-full bg-foreground px-3 py-1 font-bold text-background text-xs shadow-sm">
+    <span
+      className={cn(
+        "rounded-full px-3 py-1 font-bold text-xs",
+        pillClassName ?? "bg-foreground text-background shadow-sm"
+      )}
+    >
       {formatPercentage(pct)}
     </span>
   );
@@ -754,6 +804,10 @@ export function FunnelChart({
   showLabels = true,
   hoveredIndex: hoveredIndexProp,
   onHoverChange,
+  hoverGap = 0,
+  fadedOpacity = 0.4,
+  onSelect,
+  percentPillClassName,
   formatPercentage = fmtPct,
   formatValue = fmtVal,
   staggerDelay = 0.12,
@@ -767,6 +821,7 @@ export function FunnelChart({
   grid: gridProp = false,
 }: FunnelChartProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const reducedMotion = useReducedMotion();
   const [sz, setSz] = useState({ w: 0, h: 0 });
   const [internalHoveredIndex, setInternalHoveredIndex] = useState<
     number | null
@@ -819,6 +874,11 @@ export function FunnelChart({
   const norms = data.map((d) => d.value / max);
   const horiz = orientation === "horizontal";
   const { w: W, h: H } = sz;
+  // Caesura gap: neighbours step away from the hovered segment.
+  const shiftAt = (i: number) =>
+    hoverGap > 0 && !reducedMotion && hoveredIndex !== null
+      ? Math.sign(i - hoveredIndex) * hoverGap
+      : 0;
 
   const totalGap = gap * (n - 1);
   const segW = (W - (horiz ? totalGap : 0)) / n;
@@ -913,6 +973,9 @@ export function FunnelChart({
                     color={segColor}
                     dimmed={hoveredIndex !== null && hoveredIndex !== i}
                     enterTransition={enterTransition}
+                    fadedOpacity={fadedOpacity}
+                    grow={hoverGap <= 0}
+                    shift={shiftAt(i)}
                     fullH={H}
                     gradientStops={stage.gradient}
                     hovered={hoveredIndex === i}
@@ -931,6 +994,9 @@ export function FunnelChart({
                     color={segColor}
                     dimmed={hoveredIndex !== null && hoveredIndex !== i}
                     enterTransition={enterTransition}
+                    fadedOpacity={fadedOpacity}
+                    grow={hoverGap <= 0}
+                    shift={shiftAt(i)}
                     fullW={W}
                     gradientStops={stage.gradient}
                     hovered={hoveredIndex === i}
@@ -1013,17 +1079,32 @@ export function FunnelChart({
               const isDimmed = hoveredIndex !== null && hoveredIndex !== i;
 
               return (
+                // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
                 <m.div
-                  animate={{ opacity: isDimmed ? 0.4 : 1 }}
+                  animate={{
+                    opacity: isDimmed ? fadedOpacity : 1,
+                    x: horiz ? shiftAt(i) : 0,
+                    y: horiz ? 0 : shiftAt(i),
+                  }}
                   className="absolute cursor-pointer"
                   key={`lbl-${stage.label}`}
+                  onClick={onSelect ? () => onSelect(i) : undefined}
                   onMouseEnter={() => setHoveredIndex(i)}
                   onMouseLeave={() => setHoveredIndex(null)}
                   style={{ ...posStyle, zIndex: 20 }}
-                  transition={{ type: "spring", stiffness: 300, damping: 24 }}
+                  transition={
+                    hoverGap > 0
+                      ? {
+                          opacity: { duration: 0.15 },
+                          x: { duration: duration.fast, ease: ease.out },
+                          y: { duration: duration.fast, ease: ease.out },
+                        }
+                      : { type: "spring", stiffness: 300, damping: 24 }
+                  }
                 >
                   <SegmentLabel
                     align={labelAlign}
+                    pillClassName={percentPillClassName}
                     formatPercentage={formatPercentage}
                     formatValue={formatValue}
                     index={i}

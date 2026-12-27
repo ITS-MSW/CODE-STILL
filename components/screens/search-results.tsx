@@ -474,7 +474,7 @@ export function SearchResults({ items: initialItems, initialQuery = "", recent: 
             initial={reduce ? false : { height: 0, opacity: 0 }}
             transition={{ duration: duration.fast, ease: ease.out }}
           >
-            <div className="flex items-center gap-1.5 overflow-x-auto px-4 py-1.5">
+            <div className="scrollbar-none flex items-center gap-1.5 overflow-x-auto overflow-y-hidden px-4 py-1.5">
               <AnimatePresence initial={false} mode="popLayout">
                 {filters.map((f) => (
                   <motion.span

@@ -241,7 +241,7 @@ function Inbox({ messages, replies, team, me, className }: MemberInboxProps) {
             <div className="flex items-center">
               <FilterChips
                 aria-label="Topic"
-                className="min-w-0 flex-1 flex-nowrap overflow-x-auto [scrollbar-width:none]"
+                className="min-w-0 flex-1 flex-nowrap scrollbar-none overflow-x-auto overflow-y-hidden"
                 onValueChange={setTopic}
                 options={(Object.keys(TOPIC) as InboxTopic[]).map((t) => ({ count: inFolder.filter((m) => m.topic === t).length, label: TOPIC[t].label, value: t }))}
                 value={topic}
@@ -415,7 +415,7 @@ function Inbox({ messages, replies, team, me, className }: MemberInboxProps) {
                           </SegmentedControlItem>
                         </SegmentedControl>
                         {composer.mode === "reply" && (
-                          <div className="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none]">
+                          <div className="flex min-w-0 flex-1 gap-1 scrollbar-none overflow-x-auto overflow-y-hidden">
                             {replies[open.topic].map((r) => {
                               const text = r.replaceAll("{first}", first);
                               return (

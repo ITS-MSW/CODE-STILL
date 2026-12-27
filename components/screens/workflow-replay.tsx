@@ -363,7 +363,7 @@ export function WorkflowReplay({ name, nodes, runs: initial, className }: Workfl
           <Button aria-label="Next step" disabled={finished} onClick={() => go(shown + 1)} size="icon-sm" variant="ghost">
             <ChevronRightIcon className="size-4" variant="stroke" />
           </Button>
-          <ol aria-label="Steps" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-1">
+          <ol aria-label="Steps" className="scrollbar-none flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overflow-y-hidden px-1">
             {path.map((p, i) => (
               <li className="flex items-center gap-1" key={`${p.node}-${i.toString()}`}>
                 {i > 0 && <span aria-hidden className={cn("h-px w-3 transition-colors duration-(--duration-base)", i < shown ? "bg-primary" : "bg-border")} />}

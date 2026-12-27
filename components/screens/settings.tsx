@@ -306,7 +306,7 @@ export function Settings({ values: initial, sessions: initialSessions, passkeys:
     );
 
   const segmented = (key: "weekStart" | "location" | "dateFormat", options: string[]) => (
-    <SegmentedControl aria-label={key} className="max-w-full overflow-x-auto" onValueChange={(v) => v && set(key, v as string)} value={values[key]}>
+    <SegmentedControl aria-label={key} className="scrollbar-none max-w-full overflow-x-auto overflow-y-hidden" onValueChange={(v) => v && set(key, v as string)} value={values[key]}>
       {options.map((o) => (
         <SegmentedControlItem key={o} value={o}>
           {o}
@@ -440,7 +440,7 @@ export function Settings({ values: initial, sessions: initialSessions, passkeys:
 
       {/* Content */}
       <div className="flex min-h-0 flex-col">
-        <div className="flex shrink-0 gap-1 overflow-x-auto border-b p-2 md:hidden">
+        <div className="scrollbar-none flex shrink-0 gap-1 overflow-x-auto overflow-y-hidden border-b p-2 md:hidden">
           {SECTIONS.map((s) => (
             <Button className="shrink-0" key={s.id} onClick={() => setSection(s.id)} size="xs" variant={section === s.id ? "secondary" : "ghost"}>
               {s.name}

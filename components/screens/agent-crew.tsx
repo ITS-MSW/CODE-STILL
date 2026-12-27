@@ -242,7 +242,7 @@ export function AgentCrew({ agents, runs: initial, costPerK = 0.01, className }:
       tabIndex={-1}
     >
       {/* Runs */}
-      <nav aria-label="Runs" className="-mx-1 flex gap-1 overflow-x-auto px-1">
+      <nav aria-label="Runs" className="-mx-1 flex gap-1 overflow-x-auto overflow-y-hidden px-1">
         {runs.map((r) => {
           const done = r.status === "live" && (clock[r.id] ?? 0) >= r.length;
           const s = done ? "done" : r.status;

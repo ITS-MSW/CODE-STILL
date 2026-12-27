@@ -255,7 +255,7 @@ export function MemberDirectory({ currency, members: start, staff, you, today, c
 
       <section className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* Views */}
-        <div className="flex items-center gap-1 overflow-x-auto border-b px-4 pt-3">
+        <div className="scrollbar-none flex items-center gap-1 overflow-x-auto overflow-y-hidden border-b px-4 pt-3">
           {views.map((v) => (
             <div className="group relative" key={v.id}>
               <button
@@ -266,7 +266,7 @@ export function MemberDirectory({ currency, members: start, staff, you, today, c
               >
                 {v.custom && <BookmarkIcon className="mr-1 inline size-3 -translate-y-px" />}
                 {v.name}
-                {v.id === viewId && <motion.span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-foreground" layoutId="directory-view" transition={reduce ? { duration: 0 } : spring.snappy} />}
+                {v.id === viewId && <motion.span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-foreground" layoutId="directory-view" transition={reduce ? { duration: 0 } : spring.snappy} />}
               </button>
               {v.custom && (
                 <button

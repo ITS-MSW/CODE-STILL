@@ -427,7 +427,7 @@ export function AccountSetup({ host, locations, plans, industries, startFrom, ta
                   </div>
                   <div className="flex flex-col gap-2">
                     <p className="text-sm">Move in</p>
-                    <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+                    <div className="scrollbar-none -mx-1 flex gap-1.5 overflow-x-auto overflow-y-hidden px-1 pb-1">
                       {days.map((d, i) => (
                         <button
                           aria-pressed={moveIn === i}

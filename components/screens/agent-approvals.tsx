@@ -298,7 +298,7 @@ export function AgentApprovals({ proposals, decided = NONE, incoming = NONE, cla
             </SegmentedControlItem>
           </SegmentedControl>
           <div className="flex items-center gap-1">
-            <div className="-mx-1 flex min-w-0 flex-1 gap-1 overflow-x-auto px-1">
+            <div className="scrollbar-none -mx-1 flex min-w-0 flex-1 gap-1 overflow-x-auto overflow-y-hidden px-1">
               {[null, ...agents].map((a) => (
                 <button
                   aria-pressed={agent === a}

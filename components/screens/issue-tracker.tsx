@@ -348,7 +348,7 @@ export function IssueTracker({ project, prefix, issues: initial, people, me, cla
       <div className="flex items-center gap-3 border-b px-4 py-2">
         <FilterChips
           all="Everywhere"
-          className="min-w-0 flex-nowrap overflow-x-auto [scrollbar-width:none]"
+          className="min-w-0 flex-nowrap scrollbar-none overflow-x-auto overflow-y-hidden"
           aria-label="Location"
           onValueChange={setPlace}
           options={places.map((p) => ({ count: issues.filter((i) => i.location === p && i.status !== "done").length, label: p, value: p }))}

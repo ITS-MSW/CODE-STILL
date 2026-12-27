@@ -535,7 +535,7 @@ export function AppShell({ workspace: initialWorkspace, workspaces, user, places
               />
             </motion.nav>
           ) : (
-            <motion.nav aria-label="Places" className="flex min-w-0 items-center gap-1 overflow-x-auto border-b bg-sunken px-2 py-1.5" key="top" layout transition={t}>
+            <motion.nav aria-label="Places" className="flex min-w-0 items-center gap-1 overflow-x-auto overflow-y-hidden border-b bg-sunken px-2 py-1.5" key="top" layout transition={t}>
               <span className="mr-2 flex shrink-0 items-center gap-2 px-1.5">
                 <span className="flex size-6 items-center justify-center rounded-md bg-primary font-semibold text-primary-foreground text-xs">{workspace[0]}</span>
                 <span className="font-semibold text-sm max-sm:hidden">{workspace}</span>

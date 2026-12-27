@@ -381,7 +381,7 @@ export function MediaLibrary({ files, locations, me, className }: MediaLibraryPr
           <FilterChips
             all="All types"
             aria-label="Type"
-            className="min-w-0 flex-nowrap overflow-x-auto [scrollbar-width:none]"
+            className="min-w-0 flex-nowrap scrollbar-none overflow-x-auto overflow-y-hidden"
             onValueChange={setKind}
             options={KINDS.map((k) => ({ count: inPlace.filter((f) => f.kind === k.id).length, label: k.name, value: k.id }))}
             value={kind}

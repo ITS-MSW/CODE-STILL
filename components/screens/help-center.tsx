@@ -66,7 +66,7 @@ export interface HelpCenterProps {
 }
 
 type Filter = "published" | "draft" | "scheduled" | "stale";
-type Mode = "read" | "edit";
+type Mode = "read" | "edit" | "insights";
 
 const LOOK: Record<HelpArticle["status"], { label: string; tone: StatusTone }> = {
   draft: { label: "Draft", tone: "gray" },
@@ -84,9 +84,12 @@ const rate = (a: HelpArticle) => (a.helpful[0] + a.helpful[1] ? a.helpful[0] / (
  * article shows exactly as a member sees it. Edit it in place with
  * text, steps and notes that save as you type, then publish now,
  * schedule it, or take it back to a draft. Edits to a live article wait
- * until you publish them. E edits, C starts a new article.
+ * until you publish them. Insights show how many readers it helped,
+ * reads by day, what they searched and their comments to resolve, and
+ * searches that found nothing become drafts in one click. E edits, I
+ * opens insights, C starts a new article.
  */
-export function HelpCenter({ articles: start, collections, today, className }: HelpCenterProps) {
+export function HelpCenter({ articles: start, collections, gaps: startGaps, today, className }: HelpCenterProps) {
   const reduce = useReducedMotion();
   const [list, setList] = React.useState(start);
   const [mode, setMode] = React.useState<Mode>("read");
@@ -95,6 +98,7 @@ export function HelpCenter({ articles: start, collections, today, className }: H
   const [saving, setSaving] = React.useState(false);
   const [toast, setToast] = React.useState<{ id: number; text: string; undo?: [HelpArticle[], Record<string, string>] } | null>(null);
   const counter = React.useRef(1);
+  const [gaps, setGaps] = React.useState(startGaps);
   const saveTimer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
   const [collection, setCollection] = React.useState<string | null>(null);
   const [filter, setFilter] = React.useState<Filter | null>(null);
@@ -136,9 +140,9 @@ export function HelpCenter({ articles: start, collections, today, className }: H
     setList((all) => all.map((x) => (x.id === a.id ? { ...x, publishAt: undefined, status: "draft" } : x)));
     setLive((l) => Object.fromEntries(Object.entries(l).filter(([k]) => k !== a.id)));
   };
-  const create = () => {
+  const create = (title = "", searches: string[] = []) => {
     const id = `new${counter.current++}`;
-    const fresh: HelpArticle = { blocks: [{ text: "", type: "text" }], collection: collection ?? collections[0]?.id ?? "", helpful: [0, 0], id, searches: [], status: "draft", title: "", updated: today, views: [0, 0, 0, 0, 0, 0, 0] };
+    const fresh: HelpArticle = { blocks: [{ text: "", type: "text" }], collection: collection ?? collections[0]?.id ?? "", helpful: [0, 0], id, searches, status: "draft", title, updated: today, views: [0, 0, 0, 0, 0, 0, 0] };
     setList((all) => [fresh, ...all]);
     setFilter(null);
     setQuery("");
@@ -157,6 +161,7 @@ export function HelpCenter({ articles: start, collections, today, className }: H
       search.current?.focus();
     } else if (e.key === "e") setMode((m) => (m === "edit" ? "read" : "edit"));
     else if (e.key === "c") create();
+    else if (e.key === "i") setMode("insights");
     else if (e.key === "j" || e.key === "k") setOpenId(shown[Math.max(0, Math.min(shown.length - 1, i + (e.key === "j" ? 1 : -1)))]?.id ?? openId);
   };
 
@@ -185,6 +190,29 @@ export function HelpCenter({ articles: start, collections, today, className }: H
             </button>
           );
         })}
+        {gaps.length > 0 && (
+          <div className="mt-auto flex flex-col gap-1 border-t pt-3">
+            <p className="px-2 text-muted-foreground text-xs">Searched, nothing found</p>
+            <AnimatePresence initial={false}>
+              {gaps.map((g) => (
+                <motion.div animate={{ height: "auto", opacity: 1 }} className="group flex items-center gap-2 overflow-hidden rounded-md px-2 py-1 text-sm hover:bg-accent" exit={{ height: 0, opacity: 0 }} initial={false} key={g.term}>
+                  <span className="min-w-0 flex-1 truncate">“{g.term}”</span>
+                  <span className="text-muted-foreground text-xs tabular-nums group-hover:hidden">{g.count}</span>
+                  <button
+                    className="focus-ring hidden rounded text-primary text-xs group-hover:block focus-visible:block"
+                    onClick={() => {
+                      setGaps((all) => all.filter((x) => x.term !== g.term));
+                      create(g.term[0]?.toUpperCase() + g.term.slice(1), [g.term]);
+                    }}
+                    type="button"
+                  >
+                    Write it
+                  </button>
+                </motion.div>
+              ))}
+            </AnimatePresence>
+          </div>
+        )}
       </nav>
 
       {/* Articles */}
@@ -196,7 +224,7 @@ export function HelpCenter({ articles: start, collections, today, className }: H
             <Input aria-label="Search articles" className="pl-7" onChange={(e) => setQuery(e.target.value)} placeholder="Search articles" ref={search} size="sm" value={query} />
             {!query && <Kbd className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2">/</Kbd>}
           </div>
-          <Button aria-label="New article" onClick={create} size="icon-sm" variant="outline">
+          <Button aria-label="New article" onClick={() => create()} size="icon-sm" variant="outline">
             <PlusIcon className="size-3.5" variant="stroke" />
           </Button>
           </div>
@@ -260,6 +288,10 @@ export function HelpCenter({ articles: start, collections, today, className }: H
               <SegmentedControlItem size="sm" value="edit">
                 Edit
               </SegmentedControlItem>
+              <SegmentedControlItem size="sm" value="insights">
+                Insights
+                {(open.comments?.length ?? 0) > 0 && <span className="ml-1 rounded-full bg-primary px-1 text-2xs text-primary-foreground tabular-nums">{open.comments?.length}</span>}
+              </SegmentedControlItem>
             </SegmentedControl>
             <AnimatePresence>
               {mode === "edit" && (
@@ -277,6 +309,13 @@ export function HelpCenter({ articles: start, collections, today, className }: H
               <p className="p-6 text-muted-foreground text-sm">Pick an article.</p>
             ) : mode === "edit" ? (
               <Editor article={open} collections={collections} onChange={(fn) => edit(open.id, fn)} />
+            ) : mode === "insights" ? (
+              <Insights
+                article={open}
+                onEdit={() => setMode("edit")}
+                onResolve={(i) => setList((all) => all.map((a) => (a.id === open.id ? { ...a, comments: a.comments?.filter((_, n) => n !== i) } : a)))}
+                today={today}
+              />
             ) : (
               <Reader article={open} collection={collections.find((c) => c.id === open.collection)?.name ?? ""} today={today} />
             )}
@@ -583,4 +622,94 @@ function Editor({ article: a, collections, onChange }: { article: HelpArticle; c
 
 function focusOnMount(el: HTMLInputElement | null) {
   el?.focus({ preventScroll: true });
+}
+
+function Insights({ article: a, today, onEdit, onResolve }: { article: HelpArticle; today: string; onEdit: () => void; onResolve: (i: number) => void }) {
+  const reduce = useReducedMotion();
+  const r = rate(a);
+  const max = Math.max(1, ...a.views);
+  const total = a.views.reduce((n, v) => n + v, 0);
+  return (
+    <div className="mx-auto flex w-full max-w-xl flex-col gap-6 px-6 py-8">
+      <div className="grid grid-cols-3 gap-4">
+        <div>
+          <p className="text-muted-foreground text-xs">Helped</p>
+          <p className="font-semibold text-2xl tabular-nums tracking-tight">{r === null ? "—" : `${Math.round(r * 100)}%`}</p>
+          <p className="text-muted-foreground text-xs tabular-nums">
+            {a.helpful[0]} yes · {a.helpful[1]} no
+          </p>
+        </div>
+        <div className="col-span-2">
+          <p className="text-muted-foreground text-xs">Reads this week</p>
+          <p className="font-semibold text-2xl tabular-nums tracking-tight">{total}</p>
+          <div aria-label={`Reads by day: ${a.views.join(", ")}`} className="mt-2 flex h-14 items-end gap-1.5" role="img">
+            {a.views.map((v, i) => {
+              const day = addDays(today, i - 6);
+              return (
+                // oxlint-disable-next-line react/no-array-index-key
+                <div className="group relative flex h-full flex-1 flex-col justify-end" key={i}>
+                  <motion.div
+                    animate={{ scaleY: 1 }}
+                    className={cn("origin-bottom rounded-sm", i === 6 ? "bg-primary" : "bg-foreground/15 group-hover:bg-foreground/30")}
+                    initial={reduce ? false : { scaleY: 0 }}
+                    style={{ height: `${Math.max(4, (v / max) * 100)}%` }}
+                    transition={{ delay: i * 0.03, duration: duration.slow, ease: ease.out }}
+                  />
+                  <span className="pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-popover px-1 text-2xs tabular-nums opacity-0 shadow-sm transition-opacity group-hover:opacity-100">
+                    {v} · {fmt(day, { weekday: "short" })}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+      {a.searches.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <p className="text-muted-foreground text-xs">Searched before reading</p>
+          <div className="flex flex-wrap gap-1.5">
+            {a.searches.map((t) => (
+              <span className="rounded-full border px-2 py-0.5 text-xs" key={t}>
+                {t}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="flex flex-col gap-2">
+        <p className="text-muted-foreground text-xs">From readers</p>
+        {(a.comments?.length ?? 0) === 0 ? (
+          <p className="text-muted-foreground text-sm">Nothing to look at.</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            <AnimatePresence initial={false}>
+              {a.comments?.map((c, i) => (
+                <motion.li
+                  animate={{ height: "auto", opacity: 1 }}
+                  className="overflow-hidden"
+                  exit={{ height: 0, opacity: 0 }}
+                  initial={false}
+                  key={c.text}
+                  transition={{ duration: duration.base, ease: ease.out }}
+                >
+                  <div className="flex flex-col gap-2 rounded-lg border bg-card p-3 text-sm">
+                    <p>{c.text}</p>
+                    <div className="flex items-center gap-2 text-muted-foreground text-xs">
+                      {c.by} · {c.when}
+                      <button className="focus-ring ml-auto rounded hover:text-foreground" onClick={onEdit} type="button">
+                        Edit article
+                      </button>
+                      <button className="focus-ring rounded font-medium text-foreground hover:text-primary" onClick={() => onResolve(i)} type="button">
+                        Resolve
+                      </button>
+                    </div>
+                  </div>
+                </motion.li>
+              ))}
+            </AnimatePresence>
+          </ul>
+        )}
+      </div>
+    </div>
+  );
 }

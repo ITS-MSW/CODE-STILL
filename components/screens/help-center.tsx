@@ -2,13 +2,32 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
+import { Button } from "@/components/base/button";
 import { ContentSwap } from "@/components/base/content-swap";
 import { FilterChips } from "@/components/base/filter-chips";
-import { BookOpenIcon, InfoIcon, SearchIcon, ThumbsUpIcon } from "@/components/base/icons";
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  BookOpenIcon,
+  CalendarClockIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  InfoIcon,
+  ListOrderedIcon,
+  MessageSquareQuoteIcon,
+  PlusIcon,
+  SearchIcon,
+  ThumbsUpIcon,
+  Trash2Icon,
+  FileTypeIcon,
+  XIcon,
+} from "@/components/base/icons";
 import { Input } from "@/components/base/input";
 import { Kbd } from "@/components/base/kbd";
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/base/menu";
+import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import { StatusPill, type StatusTone } from "@/components/base/status-pill";
-import { duration, ease } from "@/lib/motion";
+import { duration, ease, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export type HelpBlock = { type: "text"; text: string } | { type: "note"; text: string } | { type: "steps"; items: string[] };
@@ -47,6 +66,7 @@ export interface HelpCenterProps {
 }
 
 type Filter = "published" | "draft" | "scheduled" | "stale";
+type Mode = "read" | "edit";
 
 const LOOK: Record<HelpArticle["status"], { label: string; tone: StatusTone }> = {
   draft: { label: "Draft", tone: "gray" },
@@ -54,16 +74,28 @@ const LOOK: Record<HelpArticle["status"], { label: string; tone: StatusTone }> =
   scheduled: { label: "Scheduled", tone: "blue" },
 };
 const fmt = (d: string, o: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" }) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { ...o, timeZone: "UTC" });
+const content = (a: HelpArticle) => JSON.stringify([a.title, a.blocks]);
+const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const rate = (a: HelpArticle) => (a.helpful[0] + a.helpful[1] ? a.helpful[0] / (a.helpful[0] + a.helpful[1]) : null);
 
 /**
  * The help articles members read. Browse by collection, search, and
  * filter by what is live, drafted, scheduled or out of date. Each
- * article shows exactly as a member sees it.
+ * article shows exactly as a member sees it. Edit it in place with
+ * text, steps and notes that save as you type, then publish now,
+ * schedule it, or take it back to a draft. Edits to a live article wait
+ * until you publish them. E edits, C starts a new article.
  */
 export function HelpCenter({ articles: start, collections, today, className }: HelpCenterProps) {
   const reduce = useReducedMotion();
-  const [list] = React.useState(start);
+  const [list, setList] = React.useState(start);
+  const [mode, setMode] = React.useState<Mode>("read");
+  // What members see now, to tell edits that aren't live yet.
+  const [live, setLive] = React.useState<Record<string, string>>(() => Object.fromEntries(start.filter((a) => a.status === "published").map((a) => [a.id, content(a)])));
+  const [saving, setSaving] = React.useState(false);
+  const [toast, setToast] = React.useState<{ id: number; text: string; undo?: [HelpArticle[], Record<string, string>] } | null>(null);
+  const counter = React.useRef(1);
+  const saveTimer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
   const [collection, setCollection] = React.useState<string | null>(null);
   const [filter, setFilter] = React.useState<Filter | null>(null);
   const [query, setQuery] = React.useState("");
@@ -76,6 +108,44 @@ export function HelpCenter({ articles: start, collections, today, className }: H
   const shown = list.filter((a) => (!collection || a.collection === collection) && inFilter(a, filter) && matches(a));
   const open = shown.find((a) => a.id === openId) ?? shown[0];
 
+  React.useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(t);
+  }, [toast]);
+  React.useEffect(() => () => clearTimeout(saveTimer.current), []);
+
+  const say = (text: string, undoable = false) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo: undoable ? [list, live] : undefined }));
+  const edit = (id: string, fn: (a: HelpArticle) => HelpArticle) => {
+    setList((all) => all.map((a) => (a.id === id ? { ...fn(a), updated: today } : a)));
+    setSaving(true);
+    clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => setSaving(false), 700);
+  };
+  const publish = (a: HelpArticle) => {
+    say(a.status === "published" ? `Changes to ${a.title} are live` : `${a.title} is live`, true);
+    setList((all) => all.map((x) => (x.id === a.id ? { ...x, publishAt: undefined, status: "published" } : x)));
+    setLive((l) => ({ ...l, [a.id]: content(a) }));
+  };
+  const schedule = (a: HelpArticle, day: string) => {
+    say(`${a.title} goes live ${fmt(day, { day: "numeric", month: "short", weekday: "short" })}`, true);
+    setList((all) => all.map((x) => (x.id === a.id ? { ...x, publishAt: day, status: "scheduled" } : x)));
+  };
+  const unpublish = (a: HelpArticle) => {
+    say(`${a.title} is back to a draft`, true);
+    setList((all) => all.map((x) => (x.id === a.id ? { ...x, publishAt: undefined, status: "draft" } : x)));
+    setLive((l) => Object.fromEntries(Object.entries(l).filter(([k]) => k !== a.id)));
+  };
+  const create = () => {
+    const id = `new${counter.current++}`;
+    const fresh: HelpArticle = { blocks: [{ text: "", type: "text" }], collection: collection ?? collections[0]?.id ?? "", helpful: [0, 0], id, searches: [], status: "draft", title: "", updated: today, views: [0, 0, 0, 0, 0, 0, 0] };
+    setList((all) => [fresh, ...all]);
+    setFilter(null);
+    setQuery("");
+    setOpenId(id);
+    setMode("edit");
+  };
+
   const onKey = (e: React.KeyboardEvent) => {
     if (e.target instanceof HTMLElement && e.target.closest("input, textarea")) {
       if (e.key === "Escape") (e.target as HTMLElement).blur();
@@ -85,7 +155,9 @@ export function HelpCenter({ articles: start, collections, today, className }: H
     if (e.key === "/") {
       e.preventDefault();
       search.current?.focus();
-    } else if (e.key === "j" || e.key === "k") setOpenId(shown[Math.max(0, Math.min(shown.length - 1, i + (e.key === "j" ? 1 : -1)))]?.id ?? openId);
+    } else if (e.key === "e") setMode((m) => (m === "edit" ? "read" : "edit"));
+    else if (e.key === "c") create();
+    else if (e.key === "j" || e.key === "k") setOpenId(shown[Math.max(0, Math.min(shown.length - 1, i + (e.key === "j" ? 1 : -1)))]?.id ?? openId);
   };
 
   return (
@@ -118,10 +190,15 @@ export function HelpCenter({ articles: start, collections, today, className }: H
       {/* Articles */}
       <section aria-label="Articles" className="flex min-h-0 flex-col border-r">
         <div className="flex flex-col gap-2 border-b p-3">
-          <div className="relative">
+          <div className="flex gap-1.5">
+          <div className="relative flex-1">
             <SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input aria-label="Search articles" className="pl-7" onChange={(e) => setQuery(e.target.value)} placeholder="Search articles" ref={search} size="sm" value={query} />
             {!query && <Kbd className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2">/</Kbd>}
+          </div>
+          <Button aria-label="New article" onClick={create} size="icon-sm" variant="outline">
+            <PlusIcon className="size-3.5" variant="stroke" />
+          </Button>
           </div>
           <FilterChips
             aria-label="Status"
@@ -148,7 +225,8 @@ export function HelpCenter({ articles: start, collections, today, className }: H
                     type="button"
                   >
                     <span className="flex items-center gap-2">
-                      <span className="min-w-0 flex-1 truncate font-medium text-sm">{a.title}</span>
+                      <span className={cn("min-w-0 flex-1 truncate font-medium text-sm", !a.title && "text-muted-foreground")}>{a.title || "Untitled"}</span>
+                      {live[a.id] && live[a.id] !== content(a) && <span aria-label="Changes not live yet" className="size-1.5 shrink-0 rounded-full bg-primary" />}
                       {a.stale && <span aria-label="Out of date" className="size-1.5 shrink-0 rounded-full bg-warning" />}
                     </span>
                     <span className="flex items-center gap-2 text-muted-foreground text-xs">
@@ -172,11 +250,73 @@ export function HelpCenter({ articles: start, collections, today, className }: H
       </section>
 
       {/* The article */}
-      <section aria-label="Article" className="hidden min-h-0 flex-col overflow-y-auto md:flex">
-        <ContentSwap className="flex min-h-full flex-col" id={open?.id ?? "none"}>
-          {open ? <Reader article={open} collection={collections.find((c) => c.id === open.collection)?.name ?? ""} today={today} /> : <p className="p-6 text-muted-foreground text-sm">Pick an article.</p>}
-        </ContentSwap>
+      <section aria-label="Article" className="hidden min-h-0 flex-col md:flex">
+        {open && (
+          <div className="flex items-center gap-2 border-b px-4 py-2">
+            <SegmentedControl aria-label="Mode" onValueChange={(v) => v && setMode(v as Mode)} value={mode}>
+              <SegmentedControlItem size="sm" value="read">
+                Read
+              </SegmentedControlItem>
+              <SegmentedControlItem size="sm" value="edit">
+                Edit
+              </SegmentedControlItem>
+            </SegmentedControl>
+            <AnimatePresence>
+              {mode === "edit" && (
+                <motion.span animate={{ opacity: 1 }} className="flex items-center gap-1 text-muted-foreground text-xs" exit={{ opacity: 0 }} initial={reduce ? false : { opacity: 0 }}>
+                  {saving ? "Saving" : <><CheckIcon className="size-3" variant="stroke" /> Saved</>}
+                </motion.span>
+              )}
+            </AnimatePresence>
+            <Publish article={open} changed={!!live[open.id] && live[open.id] !== content(open)} onCheck={() => edit(open.id, (a) => ({ ...a, stale: undefined }))} onPublish={() => publish(open)} onSchedule={(d) => schedule(open, d)} onUnpublish={() => unpublish(open)} today={today} />
+          </div>
+        )}
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <ContentSwap className="flex min-h-full flex-col" id={`${open?.id ?? "none"}-${mode}`}>
+            {!open ? (
+              <p className="p-6 text-muted-foreground text-sm">Pick an article.</p>
+            ) : mode === "edit" ? (
+              <Editor article={open} collections={collections} onChange={(fn) => edit(open.id, fn)} />
+            ) : (
+              <Reader article={open} collection={collections.find((c) => c.id === open.collection)?.name ?? ""} today={today} />
+            )}
+          </ContentSwap>
+        </div>
       </section>
+
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            animate={{ opacity: 1, y: 0 }}
+            className="absolute bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md"
+            exit={{ opacity: 0, transition: { duration: duration.fast }, y: 6 }}
+            initial={reduce ? false : { opacity: 0, y: 6 }}
+            key={toast.id}
+            role="status"
+            transition={{ duration: duration.base, ease: ease.out }}
+          >
+            {toast.text}
+            {toast.undo && (
+              <button
+                className="font-medium text-primary hover:underline"
+                onClick={() => {
+                  if (toast.undo) {
+                    setList(toast.undo[0]);
+                    setLive(toast.undo[1]);
+                  }
+                  setToast(null);
+                }}
+                type="button"
+              >
+                Undo
+              </button>
+            )}
+            <button aria-label="Dismiss" className="text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
+              <XIcon className="size-3" variant="stroke" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -241,4 +381,206 @@ function Blocks({ blocks }: { blocks: HelpBlock[] }) {
       )}
     </div>
   );
+}
+
+interface PublishProps {
+  article: HelpArticle;
+  changed: boolean;
+  today: string;
+  onPublish: () => void;
+  onSchedule: (day: string) => void;
+  onUnpublish: () => void;
+  onCheck: () => void;
+}
+
+function Publish({ article: a, changed, today, onPublish, onSchedule, onUnpublish, onCheck }: PublishProps) {
+  const monday = addDays(today, ((8 - new Date(`${today}T12:00:00Z`).getUTCDay()) % 7) || 7);
+  const days = [
+    { day: addDays(today, 1), label: "Tomorrow morning" },
+    { day: monday, label: `Monday, ${fmt(monday)}` },
+    { day: addDays(today, 7), label: `In a week, ${fmt(addDays(today, 7))}` },
+  ].filter((d, i, all) => all.findIndex((x) => x.day === d.day) === i);
+  const ready = a.title.trim().length > 0;
+  return (
+    <div className="ml-auto flex items-center gap-2">
+      {a.stale && a.status === "published" && (
+        <Button onClick={onCheck} size="sm" variant="ghost">
+          <CheckIcon className="size-3.5" variant="stroke" /> Mark as checked
+        </Button>
+      )}
+      {!(a.status === "published" && !changed) && (
+        <span className="text-muted-foreground text-xs">
+          {a.status === "scheduled" && a.publishAt ? `Goes live ${fmt(a.publishAt, { day: "numeric", month: "short", weekday: "short" })}` : a.status === "published" ? "Changes not live" : "Draft"}
+        </span>
+      )}
+      <div className="flex">
+        {(a.status !== "published" || changed) && (
+          <Button className={cn(a.status !== "published" && "rounded-r-none")} disabled={!ready} onClick={onPublish} size="sm">
+            {a.status === "published" ? "Publish changes" : "Publish"}
+          </Button>
+        )}
+        <Menu>
+          <MenuTrigger
+            render={
+              <Button
+                aria-label="More publishing options"
+                className={cn(a.status !== "published" && "rounded-l-none border-l border-primary-foreground/20")}
+                size={a.status !== "published" ? "icon-sm" : "sm"}
+                variant={a.status !== "published" ? "default" : "outline"}
+              />
+            }
+          >
+            {a.status === "published" ? "Live" : null}
+            <ChevronDownIcon className="size-3.5" variant="stroke" />
+          </MenuTrigger>
+          <MenuContent align="end" className="w-56">
+            {a.status !== "published" &&
+              days.map((d) => (
+                <MenuItem disabled={!ready} key={d.day} onSelect={() => onSchedule(d.day)}>
+                  <CalendarClockIcon className="size-3.5" /> {d.label}
+                </MenuItem>
+              ))}
+            {a.status !== "draft" && (
+              <>
+                {a.status !== "published" && <MenuSeparator />}
+                <MenuItem onSelect={onUnpublish}>Back to draft</MenuItem>
+              </>
+            )}
+          </MenuContent>
+        </Menu>
+      </div>
+    </div>
+  );
+}
+
+const BLOCKS: { type: HelpBlock["type"]; label: string; Icon: typeof FileTypeIcon }[] = [
+  { Icon: FileTypeIcon, label: "Text", type: "text" },
+  { Icon: ListOrderedIcon, label: "Steps", type: "steps" },
+  { Icon: MessageSquareQuoteIcon, label: "Note", type: "note" },
+];
+const blank = (type: HelpBlock["type"]): HelpBlock => (type === "steps" ? { items: [""], type } : { text: "", type });
+
+function Editor({ article: a, collections, onChange }: { article: HelpArticle; collections: { id: string; name: string }[]; onChange: (fn: (a: HelpArticle) => HelpArticle) => void }) {
+  const reduce = useReducedMotion();
+  const setBlock = (i: number, b: HelpBlock) => onChange((x) => ({ ...x, blocks: x.blocks.map((y, n) => (n === i ? b : y)) }));
+  const moveBlock = (i: number, to: number) =>
+    onChange((x) => {
+      const blocks = [...x.blocks];
+      const [b] = blocks.splice(i, 1);
+      if (b) blocks.splice(to, 0, b);
+      return { ...x, blocks };
+    });
+  const addBlock = (i: number, type: HelpBlock["type"]) => onChange((x) => ({ ...x, blocks: [...x.blocks.slice(0, i + 1), blank(type), ...x.blocks.slice(i + 1)] }));
+
+  return (
+    <div className="mx-auto flex w-full max-w-xl flex-col gap-4 px-6 py-8">
+      <div className="flex items-center gap-2 text-xs">
+        <Menu>
+          <MenuTrigger render={<button className="focus-ring flex items-center gap-1 rounded text-muted-foreground hover:text-foreground" type="button" />}>
+            {collections.find((c) => c.id === a.collection)?.name}
+            <ChevronDownIcon className="size-3" variant="stroke" />
+          </MenuTrigger>
+          <MenuContent>
+            {collections.map((c) => (
+              <MenuItem key={c.id} onSelect={() => onChange((x) => ({ ...x, collection: c.id }))}>
+                {c.name}
+              </MenuItem>
+            ))}
+          </MenuContent>
+        </Menu>
+      </div>
+      <input
+        aria-label="Title"
+        className="bg-transparent font-semibold text-2xl tracking-tight outline-none placeholder:text-muted-foreground/60"
+        onChange={(e) => onChange((x) => ({ ...x, title: e.target.value }))}
+        placeholder="Title"
+        ref={a.title ? undefined : focusOnMount}
+        value={a.title}
+      />
+      <ul className="flex flex-col gap-2">
+        <AnimatePresence initial={false}>
+          {a.blocks.map((b, i) => (
+            <motion.li
+              animate={{ opacity: 1 }}
+              className="group relative -mx-8 flex gap-2 px-8"
+              exit={{ opacity: 0 }}
+              initial={reduce ? false : { opacity: 0 }}
+              // oxlint-disable-next-line react/no-array-index-key
+              key={`${i}-${b.type}`}
+              layout={reduce ? false : "position"}
+              transition={spring.snappy}
+            >
+              <div className="absolute top-1 left-0 flex flex-col opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+                <button aria-label="Move up" className="rounded p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-30" disabled={i === 0} onClick={() => moveBlock(i, i - 1)} type="button">
+                  <ArrowUpIcon className="size-3" />
+                </button>
+                <button aria-label="Move down" className="rounded p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-30" disabled={i === a.blocks.length - 1} onClick={() => moveBlock(i, i + 1)} type="button">
+                  <ArrowDownIcon className="size-3" />
+                </button>
+              </div>
+              <div className="min-w-0 flex-1">
+                {b.type === "steps" ? (
+                  <ol className="flex flex-col gap-1.5">
+                    {b.items.map((it, n) => (
+                      // oxlint-disable-next-line react/no-array-index-key
+                      <li className="flex items-center gap-3" key={n}>
+                        <span className="grid size-5 shrink-0 place-items-center rounded-full bg-muted font-medium text-xs tabular-nums">{n + 1}</span>
+                        <input
+                          aria-label={`Step ${n + 1}`}
+                          className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground/60"
+                          onChange={(e) => setBlock(i, { ...b, items: b.items.map((y, k) => (k === n ? e.target.value : y)) })}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              const list = e.currentTarget.closest("ol");
+                              setBlock(i, { ...b, items: [...b.items.slice(0, n + 1), "", ...b.items.slice(n + 1)] });
+                              requestAnimationFrame(() => list?.querySelectorAll("input")[n + 1]?.focus());
+                            } else if (e.key === "Backspace" && !it && b.items.length > 1) {
+                              e.preventDefault();
+                              setBlock(i, { ...b, items: b.items.filter((_, k) => k !== n) });
+                            }
+                          }}
+                          placeholder="A step"
+                          value={it}
+                        />
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <textarea
+                    aria-label={b.type === "note" ? "Note" : "Text"}
+                    className={cn("field-sizing-content w-full resize-none bg-transparent text-[15px] leading-relaxed outline-none placeholder:text-muted-foreground/60", b.type === "note" && "rounded-lg border-primary/60 border-l-2 bg-primary/5 px-3 py-2 text-sm")}
+                    onChange={(e) => setBlock(i, { ...b, text: e.target.value })}
+                    placeholder={b.type === "note" ? "Something to keep in mind" : "Write something"}
+                    rows={1}
+                    value={b.text}
+                  />
+                )}
+              </div>
+              <button
+                aria-label="Remove block"
+                className="absolute top-1 right-0 rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 disabled:hidden"
+                disabled={a.blocks.length === 1}
+                onClick={() => onChange((x) => ({ ...x, blocks: x.blocks.filter((_, n) => n !== i) }))}
+                type="button"
+              >
+                <Trash2Icon className="size-3" />
+              </button>
+            </motion.li>
+          ))}
+        </AnimatePresence>
+      </ul>
+      <div className="flex gap-1">
+        {BLOCKS.map((t) => (
+          <Button key={t.type} onClick={() => addBlock(a.blocks.length - 1, t.type)} size="xs" variant="ghost">
+            <t.Icon className="size-3" /> {t.label}
+          </Button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function focusOnMount(el: HTMLInputElement | null) {
+  el?.focus({ preventScroll: true });
 }

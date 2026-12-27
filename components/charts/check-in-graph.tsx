@@ -1,6 +1,8 @@
 "use client";
 
+import { useReducedMotion } from "motion/react";
 import * as React from "react";
+import type { FocusEvent } from "@/components/charts/focus-layer";
 import { cn } from "@/lib/utils";
 
 export interface CheckInGraphProps {
@@ -9,13 +11,18 @@ export interface CheckInGraphProps {
   /** The Monday of the first week, as a UTC date. */
   start: Date;
   noun?: [string, string];
+  /** Moments worth a mark under their week; `at` is the week index. Shown in the readout on hover. */
+  events?: FocusEvent[];
   "aria-label": string;
   className?: string;
 }
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const LEVELS = ["bg-muted", "bg-chart-1/20", "bg-chart-1/40", "bg-chart-1/65", "bg-chart-1"];
+/** Busier days run from ink to violet; outside a picked span they stay ink. */
+const VIOLET = ["var(--muted)", ...[25, 50, 75].map((n) => `color-mix(in oklab, var(--chart-focus) ${n}%, var(--chart-ink-3))`), "var(--chart-focus)"];
+const INK = ["var(--muted)", "var(--chart-ink-3)", "var(--chart-ink-2)", "var(--chart-ink-1)", "color-mix(in oklab, var(--chart-ink-1), var(--foreground))"];
 const CHECK_INS: [string, string] = ["check-in", "check-ins"];
+const NO_EVENTS: FocusEvent[] = [];
 const order = (a: number, b: number): [number, number] => [Math.min(a, b), Math.max(a, b)];
 const fmt = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
@@ -24,16 +31,20 @@ const fmt = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: 
  * the readout gives the count, the weekly pace and how that compares with
  * the year, so a busy stretch or a quiet one explains itself. From the
  * keyboard, the arrows move a week at a time and Shift widens the span.
+ * The picked span keeps the violet scale and the rest goes to ink. The
+ * day under the pointer never lights up: the days around it shrink back
+ * a little instead.
  */
-export function CheckInGraph({ weeks, start, noun = CHECK_INS, "aria-label": label, className }: CheckInGraphProps) {
+export function CheckInGraph({ weeks, start, noun = CHECK_INS, events = NO_EVENTS, "aria-label": label, className }: CheckInGraphProps) {
   const gridRef = React.useRef<HTMLDivElement>(null);
+  const reduce = useReducedMotion();
   const [span, setSpan] = React.useState<[number, number] | null>(null);
   const [hover, setHover] = React.useState<[number, number] | null>(null);
   const anchor = React.useRef<number | null>(null);
 
   const totals = weeks.map((w) => w.reduce((a, b) => a + b, 0));
   const year = totals.reduce((a, b) => a + b, 0);
-  const perWeek = year / weeks.length;
+  const perWeek = weeks.length ? year / weeks.length : 0;
   const busiest = Math.max(...weeks.flat(), 1);
   const level = (n: number) => (n === 0 ? 0 : Math.min(4, Math.ceil((n / busiest) * 4)));
   const weekStart = (i: number) => new Date(start.getTime() + i * 7 * 86_400_000);
@@ -85,9 +96,21 @@ export function CheckInGraph({ weeks, start, noun = CHECK_INS, "aria-label": lab
             </span>
           </span>
         ) : hover ? (
-          <span className="text-muted-foreground">
-            <span className="font-medium text-foreground tabular-nums">{weeks[hover[0]][hover[1]]}</span> on {DAYS[hover[1]]}{" "}
-            {fmt(new Date(weekStart(hover[0]).getTime() + hover[1] * 86_400_000))}
+          <span className="flex min-w-0 items-baseline gap-2 text-muted-foreground">
+            <span className="shrink-0">
+              <span className="font-medium text-foreground tabular-nums">{weeks[hover[0]]?.[hover[1]] ?? 0}</span> on {DAYS[hover[1]]}{" "}
+              {fmt(new Date(weekStart(hover[0]).getTime() + hover[1] * 86_400_000))}
+            </span>
+            {events
+              .filter((e) => e.at === hover[0])
+              .map((e) => (
+                <span className="flex min-w-0 items-baseline gap-1.5 text-foreground text-xs" key={e.title}>
+                  <span aria-hidden className="size-1.5 shrink-0 -translate-y-px rotate-45 rounded-[1px] bg-(--chart-focus)" />
+                  <span className="truncate" title={e.title}>
+                    {e.title}
+                  </span>
+                </span>
+              ))}
           </span>
         ) : (
           <span className="text-muted-foreground">
@@ -150,18 +173,22 @@ export function CheckInGraph({ weeks, start, noun = CHECK_INS, "aria-label": lab
           >
             {weeks.map((week, w) =>
               week.map((n, d) => {
-                const inSpan = span && w >= span[0] && w <= span[1];
+                const inSpan = !span || (w >= span[0] && w <= span[1]);
+                // The eight days around the hovered one step back; it stays put.
+                const near = hover && !(hover[0] === w && hover[1] === d) && Math.abs(hover[0] - w) <= 1 && Math.abs(hover[1] - d) <= 1;
+                const away = hover && !near && !(hover[0] === w && hover[1] === d);
                 return (
                   <div
-                    className={cn(
-                      "aspect-square rounded-[2px] transition-opacity duration-(--duration-base) ease-out",
-                      LEVELS[level(n)],
-                      span && !inSpan && "opacity-30",
-                    )}
+                    className="aspect-square rounded-[2px] transition-[opacity,transform] duration-(--duration-fast) ease-out"
                     // Cells are positional: week and weekday.
                     // oxlint-disable-next-line react/no-array-index-key
                     key={`${w}-${d}`}
                     onPointerEnter={() => setHover([w, d])}
+                    style={{
+                      backgroundColor: (inSpan ? VIOLET : INK)[level(n)],
+                      opacity: near || away ? 0.75 : 1,
+                      transform: near && !reduce ? "scale(0.72)" : undefined,
+                    }}
                   />
                 );
               }),
@@ -169,18 +196,38 @@ export function CheckInGraph({ weeks, start, noun = CHECK_INS, "aria-label": lab
             {span && (
               <div
                 aria-hidden
-                className="pointer-events-none absolute -inset-y-1 rounded-[4px] ring-1 ring-chart-1/60 transition-[left,width] duration-(--duration-fast) ease-out"
+                className="pointer-events-none absolute -inset-y-1 rounded-[4px] ring-1 ring-(--chart-focus)/60 transition-[left,width] duration-(--duration-fast) ease-out"
                 style={{ left: `calc(${(span[0] / weeks.length) * 100}% - 2px)`, width: `calc(${(count / weeks.length) * 100}% + 1px)` }}
               />
             )}
           </div>
+          {events.length > 0 && (
+            <div aria-hidden className="relative mt-1.5 h-2">
+              {events.map((e) => {
+                const on = hover?.[0] === e.at || (span !== null && e.at >= span[0] && e.at <= span[1]);
+                return (
+                  <span
+                    className="absolute top-0 size-[7px] rounded-[1.5px] border"
+                    key={`${e.at}-${e.title}`}
+                    style={{
+                      backgroundColor: on ? "var(--chart-focus)" : "var(--background)",
+                      borderColor: on ? "var(--chart-focus)" : "var(--muted-foreground)",
+                      left: `calc(${((e.at + 0.5) / weeks.length) * 100}% - 3.5px)`,
+                      transform: `rotate(45deg) scale(${on ? 1.2 : 1})`,
+                      transition: "background-color var(--duration-base) var(--ease-out), border-color var(--duration-base) var(--ease-out), transform var(--duration-base) var(--ease-out)",
+                    }}
+                  />
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
 
       <div aria-hidden className="flex items-center justify-end gap-1 text-[10px] text-muted-foreground">
         Less
-        {LEVELS.map((c) => (
-          <span className={cn("size-2.5 rounded-[2px]", c)} key={c} />
+        {VIOLET.map((c) => (
+          <span className="size-2.5 rounded-[2px]" key={c} style={{ backgroundColor: c }} />
         ))}
         More
       </div>

@@ -56,6 +56,14 @@ The fictional flexible workspace company the demo data describes, with member co
 A customer company of Meridian Works.
 _Avoid_: client, tenant
 
+**Registry**:
+The shadcn-format list of every item this repo serves at `/r/{name}.json`, so other repos can pull them with `shadcn add @code-still/<name>`.
+_Avoid_: package, export
+
+**Caesura gap**:
+The chart hover rule: the things around the hovered one step a few pixels aside instead of the hovered one lighting up.
+_Avoid_: highlight, glow
+
 ## Relationships
 
 - A **Token** styles every **Primitive**, **Chart** and **Block**.

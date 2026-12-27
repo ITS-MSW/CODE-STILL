@@ -10,6 +10,7 @@ Read only what your task needs.
 | Animating anything | [motion.md](motion.md) |
 | Picking a primitive library for a behavior | [primitives.md](primitives.md) |
 | Working inside one category | [specs/base.md](specs/base.md), [specs/charts.md](specs/charts.md), [specs/blocks.md](specs/blocks.md), [specs/screens.md](specs/screens.md), [specs/catalog.md](specs/catalog.md) |
+| Sharing code with another repo | [registry.md](registry.md) |
 | Wondering why something is the way it is | [adr/](adr/) |
 
 ## Decisions
@@ -22,3 +23,4 @@ Read only what your task needs.
 | [0004](adr/0004-two-repos.md) | The library and the client template are two repos |
 | [0005](adr/0005-bun.md) | bun is the only package manager |
 | [0006](adr/0006-oxlint.md) | oxlint is the only linter |
+| [0007](adr/0007-shadcn-registry.md) | Other repos pull code through a shadcn registry |

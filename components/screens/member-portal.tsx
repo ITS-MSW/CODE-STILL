@@ -3,6 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Button } from "@/components/base/button";
+import { CaesuraButton } from "@/components/base/caesura-button";
 import { ContentSwap } from "@/components/base/content-swap";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
 import {
@@ -14,14 +15,18 @@ import {
   DownloadIcon,
   HouseIcon,
   InfoIcon,
+  MonitorIcon,
   MapPinIcon,
   PartyPopperIcon,
   ReceiptIcon,
   TriangleAlertIcon,
   UserRoundCheckIcon,
+  UsersIcon,
   XIcon,
 } from "@/components/base/icons";
+import { Input } from "@/components/base/input";
 import { Kbd } from "@/components/base/kbd";
+import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import { StatusPill, type StatusTone } from "@/components/base/status-pill";
 import { duration, ease, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -160,9 +165,10 @@ export interface MemberPortalProps {
   className?: string;
 }
 
-type SectionId = "home" | "billing";
+type SectionId = "home" | "book" | "billing";
 const SECTIONS: { id: SectionId; label: string; icon: typeof HouseIcon }[] = [
   { icon: HouseIcon, id: "home", label: "Home" },
+  { icon: CalendarClockIcon, id: "book", label: "Book a room" },
   { icon: ReceiptIcon, id: "billing", label: "Billing" },
 ];
 
@@ -177,6 +183,17 @@ const fmtHours = (h: number) => `${Number.isInteger(h) ? h : h.toFixed(1)} h`;
 const firstName = (n: string) => n.split(" ")[0];
 const greeting = (now: string) => (toMin(now) < 720 ? "Good morning" : toMin(now) < 1080 ? "Good afternoon" : "Good evening");
 const monthsBetween = (from: string, to: string) => (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(to.slice(5, 7)) - Number(from.slice(5, 7));
+const weekday = (d: string) => new Date(`${d}T12:00:00Z`).getUTCDay();
+/** Opening hours in minutes: 08:00 to 20:00 on weekdays, 09:00 to 18:00 at weekends. */
+const openHours = (d: string): [number, number] => (weekday(d) === 0 || weekday(d) === 6 ? [540, 1080] : [480, 1200]);
+const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const LENGTHS = [30, 60, 90, 120, 180];
+const PARTS = [
+  { from: 0, id: "morning", label: "Morning", to: 720 },
+  { from: 720, id: "afternoon", label: "Afternoon", to: 1020 },
+  { from: 1020, id: "evening", label: "Evening", to: 1440 },
+] as const;
+type Part = (typeof PARTS)[number]["id"] | "any";
 const INVOICE_TONE: Record<PortalInvoice["status"], StatusTone> = { due: "amber", paid: "green", upcoming: "gray" };
 const INVOICE_LABEL: Record<PortalInvoice["status"], string> = { due: "Due", paid: "Paid", upcoming: "Upcoming" };
 
@@ -186,6 +203,12 @@ function relDay(today: string, d: string) {
   if (n === 1) return "Tomorrow";
   if (n < 7) return fmtDate(d, { weekday: "long" });
   return fmtDate(d, { day: "numeric", month: "short", weekday: "short" });
+}
+
+/** "today", "tomorrow", "on Tuesday", "on Tue 5 Jan": for sentences. */
+function dayPhrase(today: string, d: string) {
+  const r = relDay(today, d);
+  return dayDiff(today, d) < 2 ? r.toLowerCase() : `on ${r}`;
 }
 
 function untilText(from: number, to: number) {
@@ -224,11 +247,11 @@ function monthHours(m: string, allowance: number, spent: Record<string, number>,
  * room hours left as a gauge, building notices, and billing in plain
  * words with invoices to open and download. Number keys switch sections.
  */
-export function MemberPortal({ company, you, team, rooms, bookings: startBookings, spent, guests, events, notices: startNotices, invoices, card, currency, today, now, className }: MemberPortalProps) {
+export function MemberPortal({ company, you, team, locations, rooms, bookings: startBookings, busy, spent, guests, events, notices: startNotices, invoices, card, currency, today, now, className }: MemberPortalProps) {
   const reduce = useReducedMotion();
   const root = React.useRef<HTMLDivElement>(null);
   const [section, setSection] = React.useState<SectionId>("home");
-  const [bookings] = React.useState(startBookings);
+  const [bookings, setBookings] = React.useState(startBookings);
   const [notices, setNotices] = React.useState(startNotices);
   const [going, setGoing] = React.useState<Set<string>>(new Set());
   const [toast, setToast] = React.useState<Toast | null>(null);
@@ -257,6 +280,9 @@ export function MemberPortal({ company, you, team, rooms, bookings: startBooking
     if (n >= 1 && n <= SECTIONS.length) {
       e.preventDefault();
       setSection(SECTIONS[n - 1].id);
+    } else if (e.key === "b" || e.key === "B") {
+      e.preventDefault();
+      setSection("book");
     }
   };
 
@@ -265,6 +291,8 @@ export function MemberPortal({ company, you, team, rooms, bookings: startBooking
     setNotices((all) => all.filter((x) => x.id !== n.id));
     say("Notice dismissed", () => setNotices(before));
   };
+
+  const hoursFor = (m: string, list = bookings) => monthHours(m, company.roomHours, spent, list, rooms, today, now);
 
   const nextInvoice = invoices.filter((i) => i.status !== "paid").toSorted((a, b) => a.date.localeCompare(b.date))[0];
   const nextAmount = nextInvoice ? nextInvoice.amount + hours.extra : 0;
@@ -354,6 +382,35 @@ export function MemberPortal({ company, you, team, rooms, bookings: startBooking
                 }}
                 personOf={personOf}
                 roomOf={roomOf}
+                today={today}
+              />
+            )}
+            {section === "book" && (
+              <BookView
+                bookings={bookings}
+                busy={busy}
+                hoursFor={hoursFor}
+                locations={locations}
+                me={me}
+                money={money}
+                now={now}
+                onBook={(b) => {
+                  setBookings((all) => [...all, b]);
+                  say(`${roomOf(b.roomId)?.name} booked ${dayPhrase(today, b.date)} at ${b.start}`, () => setBookings((all) => all.filter((x) => x.id !== b.id)));
+                }}
+                onCancel={(b, late) => {
+                  const before = bookings;
+                  if (late) {
+                    setBookings((all) => all.map((x) => (x.id === b.id ? { ...x, late: true } : x)));
+                    say(`Cancelled. ${fmtHours(hoursOf(b))} still count`, () => setBookings(before));
+                  } else {
+                    setBookings((all) => all.filter((x) => x.id !== b.id));
+                    say("Booking cancelled", () => setBookings(before));
+                  }
+                }}
+                roomAllowance={company.roomHours}
+                rooms={rooms}
+                start={company.location}
                 today={today}
               />
             )}
@@ -465,7 +522,14 @@ function HomeView({
         <h1 className="font-semibold text-2xl tracking-tight">
           {greeting(now)}, {firstName(me.name)}
         </h1>
-        <p className="text-muted-foreground text-sm">{todayCount ? `${todayCount} ${todayCount === 1 ? "thing" : "things"} on today` : "Nothing else on today"}</p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-muted-foreground text-sm">{todayCount ? `${todayCount} ${todayCount === 1 ? "thing" : "things"} on today` : "Nothing else on today"}</p>
+          <div className="flex gap-2">
+            <Button onClick={() => onGo("book")} size="sm" variant="outline">
+              <CalendarClockIcon className="size-3.5" /> Book a room <Kbd>B</Kbd>
+            </Button>
+          </div>
+        </div>
       </header>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
@@ -512,8 +576,8 @@ function HomeView({
         </section>
 
         <div className="flex flex-col gap-4">
-          <section aria-label="Room hours" className="flex flex-col items-center rounded-xl border bg-card p-4">
-            <h2 className="self-start font-medium text-sm">Room hours</h2>
+          <button className="focus-ring flex flex-col items-center rounded-xl border bg-card p-4 transition-colors duration-(--duration-fast) hover:bg-accent/50" onClick={() => onGo("book")} type="button">
+            <span className="self-start font-medium text-sm">Room hours</span>
             <HoursGauge allowance={company.roomHours} hours={hours} />
             <div className="flex gap-4 text-muted-foreground text-xs">
               <span className="flex items-center gap-1.5">
@@ -523,7 +587,7 @@ function HomeView({
                 <span className="size-2 rounded-full bg-primary/35" /> Booked {fmtHours(hours.booked)}
               </span>
             </div>
-          </section>
+          </button>
 
           {nextInvoice && (
             <button className="focus-ring group flex items-center gap-3 rounded-xl border bg-card p-4 text-left transition-colors duration-(--duration-fast) hover:bg-accent/50" onClick={() => onGo("billing")} type="button">
@@ -597,6 +661,406 @@ function HoursGauge({ hours, allowance }: { hours: Hours; allowance: number }) {
       <div className="absolute inset-x-0 bottom-0 flex flex-col items-center">
         <span className="font-semibold text-2xl tabular-nums tracking-tight">{over ? `+${fmtHours(hours.over)}` : fmtHours(hours.left)}</span>
         <span className="text-muted-foreground text-xs">{over ? `over ${allowance} h` : `left of ${allowance} h`}</span>
+      </div>
+    </div>
+  );
+}
+
+type Pick = { roomId: string; start: number };
+
+/**
+ * Pick a location, a day and a length, then a free time: tap a chip or
+ * point along a room's day track. Confirming uses the month's hours and
+ * says what it costs once they run out. Your bookings sit alongside,
+ * cancellable up to two hours before; after that the hours still count.
+ */
+function BookView({
+  rooms,
+  locations,
+  start: home,
+  bookings,
+  busy,
+  hoursFor,
+  roomAllowance,
+  me,
+  money,
+  today,
+  now,
+  onBook,
+  onCancel,
+}: {
+  rooms: PortalRoom[];
+  locations: string[];
+  start: string;
+  bookings: PortalBooking[];
+  busy: PortalBusy[];
+  hoursFor: (m: string, list?: PortalBooking[]) => Hours;
+  roomAllowance: number;
+  me: PortalPerson;
+  money: Money;
+  today: string;
+  now: string;
+  onBook: (b: PortalBooking) => void;
+  onCancel: (b: PortalBooking, late: boolean) => void;
+}) {
+  const still = useReducedMotion();
+  const tween = useTween();
+  const nowMin = toMin(now);
+  const [loc, setLoc] = React.useState(home);
+  const [date, setDate] = React.useState(today);
+  const [len, setLen] = React.useState(60);
+  const [part, setPart] = React.useState<Part>("any");
+  const [chosen, setPick] = React.useState<Pick | null>(null);
+  const [title, setTitle] = React.useState("");
+  const [asking, setAsking] = React.useState<string | null>(null);
+  const counter = React.useRef(1);
+  const days = Array.from({ length: 14 }, (_, i) => addDays(today, i));
+  const [open, close] = openHours(date);
+  const earliest = date === today ? Math.ceil((nowMin + 1) / 30) * 30 : open;
+  const here = rooms.filter((r) => r.location === loc).toSorted((a, b) => a.seats - b.seats);
+  const taken = (roomId: string, d: string) => [...busy.filter((b) => b.roomId === roomId && b.date === d).map((b) => ({ ...b, mine: false })), ...bookings.filter((b) => b.roomId === roomId && b.date === d && !b.late).map((b) => ({ ...b, mine: true }))];
+  const isFree = (roomId: string, at: number, l = len) => at >= Math.max(open, earliest) && at + l <= close && taken(roomId, date).every((t) => at + l <= toMin(t.start) || at >= toMin(t.end));
+  const starts = (roomId: string) => {
+    const out: number[] = [];
+    for (let m = open; m + len <= close; m += 30) if (isFree(roomId, m)) out.push(m);
+    return out;
+  };
+  // A pick that stops being free (new length, new day) quietly drops.
+  const pick = chosen && isFree(chosen.roomId, chosen.start) ? chosen : null;
+  const month = date.slice(0, 7);
+  const hours = hoursFor(month);
+  const draft: PortalBooking | null = pick ? { by: me.id, date, end: clock(pick.start + len), id: "draft", roomId: pick.roomId, start: clock(pick.start), title: title.trim() || "Meeting" } : null;
+  const after = draft ? hoursFor(month, [...bookings, draft]) : hours;
+  const cost = after.extra - hours.extra;
+  const fromAllowance = Math.min(len / 60, hours.left);
+  const pickedRoom = rooms.find((r) => r.id === pick?.roomId);
+
+  const confirm = () => {
+    if (!draft) return;
+    onBook({ ...draft, id: `nb${counter.current++}` });
+    setPick(null);
+    setTitle("");
+  };
+  const upcoming = bookings.filter((b) => b.date > today || (b.date === today && toMin(b.end) > nowMin)).toSorted((a, b) => `${a.date}${a.start}`.localeCompare(`${b.date}${b.start}`));
+  const mine = (d: string) => bookings.some((b) => b.date === d && !b.late);
+
+  const moveDay = (e: React.KeyboardEvent, i: number) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    e.preventDefault();
+    const next = Math.min(days.length - 1, Math.max(0, i + (e.key === "ArrowRight" ? 1 : -1)));
+    setDate(days[next]);
+    const strip = e.currentTarget.parentElement;
+    (strip?.children[next] as HTMLElement | undefined)?.focus();
+  };
+
+  return (
+    <>
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <h1 className="font-semibold text-2xl tracking-tight">Book a room</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <SegmentedControl aria-label="Location" onValueChange={(v) => v && setLoc(v)} value={loc}>
+            {locations.map((l) => (
+              <SegmentedControlItem key={l} size="sm" value={l}>
+                {l}
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
+        </div>
+      </header>
+
+      <div className="flex flex-col gap-3">
+        <div className="scrollbar-none -mx-1 flex gap-1 overflow-x-auto overflow-y-hidden px-1 py-1" role="listbox" aria-label="Day">
+          {days.map((d, i) => {
+            const on = d === date;
+            const weekend = weekday(d) === 0 || weekday(d) === 6;
+            return (
+              <button
+                aria-selected={on}
+                className={cn("focus-ring relative flex w-12 shrink-0 flex-col items-center gap-0.5 rounded-lg py-1.5 transition-colors duration-(--duration-fast)", on ? "text-primary-foreground" : "hover:bg-accent", !on && weekend && "text-muted-foreground")}
+                key={d}
+                onClick={() => setDate(d)}
+                onKeyDown={(e) => moveDay(e, i)}
+                role="option"
+                tabIndex={on ? 0 : -1}
+                type="button"
+              >
+                {on && <motion.span className="absolute inset-0 rounded-lg bg-primary" layoutId="portal-day" transition={still ? { duration: 0 } : spring.snappy} />}
+                <span className="relative text-2xs uppercase tracking-wide opacity-80">{i === 0 ? "Today" : fmtDate(d, { weekday: "short" })}</span>
+                <span className="relative font-semibold text-base tabular-nums">{fmtDate(d, { day: "numeric" })}</span>
+                <span className={cn("relative size-1 rounded-full", mine(d) ? (on ? "bg-primary-foreground" : "bg-primary") : "bg-transparent")} />
+                {d.endsWith("-01") && !on && <span className="absolute -top-1 left-1/2 -translate-x-1/2 rounded bg-background px-1 text-2xs text-muted-foreground">{fmtDate(d, { month: "short" })}</span>}
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <SegmentedControl aria-label="Length" onValueChange={(v) => v && setLen(Number(v))} value={String(len)}>
+            {LENGTHS.map((l) => (
+              <SegmentedControlItem key={l} size="sm" value={String(l)}>
+                {l < 60 ? `${l} min` : fmtHours(l / 60)}
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
+          <SegmentedControl aria-label="Time of day" onValueChange={(v) => v && setPart(v as Part)} value={part}>
+            <SegmentedControlItem size="sm" value="any">
+              Any time
+            </SegmentedControlItem>
+            {PARTS.map((p) => (
+              <SegmentedControlItem key={p.id} size="sm" value={p.id}>
+                {p.label}
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
+          <ContentSwap className="ml-auto" id={month}>
+            <span className={cn("text-sm tabular-nums", hours.left < len / 60 ? "text-warning-foreground" : "text-muted-foreground")}>
+              {fmtDate(date, { month: "long" })} · {hours.over ? `${fmtHours(hours.over)} over` : `${fmtHours(hours.left)} of ${roomAllowance} h left`}
+            </span>
+          </ContentSwap>
+        </div>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
+        <ContentSwap className="flex flex-col gap-3" id={`${loc}-${date}`}>
+          {here.map((r) => {
+            const free = starts(r.id).filter((m) => part === "any" || PARTS.some((p) => p.id === part && m >= p.from && m < p.to));
+            const paying = hours.left < len / 60;
+            return (
+              <section aria-label={r.name} className={cn("flex flex-col gap-3 rounded-xl border bg-card p-4 transition-colors duration-(--duration-fast)", pick?.roomId === r.id && "border-primary/40")} key={r.id}>
+                <div className="flex items-center gap-3">
+                  <p className="font-medium">{r.name}</p>
+                  <span className="flex items-center gap-1 text-muted-foreground text-xs">
+                    <UsersIcon className="size-3.5" /> {r.seats}
+                  </span>
+                  {r.screen && <MonitorIcon aria-label="Screen" className="size-3.5 text-muted-foreground" />}
+                  {paying && <span className="ml-auto text-warning-foreground text-xs tabular-nums">{money(r.rate)} an hour</span>}
+                </div>
+                <DayTrack
+                  close={close}
+                  earliest={earliest}
+                  isFree={(m) => isFree(r.id, m)}
+                  len={len}
+                  onPick={(m) => setPick({ roomId: r.id, start: m })}
+                  open={open}
+                  pick={pick?.roomId === r.id ? pick.start : null}
+                  slots={taken(r.id, date)}
+                />
+                {free.length ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {free.map((m) => {
+                      const on = pick?.roomId === r.id && pick.start === m;
+                      return (
+                        <button
+                          aria-pressed={on}
+                          className={cn("focus-ring h-7 rounded-full border px-2.5 text-xs tabular-nums transition-[background-color,border-color,color,scale] duration-(--duration-fast) active:scale-[0.96] motion-reduce:active:scale-100", on ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:border-primary/50 hover:text-primary")}
+                          key={m}
+                          onClick={() => setPick(on ? null : { roomId: r.id, start: m })}
+                          type="button"
+                        >
+                          {clock(m)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-muted-foreground text-xs">No free {fmtHours(len / 60).replace("0.5 h", "30 min")} {part === "any" ? "this day" : `in the ${part}`}</p>
+                )}
+              </section>
+            );
+          })}
+        </ContentSwap>
+
+        <aside aria-label="Your bookings" className="flex flex-col gap-2 self-start rounded-xl border bg-card p-4">
+          <h2 className="font-medium text-sm">Your bookings</h2>
+          {upcoming.length === 0 && <p className="py-4 text-center text-muted-foreground text-sm">Nothing booked</p>}
+          <AnimatePresence initial={false}>
+            {upcoming.map((b) => {
+              const r = rooms.find((x) => x.id === b.roomId);
+              const late = b.date === today && toMin(b.start) - nowMin < 120;
+              const extra = hoursFor(b.date.slice(0, 7)).cost[b.id] ?? 0;
+              return (
+                <motion.div animate={{ height: "auto", opacity: 1 }} className="overflow-hidden" exit={{ height: 0, opacity: 0 }} initial={{ height: 0, opacity: 0 }} key={b.id} transition={tween(duration.base)}>
+                  <div className="flex flex-col gap-1.5 border-t py-2.5">
+                    <div className="flex items-start gap-2">
+                      <div className={cn("min-w-0 flex-1", b.late && "text-muted-foreground")}>
+                        <p className={cn("truncate font-medium text-sm", b.late && "line-through")}>{b.title}</p>
+                        <p className="text-muted-foreground text-xs tabular-nums">
+                          {relDay(today, b.date)} · {b.start}–{b.end} · {r?.name}
+                        </p>
+                        {b.late ? <p className="text-warning-foreground text-xs">Cancelled late · {fmtHours(hoursOf(b))} still count</p> : extra > 0 && <p className="text-warning-foreground text-xs tabular-nums">{money(extra, true)} over allowance</p>}
+                      </div>
+                      {!b.late && asking !== b.id && (
+                        <Button
+                          aria-label={`Cancel ${b.title}`}
+                          onClick={() => {
+                            if (late) setAsking(b.id);
+                            else onCancel(b, false);
+                          }}
+                          size="icon-xs"
+                          variant="ghost"
+                        >
+                          <XIcon className="size-3" variant="stroke" />
+                        </Button>
+                      )}
+                    </div>
+                    <AnimatePresence initial={false}>
+                      {asking === b.id && (
+                        <motion.div animate={{ height: "auto", opacity: 1 }} className="overflow-hidden" exit={{ height: 0, opacity: 0 }} initial={{ height: 0, opacity: 0 }} transition={tween(duration.base)}>
+                          <div className="flex flex-col gap-2 rounded-lg bg-warning/10 p-2.5">
+                            <p className="text-xs">Starts in under 2 hours. Cancelling frees the room, but the {fmtHours(hoursOf(b))} still count.</p>
+                            <div className="flex gap-1.5">
+                              <Button
+                                onClick={() => {
+                                  setAsking(null);
+                                  onCancel(b, true);
+                                }}
+                                size="xs"
+                                variant="destructive-outline"
+                              >
+                                Cancel anyway
+                              </Button>
+                              <Button onClick={() => setAsking(null)} size="xs" variant="ghost">
+                                Keep it
+                              </Button>
+                            </div>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                </motion.div>
+              );
+            })}
+          </AnimatePresence>
+        </aside>
+      </div>
+
+      <AnimatePresence>
+        {draft && pickedRoom && (
+          <motion.div
+            animate={{ opacity: 1, y: 0 }}
+            className="sticky bottom-4 z-20 mx-auto flex w-full max-w-2xl flex-wrap items-center gap-3 rounded-xl border bg-popover p-3 shadow-lg"
+            exit={{ opacity: 0, transition: { duration: duration.fast }, y: 8 }}
+            initial={still ? false : { opacity: 0, y: 12 }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                setPick(null);
+              }
+            }}
+            transition={{ duration: duration.slow, ease: ease.out }}
+          >
+            <div className="min-w-0 flex-1">
+              <ContentSwap id={`${draft.roomId}-${draft.start}-${draft.end}-${draft.date}`}>
+                <p className="truncate font-medium text-sm tabular-nums">
+                  {pickedRoom.name} · {relDay(today, date)} · {draft.start}–{draft.end}
+                </p>
+                <p className={cn("text-xs tabular-nums", cost > 0 ? "text-warning-foreground" : "text-muted-foreground")}>
+                  {cost > 0
+                    ? `${fromAllowance > 0 ? `${fmtHours(fromAllowance)} from your hours, ` : ""}${fmtHours(len / 60 - fromAllowance)} at ${money(pickedRoom.rate)} · ${money(cost, true)}`
+                    : `Uses ${fmtHours(len / 60)} · ${fmtHours(after.left)} left in ${fmtDate(date, { month: "long" })}`}
+                </p>
+              </ContentSwap>
+            </div>
+            <Input
+              aria-label="What it's for"
+              className="w-40"
+              onChange={(e) => setTitle(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && cost === 0) confirm();
+              }}
+              placeholder="What's it for?"
+              size="sm"
+              value={title}
+            />
+            {cost > 0 ? (
+              <CaesuraButton done="Booked" onAct={confirm} pending="Booking" size="sm">
+                Book · {money(cost, true)}
+              </CaesuraButton>
+            ) : (
+              <Button onClick={confirm} size="sm">
+                Book
+              </Button>
+            )}
+            <Button aria-label="Clear" onClick={() => setPick(null)} size="icon-sm" variant="ghost">
+              <XIcon className="size-3.5" variant="stroke" />
+            </Button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
+  );
+}
+
+/**
+ * One room's day, open to close. Taken time is shaded, yours is violet
+ * and time already gone is faded. Pointing along it shows where a
+ * booking of the chosen length would sit, snapped to half hours; click
+ * to pick it. The pick glides between rooms and times.
+ */
+function DayTrack({
+  open,
+  close,
+  earliest,
+  len,
+  slots,
+  pick,
+  isFree,
+  onPick,
+}: {
+  open: number;
+  close: number;
+  earliest: number;
+  len: number;
+  slots: { start: string; end: string; mine: boolean }[];
+  pick: number | null;
+  isFree: (m: number) => boolean;
+  onPick: (m: number) => void;
+}) {
+  const still = useReducedMotion();
+  const [hover, setHover] = React.useState<number | null>(null);
+  const span = close - open;
+  const x = (m: number) => `${((m - open) / span) * 100}%`;
+  const w = (m: number) => `${(m / span) * 100}%`;
+  const at = (e: React.PointerEvent<HTMLDivElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const m = open + Math.floor((((e.clientX - box.left) / box.width) * span) / 30) * 30;
+    return Math.min(Math.max(open, m), close - len);
+  };
+  const hours = Array.from({ length: span / 60 + 1 }, (_, i) => open + i * 60);
+  const ghostOk = hover !== null && isFree(hover);
+  return (
+    <div className="flex flex-col gap-1">
+      <div
+        aria-hidden
+        className="relative h-8 cursor-pointer overflow-hidden rounded-md bg-muted/60"
+        onClick={() => hover !== null && ghostOk && onPick(hover)}
+        onPointerLeave={() => setHover(null)}
+        onPointerMove={(e) => setHover(at(e))}
+      >
+        {hours.slice(1, -1).map((m) => (
+          <span className="absolute inset-y-0 w-px bg-border/70" key={m} style={{ left: x(m) }} />
+        ))}
+        {earliest > open && <span className="absolute inset-y-0 left-0 bg-background/55" style={{ width: w(Math.min(earliest, close) - open) }} />}
+        {slots.map((s) => (
+          <span className={cn("absolute inset-y-1 rounded-sm", s.mine ? "bg-primary/70" : "bg-foreground/14")} key={`${s.start}-${s.end}-${s.mine}`} style={{ left: x(toMin(s.start)), width: w(toMin(s.end) - toMin(s.start)) }} />
+        ))}
+        {hover !== null && hover !== pick && (
+          <span className={cn("pointer-events-none absolute inset-y-0.5 rounded-sm border-2", ghostOk ? "border-primary/60 bg-primary/10" : "border-destructive/40 bg-destructive/6")} style={{ left: x(hover), width: w(len) }} />
+        )}
+        {pick !== null && (
+          <motion.span className="pointer-events-none absolute inset-y-0.5 grid place-items-center rounded-sm bg-primary font-medium text-2xs text-primary-foreground tabular-nums" layoutId="portal-pick" style={{ left: x(pick), width: w(len) }} transition={still ? { duration: 0 } : spring.smooth}>
+            {len >= 60 ? clock(pick) : ""}
+          </motion.span>
+        )}
+      </div>
+      <div className="relative h-3.5 text-2xs text-muted-foreground tabular-nums">
+        {hours
+          .filter((m) => (m - open) % 120 === 0)
+          .map((m) => (
+            <span className={cn("absolute", m === open ? "" : m === close ? "-translate-x-full" : "-translate-x-1/2")} key={m} style={{ left: x(m) }}>
+              {clock(m).slice(0, 2)}
+            </span>
+          ))}
       </div>
     </div>
   );

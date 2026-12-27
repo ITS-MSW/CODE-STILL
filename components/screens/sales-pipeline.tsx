@@ -9,12 +9,16 @@ import { GradientAvatar } from "@/components/base/gradient-avatar";
 import { ContentSwap } from "@/components/base/content-swap";
 import {
   AlarmClockIcon,
+  ArrowDownIcon,
   ArrowRightIcon,
+  ArrowUpIcon,
   BanIcon,
   BuildingIcon,
   CalendarIcon,
   CheckIcon,
   ChevronDownIcon,
+  KanbanIcon,
+  ListIcon,
   MailIcon,
   MapPinIcon,
   MessageCircleIcon,
@@ -26,7 +30,7 @@ import {
   TrophyIcon,
   XIcon,
 } from "@/components/base/icons";
-import { Input } from "@/components/base/input";
+import { Input, InputGroup, InputGroupText } from "@/components/base/input";
 import { Kbd } from "@/components/base/kbd";
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/base/menu";
 import { MoneyInput } from "@/components/base/money-input";
@@ -36,7 +40,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/base/popov
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import { type Slot, SlotPicker } from "@/components/base/slot-picker";
 import { StageStepper } from "@/components/base/stage-stepper";
-import { StatusDot, type StatusTone } from "@/components/base/status-pill";
+import { StatusDot, StatusPill, type StatusTone } from "@/components/base/status-pill";
 import { Textarea } from "@/components/base/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/base/tooltip";
 import { duration, ease } from "@/lib/motion";
@@ -172,6 +176,10 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
   const [cheer, setCheer] = React.useState<string | null>(null);
   const [toast, setToast] = React.useState<{ id: number; text: string; undo: boolean } | null>(null);
   const [openId, setOpenId] = React.useState<string | null>(null);
+  const [view, setView] = React.useState<"board" | "table">("board");
+  const [sort, setSort] = React.useState<{ by: SortKey; dir: 1 | -1 }>({ by: "monthly", dir: -1 });
+  const [adding, setAdding] = React.useState<DealStage | null>(null);
+  const [fresh, setFresh] = React.useState<string | null>(null);
   const [booked, setBooked] = React.useState(tours);
   const panel = React.useRef<HTMLElement>(null);
   /** Moves focus into the panel when it opens, so J, K and Escape reach it. */
@@ -192,6 +200,11 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
     return () => clearTimeout(t);
   }, [toast]);
   React.useEffect(() => {
+    if (!fresh) return;
+    const t = setTimeout(() => setFresh(null), 1400);
+    return () => clearTimeout(t);
+  }, [fresh]);
+  React.useEffect(() => {
     if (!cheer) return;
     const t = setTimeout(() => setCheer(null), 1600);
     return () => clearTimeout(t);
@@ -203,7 +216,7 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
   const refocus = (id?: string) =>
     requestAnimationFrame(() => {
       const card = id ? root.current?.querySelector<HTMLElement>(`[data-deal="${id}"]`) : null;
-      (card ?? root.current)?.focus({ preventScroll: !card });
+      (card ?? (openId ? panel.current : null) ?? root.current)?.focus({ preventScroll: !card });
     });
 
   const q = query.trim().toLowerCase();
@@ -249,7 +262,8 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
   const anchor = (stage: DealStage) => {
     const box = root.current?.getBoundingClientRect();
     const col = root.current?.querySelector(`[data-stage="${stage}"]`)?.getBoundingClientRect();
-    if (!box || !col) return { left: 16, top: 120 };
+    if (!box) return { left: 16, top: 120 };
+    if (!col) return { left: Math.max(12, (box.width - 288) / 2 - (openId ? 200 : 0)), top: 120 };
     return { left: Math.max(12, Math.min(box.width - 300, col.left - box.left + 8)), top: Math.max(12, Math.min(box.height - 280, col.top - box.top + 52)) };
   };
 
@@ -267,7 +281,7 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
     if (to === "won") {
       setCheer(id);
       setAsk({ id, kind: "won", ...anchor("won") });
-    } else refocus(id);
+    } else refocus(openId === id ? undefined : id);
   };
   const markLost = (id: string, reason: string, note: string) => {
     const d = deals.find((x) => x.id === id);
@@ -365,15 +379,50 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
     } else if (e.key === "/") {
       e.preventDefault();
       search.current?.focus();
+    } else if ((e.key === "n" || e.key === "N") && !ask) {
+      e.preventDefault();
+      startAdding("lead");
+    } else if (e.key === "v" || e.key === "V") {
+      setView((v) => (v === "board" ? "table" : "board"));
     }
   };
 
   const asked = ask && deals.find((d) => d.id === ask.id);
-  const ordered = STAGES.flatMap((s) => shown.filter((d) => d.stage === s.id).toSorted(byValue));
+  const rows = shown.toSorted((a, b) => {
+    const k = sort.by;
+    const av = k === "stage" ? STAGES.findIndex((x) => x.id === a.stage) : a[k];
+    const bv = k === "stage" ? STAGES.findIndex((x) => x.id === b.stage) : b[k];
+    return ((av < bv ? -1 : av > bv ? 1 : 0) || (a.id < b.id ? -1 : 1)) * sort.dir;
+  });
+  const ordered = view === "table" ? rows : STAGES.flatMap((s) => shown.filter((d) => d.stage === s.id).toSorted(byValue));
+  const sortBy = (by: SortKey) => setSort((x) => (x.by === by ? { by, dir: x.dir === 1 ? -1 : 1 } : { by, dir: by === "monthly" ? -1 : 1 }));
+  const startAdding = (stage: DealStage) => {
+    setView("board");
+    setAdding(stage);
+    requestAnimationFrame(() => root.current?.querySelector(`[data-stage="${stage}"]`)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "nearest", inline: "nearest" }));
+  };
+  const add = (draft: Pick<Deal, "company" | "seats" | "monthly" | "location" | "owner">, stage: DealStage) => {
+    const id = `new${counter.current++}`;
+    const deal: Deal = {
+      ...draft,
+      activity: [log("stage", `Created in ${STAGE[stage].label}`)],
+      contact: "",
+      id,
+      next: { due: addDays(today, 1), text: SUGGEST[stage][0] },
+      since: today,
+      stage,
+      start: `${addMonths(today.slice(0, 7), 1)}-01`,
+    };
+    const hidden = (owners.length > 0 && !owners.includes(deal.owner)) || (places.length > 0 && !places.includes(deal.location)) || (q.length > 0 && !deal.company.toLowerCase().includes(q));
+    commit([...deals, deal], `${deal.company} added to ${STAGE[stage].label}${hidden ? ", hidden by filters" : ""}`);
+    setAdding(null);
+    setFresh(id);
+    refocus(id);
+  };
   const opened = openId ? deals.find((d) => d.id === openId) : undefined;
   const close = () => {
     setOpenId(null);
-    refocus();
+    requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
   };
   const patch = (id: string, fn: (d: Deal) => Deal) => setDeals((all) => all.map((d) => (d.id === id ? fn(d) : d)));
   const forecastDeals = target && moving ? scoped.map((d) => (d.id === moving.id ? { ...d, stage: target } : d)) : scoped;
@@ -386,11 +435,24 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
         <span className="text-muted-foreground text-xs tabular-nums">
           {open.length} open · {money(open.reduce((n, d) => n + d.monthly, 0))}/mo · {money(open.reduce((n, d) => n + d.monthly * STAGE[d.stage].p, 0))} weighted
         </span>
-        <div className="relative ml-auto">
+        <div className="ml-auto flex items-center gap-1.5">
+          <SegmentedControl aria-label="View" onValueChange={(v) => v && setView(v as typeof view)} value={view}>
+            <SegmentedControlItem size="sm" value="board">
+              <KanbanIcon className="size-3.5" /> Board
+            </SegmentedControlItem>
+            <SegmentedControlItem size="sm" value="table">
+              <ListIcon className="size-3.5" /> Table
+            </SegmentedControlItem>
+          </SegmentedControl>
+        </div>
+        <div className="relative">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input aria-label="Search deals" className="w-52 pl-7" onChange={(e) => setQuery(e.target.value)} placeholder="Search deals" ref={search} size="sm" value={query} />
           {!query && <Kbd className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2">/</Kbd>}
         </div>
+        <Button onClick={() => startAdding("lead")} size="sm">
+          <PlusIcon className="size-3.5" variant="stroke" /> New deal
+        </Button>
       </header>
 
       <Forecast currency={currency} deals={forecastDeals} money={money} preview={Boolean(target)} targets={targets} today={today} />
@@ -455,79 +517,126 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
         </AnimatePresence>
       </div>
 
-      <div className="scrollbar-none flex min-h-0 flex-1 gap-3 overflow-x-auto overflow-y-hidden p-3" ref={board}>
-        {STAGES.map((s) => {
-          const cards = shown.filter((d) => d.stage === s.id).toSorted(byValue);
-          const all = scoped.filter((d) => d.stage === s.id);
-          const total = all.reduce((n, d) => n + d.monthly, 0);
-          const closed = s.id === "won" || s.id === "lost";
-          const landing = target === s.id && moving;
-          const slotAt = landing ? cards.findIndex((d) => byValue(moving, d) < 0) : -2;
-          const slot = (at: number) => (
-            <AnimatePresence initial={false}>
-              {landing && (slotAt === at || (slotAt === -1 && at === cards.length)) && (
-                <motion.div
-                  animate={{ height: drag?.h ?? 0, opacity: 1 }}
-                  className={cn("shrink-0 rounded-lg border border-dashed", s.id === "lost" ? "border-destructive/40 bg-destructive/5" : s.id === "won" ? "border-success/50 bg-success/8" : "border-primary/40 bg-primary/5")}
-                  exit={{ height: 0, opacity: 0 }}
-                  initial={reduce ? false : { height: 0, opacity: 0 }}
-                  transition={{ duration: duration.base, ease: ease.out }}
-                />
-              )}
-            </AnimatePresence>
-          );
-          return (
-            <section
-              aria-label={s.label}
-              className={cn(
-                "flex min-h-0 shrink-0 flex-col rounded-xl bg-sunken ring-1 ring-transparent transition-[background-color,box-shadow] duration-(--duration-fast)",
-                closed ? "w-64" : "w-72",
-                landing && (s.id === "lost" ? "bg-destructive/6 ring-destructive/30" : s.id === "won" ? "bg-success/8 ring-success/40" : "bg-selected ring-primary/30"),
-              )}
-              data-stage={s.id}
-              key={s.id}
-            >
-              <header className="flex flex-col gap-1 px-3 pt-2.5 pb-2">
-                <div className="flex items-center gap-2">
-                  <StatusDot tone={s.tone} />
-                  <h3 className="font-medium text-sm">{s.label}</h3>
-                  <span className="text-muted-foreground text-xs tabular-nums">{all.length}</span>
-                  {!closed && <span className="ml-auto font-mono text-2xs text-muted-foreground tabular-nums">{Math.round(s.p * 100)}%</span>}
-                </div>
-                <p className="flex items-baseline gap-1.5 text-xs tabular-nums">
-                  <span className="font-medium">{short(total)}/mo</span>
-                  <span className="text-muted-foreground">{s.id === "won" ? "signed" : s.id === "lost" ? "lost" : `· ${short(total * s.p)} weighted`}</span>
-                  <AnimatePresence>
-                    {landing && (
-                      <motion.span
-                        animate={{ opacity: 1, y: 0 }}
-                        className={cn("ml-auto font-medium", s.id === "lost" ? "text-destructive" : s.id === "won" ? "text-success-foreground" : "text-primary")}
-                        exit={{ opacity: 0, transition: { duration: duration.fast } }}
-                        initial={reduce ? false : { opacity: 0, y: 3 }}
-                        transition={{ duration: duration.fast, ease: ease.out }}
-                      >
-                        +{short(moving.monthly)}
-                      </motion.span>
+      <ContentSwap className="flex min-h-0 flex-1 flex-col" id={view}>
+        {view === "table" ? (
+          <DealTable active={openId} money={money} onOpen={setOpenId} onSort={sortBy} q={q} rows={rows} sort={sort} today={today} />
+        ) : (
+          <div className="scrollbar-none flex min-h-0 flex-1 gap-3 overflow-x-auto overflow-y-hidden p-3" ref={board}>
+            {STAGES.map((s) => {
+              const cards = shown.filter((d) => d.stage === s.id).toSorted(byValue);
+              const all = scoped.filter((d) => d.stage === s.id);
+              const total = all.reduce((n, d) => n + d.monthly, 0);
+              const closed = s.id === "won" || s.id === "lost";
+              const landing = target === s.id && moving;
+              const slotAt = landing ? cards.findIndex((d) => byValue(moving, d) < 0) : -2;
+              const slot = (at: number) => (
+                <AnimatePresence initial={false}>
+                  {landing && (slotAt === at || (slotAt === -1 && at === cards.length)) && (
+                    <motion.div
+                      animate={{ height: drag?.h ?? 0, opacity: 1 }}
+                      className={cn("shrink-0 rounded-lg border border-dashed", s.id === "lost" ? "border-destructive/40 bg-destructive/5" : s.id === "won" ? "border-success/50 bg-success/8" : "border-primary/40 bg-primary/5")}
+                      exit={{ height: 0, opacity: 0 }}
+                      initial={reduce ? false : { height: 0, opacity: 0 }}
+                      transition={{ duration: duration.base, ease: ease.out }}
+                    />
+                  )}
+                </AnimatePresence>
+              );
+              return (
+                <section
+                  aria-label={s.label}
+                  className={cn(
+                    "flex min-h-0 shrink-0 flex-col rounded-xl bg-sunken ring-1 ring-transparent transition-[background-color,box-shadow] duration-(--duration-fast)",
+                    closed ? "w-64" : "w-72",
+                    landing && (s.id === "lost" ? "bg-destructive/6 ring-destructive/30" : s.id === "won" ? "bg-success/8 ring-success/40" : "bg-selected ring-primary/30"),
+                  )}
+                  data-stage={s.id}
+                  key={s.id}
+                >
+                  <header className="flex flex-col gap-1 px-3 pt-2.5 pb-2">
+                    <div className="flex items-center gap-2">
+                      <StatusDot tone={s.tone} />
+                      <h3 className="font-medium text-sm">{s.label}</h3>
+                      <span className="text-muted-foreground text-xs tabular-nums">{all.length}</span>
+                      {!closed && (
+                        <>
+                          <span className="ml-auto font-mono text-2xs text-muted-foreground tabular-nums">{Math.round(s.p * 100)}%</span>
+                          <Button aria-label={`Add a deal to ${s.label}`} className="-my-1 -mr-1.5" onClick={() => startAdding(s.id)} size="icon-xs" variant="ghost">
+                            <PlusIcon className="size-3.5" variant="stroke" />
+                          </Button>
+                        </>
+                      )}
+                    </div>
+                    <p className="flex items-baseline gap-1.5 text-xs tabular-nums">
+                      <span className="font-medium">{short(total)}/mo</span>
+                      <span className="text-muted-foreground">{s.id === "won" ? "signed" : s.id === "lost" ? "lost" : `· ${short(total * s.p)} weighted`}</span>
+                      <AnimatePresence>
+                        {landing && (
+                          <motion.span
+                            animate={{ opacity: 1, y: 0 }}
+                            className={cn("ml-auto font-medium", s.id === "lost" ? "text-destructive" : s.id === "won" ? "text-success-foreground" : "text-primary")}
+                            exit={{ opacity: 0, transition: { duration: duration.fast } }}
+                            initial={reduce ? false : { opacity: 0, y: 3 }}
+                            transition={{ duration: duration.fast, ease: ease.out }}
+                          >
+                            +{short(moving.monthly)}
+                          </motion.span>
+                        )}
+                      </AnimatePresence>
+                    </p>
+                  </header>
+                  <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
+                    <AnimatePresence initial={false}>
+                      {adding === s.id && (
+                        <motion.div
+                          animate={{ height: "auto", opacity: 1 }}
+                          className="shrink-0 overflow-hidden"
+                          exit={{ height: 0, opacity: 0 }}
+                          initial={reduce ? false : { height: 0, opacity: 0 }}
+                          key="add"
+                          transition={{ duration: duration.base, ease: ease.out }}
+                        >
+                          <QuickAdd
+                            currency={currency}
+                            locations={locations}
+                            onAdd={(draft) => add(draft, s.id)}
+                            onCancel={() => {
+                              setAdding(null);
+                              refocus();
+                            }}
+                            staff={staff}
+                            you={you}
+                          />
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                    {cards.map((d, i) => (
+                      <React.Fragment key={d.id}>
+                        {slot(i)}
+                        <DealCard active={openId === d.id} cheer={cheer === d.id} deal={d} fresh={fresh === d.id} dragging={drag?.id === d.id} handlers={handlers(d)} money={money} q={q} today={today} />
+                      </React.Fragment>
+                    ))}
+                    {slot(cards.length)}
+                    {cards.length === 0 && !landing && adding !== s.id && (
+                      <div className="grid min-h-20 place-items-center rounded-lg border border-dashed text-muted-foreground text-xs">{all.length ? "None match" : "No deals"}</div>
                     )}
-                  </AnimatePresence>
-                </p>
-              </header>
-              <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
-                {cards.map((d, i) => (
-                  <React.Fragment key={d.id}>
-                    {slot(i)}
-                    <DealCard active={openId === d.id} cheer={cheer === d.id} deal={d} dragging={drag?.id === d.id} handlers={handlers(d)} money={money} q={q} today={today} />
-                  </React.Fragment>
-                ))}
-                {slot(cards.length)}
-                {cards.length === 0 && !landing && (
-                  <div className="grid min-h-20 place-items-center rounded-lg border border-dashed text-muted-foreground text-xs">{all.length ? "None match" : "No deals"}</div>
-                )}
-              </div>
-            </section>
-          );
-        })}
-      </div>
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+        )}
+      </ContentSwap>
+
+      <footer className="hidden items-center gap-3 border-t px-4 py-1.5 text-2xs text-muted-foreground md:flex">
+        <span className="tabular-nums">
+          {shown.length} of {deals.length} deals
+        </span>
+        <span className="ml-auto flex items-center gap-1">
+          <Kbd>/</Kbd> search <Kbd>N</Kbd> new <Kbd>V</Kbd> view <Kbd>J</Kbd>
+          <Kbd>K</Kbd> step <Kbd>⇧←→</Kbd> move <Kbd>⌘Z</Kbd> undo
+        </span>
+      </footer>
 
       {shown.length === 0 && anyFilter && (
         <div className="pointer-events-none absolute inset-x-0 bottom-6 flex justify-center">
@@ -666,7 +775,7 @@ type Handlers = {
 const BURST = [0, 45, 90, 135, 180, 225, 270, 315];
 
 /** One deal on the board. Drag it, or Shift and an arrow key, to move it. */
-function DealCard({ deal: d, money, q, today, active, dragging, cheer, handlers }: { deal: Deal; money: (n: number) => string; q: string; today: string; active: boolean; dragging: boolean; cheer: boolean; handlers: Handlers }) {
+function DealCard({ deal: d, money, q, today, active, dragging, cheer, fresh, handlers }: { deal: Deal; money: (n: number) => string; q: string; today: string; active: boolean; dragging: boolean; cheer: boolean; fresh: boolean; handlers: Handlers }) {
   const reduce = useReducedMotion();
   return (
     <button
@@ -681,6 +790,15 @@ function DealCard({ deal: d, money, q, today, active, dragging, cheer, handlers 
       {...handlers}
     >
       <CardBody deal={d} money={money} q={q} today={today} />
+      {fresh && (
+        <motion.span
+          animate={{ opacity: [0, 1, 0] }}
+          aria-hidden
+          className="pointer-events-none absolute -inset-px rounded-lg bg-primary/6 ring-2 ring-primary/40"
+          initial={{ opacity: 0 }}
+          transition={{ duration: 1.2, ease: ease.out, times: [0, 0.15, 1] }}
+        />
+      )}
       {cheer && (
         <span aria-hidden className="pointer-events-none absolute inset-0">
           <motion.span
@@ -1143,17 +1261,19 @@ function DealPanel({ deal: d, staff, locations, tours, today, currency, money, o
 
         {/* Numbers */}
         <div className="grid grid-cols-2 gap-x-3 gap-y-3.5">
-          <Field label="Monthly">
+          <Field
+            aside={
+              <span className="tabular-nums">
+                {money(d.monthly * stage.p)} weighted at {Math.round(stage.p * 100)}%
+              </span>
+            }
+            className="col-span-2"
+            label="Monthly"
+          >
             <MoneyInput aria-label="Monthly value" currency={currency} min={0} onValueChange={(v) => onPatch((x) => ({ ...x, monthly: v ?? 0 }))} per={{ count: d.seats, period: "month", unit: ["seat", "seats"] }} value={d.monthly} />
           </Field>
           <Field label="Seats">
             <NumberInput aria-label="Seats" max={200} min={1} onValueChange={(v) => onPatch((x) => ({ ...x, seats: v ?? 1 }))} value={d.seats} />
-          </Field>
-          <Field label="Weighted">
-            <p className="flex h-7 items-baseline gap-1.5 text-sm tabular-nums">
-              <span className="font-semibold">{money(d.monthly * stage.p)}</span>
-              <span className="text-muted-foreground text-xs">at {Math.round(stage.p * 100)}%</span>
-            </p>
           </Field>
           <Field label={d.stage === "won" ? "Moves in" : "Expected start"}>
             <DatePick label="Pick the start date" onChange={(v) => onPatch((x) => ({ ...x, start: v }))} options={NO_DATES} today={today} value={d.start} />
@@ -1368,14 +1488,217 @@ function DealPanel({ deal: d, staff, locations, tours, today, currency, money, o
 
 const NO_DATES: { date: string; label: string }[] = [];
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, aside, className, children }: { label: string; aside?: React.ReactNode; className?: string; children: React.ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <span className="text-muted-foreground text-xs">{label}</span>
+    <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
+      <span className="flex items-baseline justify-between gap-2 text-muted-foreground text-xs">
+        {label}
+        {aside}
+      </span>
       {children}
     </div>
   );
 }
+
+type SortKey = "company" | "stage" | "owner" | "monthly" | "start";
+
+/** Every shown deal as a row, sorted by any column with a header button. */
+function DealTable({ rows, sort, onSort, active, onOpen, money, q, today }: { rows: Deal[]; sort: { by: SortKey; dir: 1 | -1 }; onSort: (by: SortKey) => void; active: string | null; onOpen: (id: string) => void; money: (n: number) => string; q: string; today: string }) {
+  const th = (by: SortKey, label: string, align?: "right") => (
+    <th aria-sort={sort.by === by ? (sort.dir === 1 ? "ascending" : "descending") : "none"} className={cn("whitespace-nowrap py-2 pr-5 font-normal", align === "right" && "text-right")}>
+      <button className={cn("focus-ring inline-flex items-center gap-1 rounded hover:text-foreground", sort.by === by && "text-foreground")} onClick={() => onSort(by)} type="button">
+        {label}
+        {sort.dir === 1 ? <ArrowUpIcon className={cn("size-3", sort.by !== by && "opacity-0")} /> : <ArrowDownIcon className={cn("size-3", sort.by !== by && "opacity-0")} />}
+      </button>
+    </th>
+  );
+  return (
+    <div className="min-h-0 flex-1 overflow-auto">
+      <table className="w-full text-sm">
+        <thead className="sticky top-0 z-10 bg-background/95 text-left text-muted-foreground text-xs backdrop-blur">
+          <tr className="border-b">
+            <th className="w-4" />
+            {th("company", "Company")}
+            {th("stage", "Stage")}
+            {th("monthly", "Monthly", "right")}
+            <th className="whitespace-nowrap py-2 pr-5 text-right font-normal">Weighted</th>
+            <th className="py-2 pr-5 font-normal">Seats</th>
+            <th className="py-2 pr-5 font-normal">Location</th>
+            {th("owner", "Owner")}
+            {th("start", "Start")}
+            <th className="py-2 pr-5 font-normal">Next step</th>
+            <th className="whitespace-nowrap py-2 pr-4 text-right font-normal">In stage</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((d) => {
+            const due = d.next && dueOf(d.next.due, today);
+            const days = daysBetween(d.since, today);
+            const stale = isOpen(d) && days > STALE_AFTER;
+            return (
+              <tr
+                className={cn("cursor-pointer border-b transition-colors duration-(--duration-fast)", active === d.id ? "bg-accent" : "hover:bg-accent/50", d.stage === "lost" && "text-muted-foreground")}
+                data-deal={d.id}
+                key={d.id}
+                onClick={() => onOpen(d.id)}
+              >
+                <td className="w-4" />
+                <td className="max-w-0 min-w-48 py-2 pr-5">
+                  <button className="focus-ring flex w-full min-w-0 items-center gap-2 rounded text-left" onClick={() => onOpen(d.id)} type="button">
+                    <GradientAvatar name={d.company} shape="square" size="md" variant="initials" />
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">
+                        <Highlight q={q} text={d.company} />
+                      </span>
+                      <span className="block truncate text-muted-foreground text-xs">{d.contact || "No contact yet"}</span>
+                    </span>
+                  </button>
+                </td>
+                <td className="whitespace-nowrap py-2 pr-5">
+                  <StatusPill tone={STAGE[d.stage].tone}>{STAGE[d.stage].label}</StatusPill>
+                </td>
+                <td className={cn("whitespace-nowrap py-2 pr-5 text-right font-medium tabular-nums", d.stage === "lost" && "line-through decoration-muted-foreground/50")}>{money(d.monthly)}</td>
+                <td className="whitespace-nowrap py-2 pr-5 text-right text-muted-foreground tabular-nums">{money(d.monthly * STAGE[d.stage].p)}</td>
+                <td className="py-2 pr-5 tabular-nums">{d.seats}</td>
+                <td className="whitespace-nowrap py-2 pr-5 text-muted-foreground">{d.location}</td>
+                <td className="whitespace-nowrap py-2 pr-5">
+                  <span className="flex items-center gap-1.5">
+                    <GradientAvatar name={d.owner} size="xs" />
+                    <span className="text-muted-foreground">{d.owner.split(" ")[0]}</span>
+                  </span>
+                </td>
+                <td className="whitespace-nowrap py-2 pr-5 text-muted-foreground tabular-nums">{shortDay(d.start)}</td>
+                <td className="max-w-0 min-w-44 py-2 pr-5 text-xs">
+                  {d.stage === "won" ? (
+                    <span className="text-success-foreground">Moves in {weekDay(d.start)}</span>
+                  ) : d.stage === "lost" ? (
+                    <span>{d.lostReason ?? "No reason given"}</span>
+                  ) : d.next && due ? (
+                    <span className="flex min-w-0 gap-1.5">
+                      <span className={cn("shrink-0 font-medium", due.tone === "late" ? "text-destructive" : due.tone === "today" ? "text-warning-foreground" : "text-muted-foreground")}>{due.label}</span>
+                      <span className="truncate">{d.next.text}</span>
+                    </span>
+                  ) : (
+                    <span className="text-warning-foreground">No next step</span>
+                  )}
+                </td>
+                <td className={cn("whitespace-nowrap py-2 pr-4 text-right font-mono text-2xs tabular-nums", stale ? "text-warning-foreground" : "text-muted-foreground")}>
+                  {isOpen(d) ? (
+                    <span className="inline-flex items-center gap-1">
+                      {stale && <span aria-hidden className="size-1.5 rounded-full bg-warning" />}
+                      {days}d
+                    </span>
+                  ) : (
+                    "–"
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+        {rows.length > 0 && (
+          <tfoot>
+            <tr className="text-muted-foreground text-xs">
+              <td />
+              <td className="py-2 pr-5">{rows.length} deals</td>
+              <td />
+              <td className="py-2 pr-5 text-right font-medium text-foreground tabular-nums">{money(rows.filter((d) => d.stage !== "lost").reduce((n, d) => n + d.monthly, 0))}</td>
+              <td className="py-2 pr-5 text-right tabular-nums">{money(rows.reduce((n, d) => n + d.monthly * STAGE[d.stage].p, 0))}</td>
+              <td className="py-2 pr-5 tabular-nums">{rows.filter((d) => d.stage !== "lost").reduce((n, d) => n + d.seats, 0)}</td>
+              <td colSpan={5} />
+            </tr>
+          </tfoot>
+        )}
+      </table>
+    </div>
+  );
+}
+
+/** A deal in a few fields, added at the top of a column. Enter adds, Escape cancels. */
+function QuickAdd({ currency, locations, staff, you, onAdd, onCancel }: { currency: string; locations: string[]; staff: string[]; you: string; onAdd: (draft: Pick<Deal, "company" | "seats" | "monthly" | "location" | "owner">) => void; onCancel: () => void }) {
+  const [company, setCompany] = React.useState("");
+  const [seats, setSeats] = React.useState<number | null>(4);
+  const [monthly, setMonthly] = React.useState("");
+  const [location, setLocation] = React.useState(locations[0] ?? "");
+  const [owner, setOwner] = React.useState(staff.includes(you) ? you : (staff[0] ?? you));
+  const symbol = new Intl.NumberFormat("en-IE", { currency, style: "currency" }).formatToParts(0).find((x) => x.type === "currency")?.value ?? currency;
+  const estimate = (seats ?? 1) * PER_SEAT;
+  const submit = () => {
+    if (!company.trim()) return;
+    const value = Number(monthly.replace(/[^\d.]/g, ""));
+    onAdd({ company: company.trim(), location, monthly: value > 0 ? value : estimate, owner, seats: seats ?? 1 });
+  };
+  return (
+    // Escape cancels from any field; the fields keep their own keys.
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+    <form
+      aria-label="New deal"
+      className="flex flex-col gap-2 rounded-lg border border-primary/40 bg-card p-2.5 shadow-sm"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          onCancel();
+        }
+      }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+    >
+      <Input aria-label="Company" onChange={(e) => setCompany(e.target.value)} placeholder="Company" ref={focusOnMount} size="sm" value={company} />
+      <div className="grid grid-cols-2 gap-1.5">
+        <NumberInput aria-label="Seats" max={200} min={1} onValueChange={setSeats} value={seats} />
+        <InputGroup className="gap-1 px-2">
+          <InputGroupText className="text-xs">{symbol}</InputGroupText>
+          <Input aria-label="Monthly value" className="tabular-nums" inputMode="decimal" onChange={(e) => setMonthly(e.target.value)} placeholder={estimate.toLocaleString("en-IE")} size="sm" value={monthly} />
+          <InputGroupText className="text-2xs">/mo</InputGroupText>
+        </InputGroup>
+      </div>
+      <div aria-label="Location" className="flex flex-wrap gap-1" role="group">
+        {locations.map((l) => (
+          <button
+            aria-pressed={l === location}
+            className={cn(
+              "focus-ring inline-flex h-6 items-center rounded-md border px-2 text-xs transition-colors duration-(--duration-fast)",
+              l === location ? "border-primary/50 bg-selected text-foreground" : "text-muted-foreground hover:border-border-strong hover:text-foreground",
+            )}
+            key={l}
+            onClick={() => setLocation(l)}
+            type="button"
+          >
+            {l}
+          </button>
+        ))}
+      </div>
+      <div className="flex items-center gap-1">
+        <Menu>
+          <MenuTrigger render={<Button aria-label={`Owner: ${owner}`} className="-ml-1" size="xs" variant="ghost" />}>
+            <GradientAvatar name={owner} size="xs" />
+            <span className="text-muted-foreground">{owner.split(" ")[0]}</span>
+          </MenuTrigger>
+          <MenuContent>
+            <MenuRadioGroup onValueChange={(v) => setOwner(String(v))} value={owner}>
+              {staff.map((x) => (
+                <MenuRadioItem key={x} value={x}>
+                  {x}
+                </MenuRadioItem>
+              ))}
+            </MenuRadioGroup>
+          </MenuContent>
+        </Menu>
+        <Button className="ml-auto" onClick={onCancel} size="xs" variant="ghost">
+          Cancel
+        </Button>
+        <Button disabled={!company.trim()} size="xs" type="submit">
+          Add
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** A rough monthly price per seat, for a deal added without a value. */
+const PER_SEAT = 300;
 
 /** Moves focus into a question as it opens, so its keys reach it. */
 function focusOnMount(el: HTMLElement | null) {

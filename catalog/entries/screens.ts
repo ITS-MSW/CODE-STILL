@@ -22,6 +22,7 @@ import AccountSetupPreview from "../previews/screens/account-setup";
 import OpsDashboardPreview from "../previews/screens/ops-dashboard";
 import FinanceDashboardPreview from "../previews/screens/finance-dashboard";
 import AgentApprovalsPreview from "../previews/screens/agent-approvals";
+import BookingsCalendarPreview from "../previews/screens/bookings-calendar";
 import MemberDirectoryPreview from "../previews/screens/member-directory";
 import AuthPreview from "../previews/screens/auth";
 import PaymentsPreview from "../previews/screens/payments";
@@ -59,4 +60,5 @@ export const screens: Entry[] = [
   { Preview: PaymentsPreview, aka: ["charges", "refunds", "disputes", "transactions", "stripe"], category: "Finance", dependencies: ["motion"], description: "Payments from members: refund all or part with a reason, retry a failed charge, answer a dispute with evidence, export, and watch new payments arrive.", files: screen("payments"), layout: "fill", name: "Payments", noWorstCase: true, section: "screens", size: "full", slug: "payments" },
   { Preview: AuthPreview, aka: ["sign in", "login", "sign up", "password reset", "2fa", "passkey"], category: "Account", dependencies: ["motion"], description: "Sign in with a password or passkey, a second step, lockout after wrong tries, joining from an invite, and a password reset, in one card that changes shape.", files: screen("auth"), layout: "fill", name: "Auth", noWorstCase: true, section: "screens", size: "full", slug: "auth" },
   { Preview: MemberDirectoryPreview, aka: ["crm", "customers", "directory", "table", "facets", "saved views"], category: "Records", dependencies: ["motion"], description: "Every member in one table: facets that count what is left, saved views, grouping, sorting, columns and density, bulk owner and tags with undo, and a peek.", files: screen("member-directory"), layout: "fill", name: "Member Directory", noWorstCase: true, section: "screens", size: "full", slug: "member-directory" },
+  { Preview: BookingsCalendarPreview, aka: ["calendar", "month view", "bookings", "reservations", "schedule"], category: "Bookings", dependencies: ["motion"], description: "A month of bookings across locations: drag to another day, move one repeat or the whole series, add with a clash check, filter, and undo.", files: screen("bookings-calendar"), layout: "fill", name: "Bookings Calendar", noWorstCase: true, section: "screens", size: "full", slug: "bookings-calendar" },
 ];

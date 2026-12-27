@@ -1,6 +1,6 @@
 "use client";
 
-import { m, useSpring, useTransform } from "motion/react";
+import { m, useReducedMotion, useSpring, useTransform } from "motion/react";
 import { memo, useEffect } from "react";
 import { arcPath } from "./arc-path";
 import { usePieHover, usePieStable } from "./pie-context";
@@ -53,9 +53,20 @@ export interface PieSliceProps {
   hoverOffset?: number;
   /** Additional CSS class */
   className?: string;
+  /**
+   * Caesura gap: while another slice is hovered, this one pulls this many px
+   * toward the center, so the hovered slice stands apart without moving or
+   * lighting up. Turns the hovered slice's own pop-out off. Default: 0 (off)
+   */
+  hoverGap?: number;
+  /** Opacity of the slices that are not hovered. Default: 0.4 */
+  fadedOpacity?: number;
+  /** Called when the slice is clicked. */
+  onSelect?: (index: number) => void;
 }
 
 interface AnimatedSliceTranslateProps {
+  fadedOpacity: number;
   index: number;
   innerRadius: number;
   outerRadius: number;
@@ -87,6 +98,7 @@ function AnimatedSliceTranslate({
   animationKey,
   showGlow,
   hoverOffset,
+  fadedOpacity,
 }: AnimatedSliceTranslateProps) {
   const {
     enterTransition,
@@ -151,7 +163,7 @@ function AnimatedSliceTranslate({
     return (
       <m.path
         animate={{
-          opacity: isFaded ? 0.4 : 1,
+          opacity: isFaded ? fadedOpacity : 1,
           x: shouldTranslate ? offset.x : 0,
           y: shouldTranslate ? offset.y : 0,
         }}
@@ -180,7 +192,7 @@ function AnimatedSliceTranslate({
   return (
     <m.path
       animate={{
-        opacity: isFaded ? 0.4 : 1,
+        opacity: isFaded ? fadedOpacity : 1,
         x: isHovered ? offset.x : 0,
         y: isHovered ? offset.y : 0,
       }}
@@ -203,6 +215,7 @@ function AnimatedSliceTranslate({
 }
 
 interface AnimatedSliceGrowProps {
+  fadedOpacity: number;
   index: number;
   innerRadius: number;
   outerRadius: number;
@@ -234,6 +247,7 @@ function AnimatedSliceGrow({
   animationKey,
   showGlow,
   hoverOffset,
+  fadedOpacity,
 }: AnimatedSliceGrowProps) {
   const {
     enterTransition,
@@ -291,7 +305,7 @@ function AnimatedSliceGrow({
     return (
       <m.path
         animate={{
-          opacity: isFaded ? 0.4 : 1,
+          opacity: isFaded ? fadedOpacity : 1,
           d: grownPath,
         }}
         d={grownPath}
@@ -315,7 +329,7 @@ function AnimatedSliceGrow({
   return (
     <m.path
       animate={{
-        opacity: isFaded ? 0.4 : 1,
+        opacity: isFaded ? fadedOpacity : 1,
       }}
       d={animatedPath}
       fill={fill}
@@ -341,6 +355,9 @@ export const PieSlice = memo(function PieSlice({
   showGlow = false,
   hoverEffect = "translate",
   hoverOffset: hoverOffsetProp,
+  hoverGap = 0,
+  fadedOpacity = 0.4,
+  onSelect,
 }: PieSliceProps) {
   const {
     arcs,
@@ -355,9 +372,11 @@ export const PieSlice = memo(function PieSlice({
     getFill,
   } = usePieStable();
   const { hoveredIndex, setHoveredIndex } = usePieHover();
+  const reducedMotion = useReducedMotion();
 
-  // Use prop if provided, otherwise use context value
-  const hoverOffset = hoverOffsetProp ?? contextHoverOffset;
+  // Use prop if provided, otherwise use context value. With a Caesura gap the
+  // hovered slice holds still and the others step back instead.
+  const hoverOffset = hoverGap > 0 ? 0 : (hoverOffsetProp ?? contextHoverOffset);
 
   const arcData = arcs[index];
   if (!arcData) {
@@ -425,6 +444,7 @@ export const PieSlice = memo(function PieSlice({
           padAngle={arcData.padAngle}
           showGlow={showGlow}
           startAngle={arcData.startAngle}
+          fadedOpacity={fadedOpacity}
         />
       );
     }
@@ -446,6 +466,7 @@ export const PieSlice = memo(function PieSlice({
         padAngle={arcData.padAngle}
         showGlow={showGlow}
         startAngle={arcData.startAngle}
+        fadedOpacity={fadedOpacity}
       />
     );
   };
@@ -456,7 +477,7 @@ export const PieSlice = memo(function PieSlice({
       return (
         <m.path
           animate={{
-            opacity: isFaded ? 0.4 : 1,
+            opacity: isFaded ? fadedOpacity : 1,
             d: grownPath,
           }}
           d={hitboxPath}
@@ -483,7 +504,7 @@ export const PieSlice = memo(function PieSlice({
     return (
       <m.path
         animate={{
-          opacity: isFaded ? 0.4 : 1,
+          opacity: isFaded ? fadedOpacity : 1,
           x: translateX,
           y: translateY,
         }}
@@ -511,12 +532,29 @@ export const PieSlice = memo(function PieSlice({
       <path
         d={hitboxPath}
         fill="transparent"
+        onClick={onSelect ? () => onSelect(index) : undefined}
         onMouseEnter={() => setHoveredIndex(index)}
         onMouseLeave={() => setHoveredIndex(null)}
       />
 
       {/* Visible slice - animates based on hover effect, no pointer events */}
-      {animate ? renderAnimatedSlice() : renderStaticSlice()}
+      {hoverGap > 0 ? (
+        <g
+          style={{
+            // Scale about the pie's center, so the slice pulls straight in.
+            transform: `scale(${isFaded && !reducedMotion ? Math.max(0, outerRadius - hoverGap) / outerRadius : 1})`,
+            transformBox: "view-box",
+            transformOrigin: "0px 0px",
+            transition: "transform var(--duration-fast) var(--ease-out)",
+          }}
+        >
+          {animate ? renderAnimatedSlice() : renderStaticSlice()}
+        </g>
+      ) : animate ? (
+        renderAnimatedSlice()
+      ) : (
+        renderStaticSlice()
+      )}
     </g>
   );
 });

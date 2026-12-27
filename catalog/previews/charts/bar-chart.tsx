@@ -1,21 +1,33 @@
 "use client";
 
-import { BarChart } from "@/components/charts/bklit/bar-chart";
+import * as React from "react";
 import { Bar } from "@/components/charts/bklit/bar";
+import { BarChart } from "@/components/charts/bklit/bar-chart";
 import { BarXAxis } from "@/components/charts/bklit/bar-x-axis";
 import { Grid } from "@/components/charts/bklit/grid";
 import { ChartTooltip } from "@/components/charts/bklit/tooltip/chart-tooltip";
+import { calmTooltip, EventMarks, EventNote, type FocusEvent, FocusPicker, focusTones } from "@/components/charts/focus-layer";
 import { bookingsByMonth } from "@/demo/workspace";
 
+const KEYS = ["hotDesk", "meetingRooms"];
+const EVENTS: FocusEvent[] = [{ at: 3, title: "Room hours in every plan" }];
+
 export default function BarChartPreview() {
+  const [focus, setFocus] = React.useState("hotDesk");
+  const tone = focusTones(KEYS, focus);
   return (
-    <div className="w-full max-w-2xl">
+    <div className="w-full max-w-2xl" data-focus={focus}>
       <BarChart data={bookingsByMonth} xDataKey="month">
         <Grid horizontal />
-        <Bar dataKey="hotDesk" fill="var(--chart-line-primary)" lineCap="round" />
-        <Bar dataKey="meetingRooms" fill="var(--chart-line-secondary)" lineCap="round" />
+        {KEYS.map((k) => (
+          <Bar dataKey={k} fadedOpacity={0.75} fill={tone[k]} hoverGap={8} key={k} lineCap="round" />
+        ))}
         <BarXAxis />
-        <ChartTooltip />
+        <EventMarks events={EVENTS} />
+        <FocusPicker onFocus={setFocus} />
+        <ChartTooltip {...calmTooltip}>
+          <EventNote events={EVENTS} />
+        </ChartTooltip>
       </BarChart>
     </div>
   );

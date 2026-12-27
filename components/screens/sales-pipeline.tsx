@@ -6,12 +6,38 @@ import { Button } from "@/components/base/button";
 import { Calendar } from "@/components/base/calendar";
 import { FilterChips } from "@/components/base/filter-chips";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
-import { AlarmClockIcon, BanIcon, CalendarIcon, CheckIcon, MapPinIcon, SearchIcon, TrophyIcon, XIcon } from "@/components/base/icons";
+import { ContentSwap } from "@/components/base/content-swap";
+import {
+  AlarmClockIcon,
+  ArrowRightIcon,
+  BanIcon,
+  BuildingIcon,
+  CalendarIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  MailIcon,
+  MapPinIcon,
+  MessageCircleIcon,
+  NotebookPenIcon,
+  PlusIcon,
+  RotateCcwIcon,
+  SearchIcon,
+  SendIcon,
+  TrophyIcon,
+  XIcon,
+} from "@/components/base/icons";
 import { Input } from "@/components/base/input";
 import { Kbd } from "@/components/base/kbd";
+import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/base/menu";
+import { MoneyInput } from "@/components/base/money-input";
+import { NumberInput } from "@/components/base/number-input";
 import { NumberTicker } from "@/components/base/number-ticker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/base/popover";
+import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
+import { type Slot, SlotPicker } from "@/components/base/slot-picker";
+import { StageStepper } from "@/components/base/stage-stepper";
 import { StatusDot, type StatusTone } from "@/components/base/status-pill";
+import { Textarea } from "@/components/base/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/base/tooltip";
 import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -129,9 +155,11 @@ const needsAction = (d: Deal, today: string) => isOpen(d) && (!d.next || daysBet
  * total what each stage is worth, raw and weighted by its odds, and a
  * strip above forecasts the next three months against target. Drag a
  * card to move it (or Shift and an arrow key): Lost asks why, Won asks
- * the move-in date, and every move can be undone.
+ * the move-in date, and every move can be undone. Click a deal for its
+ * panel: edit the numbers, set or finish the next step, propose a tour
+ * slot and add to the timeline; J and K step through the deals.
  */
-export function SalesPipeline({ currency, deals: start, staff, locations, targets, today, you, className }: SalesPipelineProps) {
+export function SalesPipeline({ currency, deals: start, staff, locations, targets, tours, today, you, className }: SalesPipelineProps) {
   const reduce = useReducedMotion();
   const [deals, setDeals] = React.useState(start);
   const [past, setPast] = React.useState<{ deals: Deal[]; text: string }[]>([]);
@@ -143,6 +171,14 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
   const [ask, setAsk] = React.useState<{ kind: "lost" | "won"; id: string; left: number; top: number } | null>(null);
   const [cheer, setCheer] = React.useState<string | null>(null);
   const [toast, setToast] = React.useState<{ id: number; text: string; undo: boolean } | null>(null);
+  const [openId, setOpenId] = React.useState<string | null>(null);
+  const [booked, setBooked] = React.useState(tours);
+  const panel = React.useRef<HTMLElement>(null);
+  /** Moves focus into the panel when it opens, so J, K and Escape reach it. */
+  const panelRef = React.useCallback((el: HTMLElement | null) => {
+    el?.focus({ preventScroll: true });
+    panel.current = el;
+  }, []);
   const root = React.useRef<HTMLDivElement>(null);
   const board = React.useRef<HTMLDivElement>(null);
   const search = React.useRef<HTMLInputElement>(null);
@@ -256,7 +292,7 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
   /** Pointer drag for a card: the card stays put, a copy follows the pointer. */
   const handlers = (d: Deal) => ({
     onClick: () => {
-      if (dragged.current) return;
+      if (!dragged.current) setOpenId(d.id);
     },
     onKeyDown: (e: React.KeyboardEvent) => {
       if (e.shiftKey && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
@@ -315,6 +351,17 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
     if (e.key === "Escape" && ask) {
       setAsk(null);
       refocus();
+    } else if (e.key === "Escape" && openId) {
+      close();
+    } else if (openId && (e.key === "j" || e.key === "k")) {
+      e.preventDefault();
+      const i = ordered.findIndex((d) => d.id === openId);
+      const next = ordered[e.key === "j" ? Math.min(ordered.length - 1, i + 1) : Math.max(0, i - 1)];
+      if (next && next.id !== openId) {
+        setOpenId(next.id);
+        root.current?.querySelector(`[data-deal="${next.id}"]`)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "nearest", inline: "nearest" });
+      }
+      panel.current?.focus({ preventScroll: true });
     } else if (e.key === "/") {
       e.preventDefault();
       search.current?.focus();
@@ -322,6 +369,13 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
   };
 
   const asked = ask && deals.find((d) => d.id === ask.id);
+  const ordered = STAGES.flatMap((s) => shown.filter((d) => d.stage === s.id).toSorted(byValue));
+  const opened = openId ? deals.find((d) => d.id === openId) : undefined;
+  const close = () => {
+    setOpenId(null);
+    refocus();
+  };
+  const patch = (id: string, fn: (d: Deal) => Deal) => setDeals((all) => all.map((d) => (d.id === id ? fn(d) : d)));
   const forecastDeals = target && moving ? scoped.map((d) => (d.id === moving.id ? { ...d, stage: target } : d)) : scoped;
 
   return (
@@ -462,7 +516,7 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
                 {cards.map((d, i) => (
                   <React.Fragment key={d.id}>
                     {slot(i)}
-                    <DealCard cheer={cheer === d.id} deal={d} dragging={drag?.id === d.id} handlers={handlers(d)} money={money} q={q} today={today} />
+                    <DealCard active={openId === d.id} cheer={cheer === d.id} deal={d} dragging={drag?.id === d.id} handlers={handlers(d)} money={money} q={q} today={today} />
                   </React.Fragment>
                 ))}
                 {slot(cards.length)}
@@ -485,6 +539,39 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
           </div>
         </div>
       )}
+
+      <AnimatePresence>
+        {opened && (
+          <motion.aside
+            animate={{ opacity: 1, x: 0 }}
+            aria-label={opened.company}
+            className="absolute inset-y-2 right-2 z-20 flex w-[min(26rem,calc(100%-1rem))] flex-col overflow-hidden rounded-xl border bg-popover shadow-lg outline-none"
+            exit={{ opacity: 0, transition: { duration: duration.fast }, x: 16 }}
+            initial={reduce ? false : { opacity: 0, x: 16 }}
+            ref={panelRef}
+            tabIndex={-1}
+            transition={{ duration: duration.slow, ease: ease.out }}
+          >
+            <ContentSwap className="flex min-h-0 flex-1 flex-col" id={opened.id}>
+              <DealPanel
+                currency={currency}
+                deal={opened}
+                locations={locations}
+                money={money}
+                onClose={close}
+                onCommit={(fn, text) => commit(deals.map((d) => (d.id === opened.id ? fn(d) : d)), text)}
+                onLog={log}
+                onMove={(to) => move(opened.id, to)}
+                onPatch={(fn) => patch(opened.id, fn)}
+                onTour={(t) => setBooked((all) => [...all, t])}
+                staff={staff}
+                today={today}
+                tours={booked}
+              />
+            </ContentSwap>
+          </motion.aside>
+        )}
+      </AnimatePresence>
 
       {/* The copy that follows the pointer */}
       <AnimatePresence>
@@ -544,7 +631,7 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
         {toast && (
           <motion.div
             animate={{ opacity: 1, y: 0 }}
-            className="absolute bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md"
+            className={cn("absolute bottom-4 z-40 flex items-center gap-3 whitespace-nowrap rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md", opened ? "left-4" : "left-1/2 -translate-x-1/2")}
             exit={{ opacity: 0, transition: { duration: duration.fast }, y: 6 }}
             initial={reduce ? false : { opacity: 0, y: 6 }}
             key={toast.id}
@@ -579,13 +666,14 @@ type Handlers = {
 const BURST = [0, 45, 90, 135, 180, 225, 270, 315];
 
 /** One deal on the board. Drag it, or Shift and an arrow key, to move it. */
-function DealCard({ deal: d, money, q, today, dragging, cheer, handlers }: { deal: Deal; money: (n: number) => string; q: string; today: string; dragging: boolean; cheer: boolean; handlers: Handlers }) {
+function DealCard({ deal: d, money, q, today, active, dragging, cheer, handlers }: { deal: Deal; money: (n: number) => string; q: string; today: string; active: boolean; dragging: boolean; cheer: boolean; handlers: Handlers }) {
   const reduce = useReducedMotion();
   return (
     <button
       aria-keyshortcuts="Shift+ArrowLeft Shift+ArrowRight"
       className={cn(
         "focus-ring group/card relative flex w-full shrink-0 cursor-grab flex-col gap-2.5 rounded-lg border bg-card p-3 text-left shadow-xs transition-[box-shadow,border-color,opacity] duration-(--duration-fast) hover:border-border-strong hover:shadow-sm",
+        active && "border-primary/50 ring-1 ring-primary/30",
         dragging && "border-dashed opacity-40 shadow-none",
       )}
       data-deal={d.id}
@@ -911,6 +999,381 @@ function Highlight({ text, q }: { text: string; q: string }) {
       <mark className="rounded-sm bg-primary/20 text-foreground">{text.slice(i, i + q.length)}</mark>
       {text.slice(i + q.length)}
     </>
+  );
+}
+
+const KIND: Record<DealActivity["kind"], { icon: React.ComponentType<{ className?: string }>; label: string }> = {
+  call: { icon: MessageCircleIcon, label: "Call" },
+  email: { icon: MailIcon, label: "Email" },
+  note: { icon: NotebookPenIcon, label: "Note" },
+  stage: { icon: ArrowRightIcon, label: "Stage" },
+  tour: { icon: BuildingIcon, label: "Tour" },
+};
+const SUGGEST: Record<DealStage, string[]> = {
+  lead: ["Call to qualify", "Book a tour", "Send the brochure"],
+  lost: ["Check in next quarter"],
+  negotiating: ["Send the contract", "Agree the terms"],
+  proposal: ["Chase the proposal", "Review it on a call"],
+  tour: ["Follow up after the tour", "Send a proposal"],
+  won: ["Plan the move-in", "Order key cards"],
+};
+const OPEN_STAGES = STAGES.filter((s) => s.id !== "lost");
+const hm = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+const guessKind = (text: string): DealActivity["kind"] => (/call|phone|ring/i.test(text) ? "call" : /tour|visit/i.test(text) ? "tour" : /email|send|sent|mail/i.test(text) ? "email" : "note");
+const when = (at: string, today: string) => {
+  const day = at.slice(0, 10);
+  const n = daysBetween(day, today);
+  const time = at.slice(11, 16);
+  if (n === 0) return `Today ${time}`;
+  if (n === 1) return `Yesterday ${time}`;
+  if (n > 1 && n < 7) return `${dayName(day).slice(0, 3)} ${time}`;
+  return shortDay(day);
+};
+/** The next few working days, from tomorrow. */
+const workingDays = (today: string, count: number) => {
+  const out: string[] = [];
+  for (let d = addDays(today, 1); out.length < count; d = addDays(d, 1)) {
+    const wd = new Date(epoch(d)).getUTCDay();
+    if (wd !== 0 && wd !== 6) out.push(d);
+  }
+  return out;
+};
+
+interface PanelProps {
+  deal: Deal;
+  staff: string[];
+  locations: string[];
+  tours: PipelineTour[];
+  today: string;
+  currency: string;
+  money: (n: number) => string;
+  onPatch: (fn: (d: Deal) => Deal) => void;
+  onCommit: (fn: (d: Deal) => Deal, text: string) => void;
+  onMove: (to: DealStage) => void;
+  onLog: (kind: DealActivity["kind"], text: string) => DealActivity;
+  onTour: (tour: PipelineTour) => void;
+  onClose: () => void;
+}
+
+/** Everything about one deal: its numbers, its next step and what happened so far. */
+function DealPanel({ deal: d, staff, locations, tours, today, currency, money, onPatch, onCommit, onMove, onLog, onTour, onClose }: PanelProps) {
+  const reduce = useReducedMotion();
+  const [touring, setTouring] = React.useState(false);
+  const days = workingDays(today, 5);
+  const [day, setDay] = React.useState(days[0]);
+  const [slot, setSlot] = React.useState<Slot | null>(null);
+  const [draft, setDraft] = React.useState("");
+  const [kind, setKind] = React.useState<DealActivity["kind"]>("note");
+  const [nextText, setNextText] = React.useState("");
+  const stage = STAGE[d.stage];
+  const due = d.next && dueOf(d.next.due, today);
+  const dueOptions = [
+    { date: today, label: "Today" },
+    { date: addDays(today, 1), label: "Tomorrow" },
+    { date: nextMonday(today), label: "Monday" },
+    { date: addDays(today, 7), label: "In a week" },
+  ].filter((o, i, all) => all.findIndex((x) => x.date === o.date) === i);
+  const booked = tours.filter((t) => t.date === day && t.location === d.location).map((t) => ({ end: t.end, label: "Tour", start: t.start }));
+  const timeline = d.activity.toSorted((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+
+  const addNote = () => {
+    const text = draft.trim();
+    if (!text) return;
+    onPatch((x) => ({ ...x, activity: [onLog(kind, text), ...x.activity] }));
+    setDraft("");
+  };
+  const setNext = (text: string, date = addDays(today, 1)) => {
+    if (!text.trim()) return;
+    onPatch((x) => ({ ...x, next: { due: date, text: text.trim() } }));
+    setNextText("");
+  };
+  const propose = () => {
+    if (!slot) return;
+    const text = `Tour at ${d.location}, ${hm(slot.start)}`;
+    onTour({ date: day, end: slot.end, location: d.location, start: slot.start });
+    onCommit((x) => ({ ...x, activity: [onLog("email", `Proposed a tour: ${weekDay(day)}, ${hm(slot.start)}–${hm(slot.end)} at ${x.location}`), ...x.activity], next: { due: day, text } }), `Tour proposed to ${d.company}`);
+    setTouring(false);
+    setSlot(null);
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex items-start gap-3 border-b p-4">
+        <GradientAvatar name={d.company} shape="square" size="xl" variant="initials" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-semibold">{d.company}</p>
+          <p className="truncate text-muted-foreground text-xs">{d.contact || "No contact yet"}</p>
+        </div>
+        <span className="hidden items-center gap-0.5 sm:flex">
+          <Kbd>J</Kbd>
+          <Kbd>K</Kbd>
+        </span>
+        <Button aria-label="Close" onClick={onClose} size="icon-sm" variant="ghost">
+          <XIcon className="size-3.5" variant="stroke" />
+        </Button>
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
+        {/* Stage */}
+        {d.stage === "lost" ? (
+          <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm">
+            <BanIcon className="size-4 shrink-0 text-destructive" />
+            <span className="min-w-0 flex-1 truncate">
+              Lost{d.lostFrom && ` at ${STAGE[d.lostFrom].label}`} · {d.lostReason ?? "No reason"}
+            </span>
+            <Button onClick={() => onMove(d.lostFrom ?? "lead")} size="xs" variant="outline">
+              <RotateCcwIcon className="size-3" /> Reopen
+            </Button>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2">
+            <StageStepper onChange={(label) => onMove(OPEN_STAGES.find((s) => s.label === label)?.id ?? d.stage)} stages={OPEN_STAGES.map((s) => s.label)} value={stage.label} />
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-muted-foreground tabular-nums">
+                {daysBetween(d.since, today)} days in {stage.label.toLowerCase()}
+              </span>
+              {d.stage !== "won" && (
+                <button className="focus-ring rounded text-muted-foreground hover:text-destructive" onClick={() => onMove("lost")} type="button">
+                  Mark lost
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Numbers */}
+        <div className="grid grid-cols-2 gap-x-3 gap-y-3.5">
+          <Field label="Monthly">
+            <MoneyInput aria-label="Monthly value" currency={currency} min={0} onValueChange={(v) => onPatch((x) => ({ ...x, monthly: v ?? 0 }))} per={{ count: d.seats, period: "month", unit: ["seat", "seats"] }} value={d.monthly} />
+          </Field>
+          <Field label="Seats">
+            <NumberInput aria-label="Seats" max={200} min={1} onValueChange={(v) => onPatch((x) => ({ ...x, seats: v ?? 1 }))} value={d.seats} />
+          </Field>
+          <Field label="Weighted">
+            <p className="flex h-7 items-baseline gap-1.5 text-sm tabular-nums">
+              <span className="font-semibold">{money(d.monthly * stage.p)}</span>
+              <span className="text-muted-foreground text-xs">at {Math.round(stage.p * 100)}%</span>
+            </p>
+          </Field>
+          <Field label={d.stage === "won" ? "Moves in" : "Expected start"}>
+            <DatePick label="Pick the start date" onChange={(v) => onPatch((x) => ({ ...x, start: v }))} options={NO_DATES} today={today} value={d.start} />
+          </Field>
+          <Field label="Owner">
+            <Menu>
+              <MenuTrigger render={<Button className="w-full justify-start" size="sm" variant="outline" />}>
+                <GradientAvatar name={d.owner} size="xs" />
+                <span className="truncate">{d.owner}</span>
+                <ChevronDownIcon className="ml-auto size-3 text-muted-foreground" variant="stroke" />
+              </MenuTrigger>
+              <MenuContent>
+                <MenuRadioGroup onValueChange={(v) => onCommit((x) => ({ ...x, owner: String(v) }), `${d.company} handed to ${String(v).split(" ")[0]}`)} value={d.owner}>
+                  {staff.map((s) => (
+                    <MenuRadioItem key={s} value={s}>
+                      {s}
+                    </MenuRadioItem>
+                  ))}
+                </MenuRadioGroup>
+              </MenuContent>
+            </Menu>
+          </Field>
+          <Field label="Location">
+            <Menu>
+              <MenuTrigger render={<Button className="w-full justify-start" size="sm" variant="outline" />}>
+                <MapPinIcon className="size-3.5 text-muted-foreground" />
+                <span className="truncate">{d.location}</span>
+                <ChevronDownIcon className="ml-auto size-3 text-muted-foreground" variant="stroke" />
+              </MenuTrigger>
+              <MenuContent>
+                <MenuRadioGroup onValueChange={(v) => onPatch((x) => ({ ...x, location: String(v) }))} value={d.location}>
+                  {locations.map((l) => (
+                    <MenuRadioItem key={l} value={l}>
+                      {l}
+                    </MenuRadioItem>
+                  ))}
+                </MenuRadioGroup>
+              </MenuContent>
+            </Menu>
+          </Field>
+        </div>
+
+        {/* Next step */}
+        <section aria-label="Next step" className="flex flex-col gap-2.5 rounded-lg border bg-card p-3">
+          <div className="flex items-center gap-2 text-xs">
+            <span className="font-medium">Next step</span>
+            {due && (
+              <span className={cn("ml-auto font-medium", due.tone === "late" ? "text-destructive" : due.tone === "today" ? "text-warning-foreground" : "text-muted-foreground")}>{due.label}</span>
+            )}
+          </div>
+          <ContentSwap className="flex flex-col gap-2.5" id={d.next ? "set" : "empty"}>
+            {d.next ? (
+              <>
+                <Input aria-label="Next step" onChange={(e) => onPatch((x) => (x.next ? { ...x, next: { ...x.next, text: e.target.value } } : x))} size="sm" value={d.next.text} />
+                <DatePick label="Pick the due date" onChange={(v) => onPatch((x) => (x.next ? { ...x, next: { ...x.next, due: v } } : x))} options={dueOptions} today={today} value={d.next.due} />
+                <div className="flex flex-wrap gap-1.5">
+                  <Button
+                    onClick={() => {
+                      const text = d.next?.text ?? "";
+                      onCommit((x) => ({ ...x, activity: [onLog(guessKind(text), text), ...x.activity], next: undefined }), `Done: ${text}`);
+                    }}
+                    size="sm"
+                    variant="secondary"
+                  >
+                    <CheckIcon className="size-3.5" variant="stroke" /> Done
+                  </Button>
+                  {isOpen(d) && (
+                    <Button aria-expanded={touring} onClick={() => setTouring((t) => !t)} size="sm" variant={touring ? "secondary" : "ghost"}>
+                      <BuildingIcon className="size-3.5" /> Propose a tour
+                    </Button>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                <form
+                  className="flex gap-1.5"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setNext(nextText);
+                  }}
+                >
+                  <Input aria-label="What's next" onChange={(e) => setNextText(e.target.value)} placeholder="What's next?" size="sm" value={nextText} />
+                  <Button disabled={!nextText.trim()} size="sm" type="submit">
+                    Set
+                  </Button>
+                </form>
+                <div className="flex flex-wrap gap-1">
+                  {SUGGEST[d.stage].map((s) => (
+                    <button className="focus-ring inline-flex h-6 items-center gap-1 rounded-md border border-dashed px-2 text-muted-foreground text-xs hover:border-border-strong hover:text-foreground" key={s} onClick={() => setNext(s)} type="button">
+                      <PlusIcon className="size-3" variant="stroke" /> {s}
+                    </button>
+                  ))}
+                  {isOpen(d) && (
+                    <button className="focus-ring inline-flex h-6 items-center gap-1 rounded-md border border-dashed px-2 text-muted-foreground text-xs hover:border-border-strong hover:text-foreground" onClick={() => setTouring(true)} type="button">
+                      <BuildingIcon className="size-3" /> Propose a tour
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+          </ContentSwap>
+          <AnimatePresence initial={false}>
+            {touring && (
+              <motion.div
+                animate={{ height: "auto", opacity: 1 }}
+                className="overflow-hidden"
+                exit={{ height: 0, opacity: 0 }}
+                initial={reduce ? false : { height: 0, opacity: 0 }}
+                transition={{ duration: duration.base, ease: ease.out }}
+              >
+                <div className="flex flex-col gap-2.5 border-t border-dashed pt-2.5">
+                  <div className="flex items-center gap-1.5 text-xs">
+                    <span className="font-medium">Tour at {d.location}</span>
+                    <span className="ml-auto text-muted-foreground">{booked.length ? `${booked.length} booked` : "All free"}</span>
+                  </div>
+                  <div aria-label="Day" className="scrollbar-none flex gap-1 overflow-x-auto overflow-y-hidden" role="group">
+                    {days.map((x) => (
+                      <button
+                        aria-pressed={x === day}
+                        className={cn(
+                          "focus-ring flex shrink-0 flex-col items-center rounded-md border px-2 py-1 text-xs transition-colors duration-(--duration-fast)",
+                          x === day ? "border-primary/50 bg-selected" : "text-muted-foreground hover:border-border-strong hover:text-foreground",
+                        )}
+                        key={x}
+                        onClick={() => {
+                          setDay(x);
+                          setSlot(null);
+                        }}
+                        type="button"
+                      >
+                        <span className="text-2xs">{dayName(x).slice(0, 3)}</span>
+                        <span className="font-medium tabular-nums">{Number(x.slice(8))}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <SlotPicker aria-label="Tour time" booked={booked} closes={19 * 60} onValueChange={setSlot} opens={8 * 60} step={30} value={slot} />
+                  <Button disabled={!slot} onClick={propose} size="sm">
+                    <SendIcon className="size-3.5" /> {slot ? `Propose ${dayName(day).slice(0, 3)} ${hm(slot.start)}` : "Pick a time"}
+                  </Button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </section>
+
+        {/* Activity */}
+        <section aria-label="Activity" className="flex flex-col gap-3">
+          <div className="flex flex-col gap-2">
+            <SegmentedControl aria-label="Kind" onValueChange={(v) => v && setKind(v as DealActivity["kind"])} value={kind}>
+              {(["note", "call", "email"] as const).map((k) => {
+                const Icon = KIND[k].icon;
+                return (
+                  <SegmentedControlItem key={k} size="sm" value={k}>
+                    <Icon className="size-3.5" /> {KIND[k].label}
+                  </SegmentedControlItem>
+                );
+              })}
+            </SegmentedControl>
+            <Textarea
+              aria-label="Add to the timeline"
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                  e.preventDefault();
+                  addNote();
+                }
+              }}
+              placeholder={kind === "note" ? "Add a note" : kind === "call" ? "How did the call go?" : "What did you send?"}
+              value={draft}
+            />
+            <div className="flex justify-end">
+              <Button disabled={!draft.trim()} onClick={addNote} size="sm" variant="secondary">
+                Add <Kbd>⌘↵</Kbd>
+              </Button>
+            </div>
+          </div>
+          <ol className="relative flex flex-col">
+            <span aria-hidden className="absolute top-3 bottom-3 left-3 w-px bg-border" />
+            <AnimatePresence initial={false}>
+              {timeline.map((a) => {
+                const Icon = KIND[a.kind].icon;
+                return (
+                  <motion.li
+                    animate={{ height: "auto", opacity: 1 }}
+                    className="relative overflow-hidden"
+                    initial={reduce ? false : { height: 0, opacity: 0 }}
+                    key={a.id}
+                    transition={{ duration: duration.base, ease: ease.out }}
+                  >
+                    <div className="flex gap-3 pb-3">
+                      <span className={cn("relative grid size-6 shrink-0 place-items-center rounded-full border bg-background", a.kind === "stage" ? "text-muted-foreground" : "text-foreground")}>
+                        <Icon className="size-3" />
+                      </span>
+                      <div className="min-w-0 flex-1 pt-0.5">
+                        <p className={cn("text-sm leading-snug", a.kind === "stage" && "text-muted-foreground")}>{a.text}</p>
+                        <p className="mt-0.5 text-2xs text-muted-foreground tabular-nums">
+                          {a.by.split(" ")[0]} · {when(a.at, today)}
+                        </p>
+                      </div>
+                    </div>
+                  </motion.li>
+                );
+              })}
+            </AnimatePresence>
+          </ol>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+const NO_DATES: { date: string; label: string }[] = [];
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <span className="text-muted-foreground text-xs">{label}</span>
+      {children}
+    </div>
   );
 }
 

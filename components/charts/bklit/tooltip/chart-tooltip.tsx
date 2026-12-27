@@ -75,7 +75,7 @@ export interface ChartTooltipProps {
   datePillVelocity?: boolean | DatePillVelocityConfig;
   /**
    * Classes merged (tailwind-merge) over the default pill surface
-   * (`rounded-full bg-zinc-900 px-4 py-1 text-white shadow-[…] …`).
+   * (`rounded-full bg-foreground px-4 py-1 text-background shadow-sm`).
    */
   datePillClassName?: string;
   /** Inline styles for the pill surface (e.g. `background`, `color`). */

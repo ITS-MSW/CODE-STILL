@@ -29,21 +29,27 @@ const tone: Record<DayHealth, string> = {
   up: "bg-success/70",
 };
 const word: Record<DayHealth, string> = { down: "Outage", slow: "Slow", up: "No issues" };
+/** How far the days beside the one you're on step aside, in px. */
+const GAP = 2;
 
 /**
  * A day per bar, for a service people rely on. Hover or arrow along the
  * strip to read each day; ] and [ jump straight to the next or previous
  * day that had trouble. Press Enter, or click, to pin a day's note under
- * the strip, so you can compare incidents side by side.
+ * the strip, so you can compare incidents side by side. Colour stays
+ * for health; the day you're on keeps its colour while the days beside it
+ * step aside, and pinned days carry the one violet mark.
  */
 export function UptimeStrip({ days, service, className }: UptimeStripProps) {
   const [active, setActive] = React.useState<number | null>(null);
+  // Arrowing along the strip snaps; only the pointer gets the eased gap.
+  const [keyed, setKeyed] = React.useState(false);
   const [pinned, setPinned] = React.useState<number[]>([]);
   const barsRef = React.useRef<(HTMLButtonElement | null)[]>([]);
   const reduce = useReducedMotion();
 
   const affected = days.reduce((n, d) => n + d.minutes, 0);
-  const uptime = 100 - (affected / (days.length * 24 * 60)) * 100;
+  const uptime = days.length ? 100 - (affected / (days.length * 24 * 60)) * 100 : 100;
   const outages = days.filter((d) => d.status === "down").length;
   const slow = days.filter((d) => d.status === "slow").length;
   const troubled = days.flatMap((d, i) => (d.status === "up" ? [] : [i]));
@@ -86,32 +92,41 @@ export function UptimeStrip({ days, service, className }: UptimeStripProps) {
         </p>
       </div>
 
-      <div aria-label={`${service}, one bar a day`} className="flex h-10 items-end gap-[2px]" onPointerLeave={() => setActive(null)} role="toolbar">
+      <div aria-label={`${service}, one bar a day`} className="flex h-8 items-end gap-[2px]" onPointerLeave={() => setActive(null)} role="toolbar">
         {days.map((d, i) => (
           <button
             aria-label={`${d.date}: ${word[d.status]}${d.minutes ? `, ${d.minutes} minutes` : ""}`}
             aria-pressed={d.status === "up" ? undefined : pinned.includes(i)}
             className={cn(
-              "relative h-full flex-1 origin-bottom rounded-[2px] outline-none transition-[transform,opacity] duration-(--duration-fast) ease-out focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
+              "relative h-full min-w-px flex-1 rounded-[2px] outline-none transition-[transform,opacity] duration-(--duration-fast) ease-out focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
               tone[d.status],
               d.status === "up" ? "cursor-default" : "cursor-pointer",
-              shown !== null && shown !== i && "opacity-50",
-              shown === i ? "scale-y-110" : "scale-y-[0.82]",
             )}
             // Bars are positional: one per day, never reordered.
             // oxlint-disable-next-line react/no-array-index-key
             key={i}
             onClick={() => pin(i)}
-            onFocus={() => setActive(i)}
+            onFocus={() => {
+              setActive(i);
+              setKeyed(true);
+            }}
             onKeyDown={(event) => onKeyDown(event, i)}
-            onPointerEnter={() => setActive(i)}
+            onPointerEnter={() => {
+              setActive(i);
+              setKeyed(false);
+            }}
             ref={(el) => {
               barsRef.current[i] = el;
+            }}
+            style={{
+              opacity: shown !== null && shown !== i ? 0.75 : 1,
+              transform: shown !== null && !reduce ? `translateX(${Math.sign(i - shown) * GAP}px)` : undefined,
+              transitionDuration: keyed ? "0s" : undefined,
             }}
             tabIndex={i === (active ?? days.length - 1) ? 0 : -1}
             type="button"
           >
-            {pinned.includes(i) && <span aria-hidden className="absolute -top-2.5 left-1/2 size-1.5 -translate-x-1/2 rounded-full bg-foreground" />}
+            {pinned.includes(i) && <span aria-hidden className="absolute -top-2.5 left-1/2 size-1.5 -translate-x-1/2 rotate-45 rounded-[1px] bg-(--chart-focus)" />}
           </button>
         ))}
       </div>

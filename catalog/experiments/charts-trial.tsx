@@ -11,7 +11,7 @@ import { BarXAxis } from "@/components/charts/bklit/bar-x-axis";
 import { Grid } from "@/components/charts/bklit/grid";
 import { ChartTooltip } from "@/components/charts/bklit/tooltip/chart-tooltip";
 import { XAxis } from "@/components/charts/bklit/x-axis";
-import { EventMarks, EventNote, type FocusEvent, FocusPicker, focusTones } from "@/components/charts/focus-layer";
+import { CaesuraMark, EventMarks, EventNote, type FocusEvent, FocusPicker, focusTones } from "@/components/charts/focus-layer";
 import { bookingsByMonth, revenueByMonth } from "@/demo/workspace";
 
 const AREA_KEYS = ["mrr", "collected"];
@@ -21,6 +21,8 @@ const AREA_EVENTS: FocusEvent[] = [
   { at: 6, title: "Riverside opened floor 2" },
 ];
 const BAR_EVENTS: FocusEvent[] = [{ at: 3, title: "Room hours in every plan" }];
+/** No glow: crisp dots with a gap around them, and a pill that sits in the surface. */
+const QUIET = { datePillClassName: "bg-secondary text-foreground shadow-xs", dotHaloScale: 0, dotStrokeWidth: 2 } as const;
 
 /** Side by side: the charts as they are, and the same charts with the MSW layer on top. */
 export function ChartsTrial() {
@@ -42,8 +44,9 @@ export function ChartsTrial() {
             ))}
             <XAxis />
             <EventMarks events={AREA_EVENTS} />
+            <CaesuraMark events={AREA_EVENTS} />
             <FocusPicker onFocus={setAreaFocus} />
-            <ChartTooltip>
+            <ChartTooltip {...QUIET} showCrosshair={false}>
               <EventNote events={AREA_EVENTS} />
             </ChartTooltip>
           </AreaChart>
@@ -56,12 +59,12 @@ export function ChartsTrial() {
           <BarChart data={bookingsByMonth} xDataKey="month">
             <Grid horizontal />
             {BAR_KEYS.map((k) => (
-              <Bar dataKey={k} fill={bar[k]} key={k} lineCap="round" />
+              <Bar dataKey={k} fadedOpacity={0.75} fill={bar[k]} hoverGap={8} key={k} lineCap="round" />
             ))}
             <BarXAxis />
             <EventMarks events={BAR_EVENTS} />
             <FocusPicker onFocus={setBarFocus} />
-            <ChartTooltip>
+            <ChartTooltip {...QUIET}>
               <EventNote events={BAR_EVENTS} />
             </ChartTooltip>
           </BarChart>

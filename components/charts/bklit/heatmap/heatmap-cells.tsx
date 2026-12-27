@@ -5,6 +5,7 @@ import {
   type MotionValue,
   useMotionValue,
   useMotionValueEvent,
+  useReducedMotion,
 } from "motion/react";
 import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import { DEFAULT_CHART_ENTER_TRANSITION } from "../animation";
@@ -190,6 +191,12 @@ export interface HeatmapCellsProps {
   interactive?: boolean;
   /** Hide out-of-range bins (GitHub-style ghost cells). Default: true */
   hideGhostCells?: boolean;
+  /**
+   * Scale for the eight cells around the hovered one, so it sits in a small
+   * gap instead of lighting up. Ignored under reduced motion. Default: off
+   * (neighbours use `inactiveScale`).
+   */
+  neighbourScale?: number;
 }
 
 interface HeatmapCellRectProps {
@@ -531,7 +538,10 @@ export const HeatmapCells = memo(function HeatmapCells({
   rowOpacity,
   interactive = true,
   hideGhostCells = true,
+  neighbourScale,
 }: HeatmapCellsProps) {
+  const reducedMotion = useReducedMotion();
+  const gapScale = neighbourScale === undefined || reducedMotion ? undefined : neighbourScale;
   const {
     data,
     binWidth,
@@ -664,6 +674,13 @@ export const HeatmapCells = memo(function HeatmapCells({
             cell,
             bin.count
           );
+          const isNeighbour =
+            gapScale !== undefined &&
+            isCellHovering &&
+            hoveredCell !== null &&
+            !hoverState.isHighlighted &&
+            Math.abs(hoveredCell.column - cell.column) <= 1 &&
+            Math.abs(hoveredCell.row - cell.row) <= 1;
 
           return (
             <HeatmapMotionCell
@@ -680,7 +697,7 @@ export const HeatmapCells = memo(function HeatmapCells({
               enterFadeMs={waveTiming.fadeMs}
               fillScale={fillScale}
               inactiveOpacity={inactiveOpacity}
-              inactiveScale={inactiveScale}
+              inactiveScale={isNeighbour ? (gapScale ?? inactiveScale) : inactiveScale}
               interactive={cellsInteractive}
               isDimmed={hoverState.isDimmed}
               isHighlighted={hoverState.isHighlighted}

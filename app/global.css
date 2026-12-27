@@ -388,9 +388,9 @@
   /* Focus charts: every series in ink, violet only on the one in focus */
   --chart-focus: var(--brand-violet);
   --chart-focus-wash: color-mix(in oklab, var(--brand-violet) 16%, transparent);
-  --chart-ink-1: color-mix(in oklab, var(--brand-ink) 52%, transparent);
-  --chart-ink-2: color-mix(in oklab, var(--brand-ink) 34%, transparent);
-  --chart-ink-3: color-mix(in oklab, var(--brand-ink) 20%, transparent);
+  --chart-ink-1: color-mix(in oklab, var(--brand-ink) 58%, transparent);
+  --chart-ink-2: color-mix(in oklab, var(--brand-ink) 32%, transparent);
+  --chart-ink-3: color-mix(in oklab, var(--brand-ink) 14%, transparent);
   --chart-event: color-mix(in oklab, var(--brand-violet) 7%, transparent);
 
   /* Charts (bklit) */
@@ -505,9 +505,9 @@
 
   --chart-focus: oklch(0.7 0.19 292);
   --chart-focus-wash: color-mix(in oklab, oklch(0.7 0.19 292) 22%, transparent);
-  --chart-ink-1: color-mix(in oklab, var(--brand-ivory) 52%, transparent);
-  --chart-ink-2: color-mix(in oklab, var(--brand-ivory) 32%, transparent);
-  --chart-ink-3: color-mix(in oklab, var(--brand-ivory) 18%, transparent);
+  --chart-ink-1: color-mix(in oklab, var(--brand-ivory) 56%, transparent);
+  --chart-ink-2: color-mix(in oklab, var(--brand-ivory) 30%, transparent);
+  --chart-ink-3: color-mix(in oklab, var(--brand-ivory) 13%, transparent);
   --chart-event: color-mix(in oklab, oklch(0.7 0.19 292) 10%, transparent);
   --chart-1: oklch(0.68 0.2 292);
   --chart-2: oklch(0.74 0.1 190);

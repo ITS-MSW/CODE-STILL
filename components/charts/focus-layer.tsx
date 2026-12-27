@@ -1,6 +1,8 @@
 "use client";
 
+import { m, useReducedMotion, useSpring } from "motion/react";
 import * as React from "react";
+import { useChartConfig } from "@/components/charts/bklit/chart-config-context";
 import { selectTooltipData, useChartHoverSelector, useChartHoverStore, useChartStable } from "@/components/charts/bklit/chart-context";
 
 /** Something that happened at one point of a chart's data. */
@@ -10,6 +12,7 @@ export interface FocusEvent {
   title: string;
 }
 
+const NO_EVENTS: FocusEvent[] = [];
 const INK = ["var(--chart-ink-1)", "var(--chart-ink-2)", "var(--chart-ink-3)"];
 
 /** Violet for the series in focus, ink for the rest. */
@@ -33,8 +36,8 @@ function useX() {
 
 /**
  * Small diamonds on the x axis where something happened. The one under
- * the crosshair fills violet and draws a faint guide up the plot; what
- * happened shows in the tooltip through `EventNote`. Adds no text.
+ * the crosshair fills violet; what happened shows in the tooltip through
+ * `EventNote`. Adds no text.
  */
 export function EventMarks({ events }: { events: FocusEvent[] }) {
   const { innerHeight } = useChartStable();
@@ -42,13 +45,12 @@ export function EventMarks({ events }: { events: FocusEvent[] }) {
   const x = useX();
   return (
     <g aria-hidden pointerEvents="none">
-      {events.map((e) => {
+      {events.filter((e, i) => events.findIndex((o) => o.at === e.at) === i).map((e) => {
         const cx = x(e.at);
         if (cx === null) return null;
         const on = tooltipData?.index === e.at;
         return (
           <g key={`${e.at}-${e.title}`}>
-            <line stroke="var(--chart-focus)" strokeDasharray="2 3" strokeOpacity={on ? 0.5 : 0} style={{ transition: "stroke-opacity var(--duration-base) var(--ease-out)" }} x1={cx} x2={cx} y1={0} y2={innerHeight} />
             <rect
               height={7}
               rx={1.5}
@@ -71,16 +73,54 @@ export function EventMarks({ events }: { events: FocusEvent[] }) {
   );
 }
 
-/** The line inside the tooltip that says what happened at this point. */
+/** The lines inside the tooltip that say what happened at this point. */
 export function EventNote({ events }: { events: FocusEvent[] }) {
   const tooltipData = useChartHoverSelector(selectTooltipData);
-  const e = events.find((x) => x.at === tooltipData?.index);
-  if (!e) return null;
+  const here = events.filter((x) => x.at === tooltipData?.index);
+  if (here.length === 0) return null;
   return (
-    <span className="mt-1.5 flex items-center gap-1.5 border-t pt-1.5 text-xs">
-      <span aria-hidden className="size-1.5 rotate-45 rounded-[1px] bg-(--chart-focus)" />
-      {e.title}
+    <span className="mt-1.5 flex max-w-56 flex-col gap-1 border-t pt-1.5 text-xs">
+      {here.map((e) => (
+        <span className="flex items-baseline gap-1.5 text-pretty" key={e.title}>
+          <span aria-hidden className="size-1.5 shrink-0 -translate-y-px rotate-45 rounded-[1px] bg-(--chart-focus)" />
+          {e.title}
+        </span>
+      ))}
     </span>
+  );
+}
+
+/**
+ * The crosshair as a caesura: two hairlines with a gap between them, so the
+ * point you're on sits in a pause instead of under a light. Turns violet
+ * over an event. Follows the
+ * pointer with the tooltip's own spring; snaps under reduced motion.
+ */
+export function CaesuraMark({ events = NO_EVENTS, gap = 4 }: { events?: FocusEvent[]; gap?: number }) {
+  const { innerHeight } = useChartStable();
+  const tooltipData = useChartHoverSelector(selectTooltipData);
+  const { tooltipSpring } = useChartConfig();
+  const reduced = useReducedMotion();
+  const target = tooltipData?.x ?? null;
+  const onEvent = events.some((e) => e.at === tooltipData?.index);
+  const x = useSpring(target ?? 0, tooltipSpring);
+  const shown = React.useRef(false);
+  React.useEffect(() => {
+    if (target === null) {
+      shown.current = false;
+      return;
+    }
+    // Jump on the first frame of a hover so the mark never slides in from 0.
+    if (!shown.current || reduced) x.jump(target);
+    else x.set(target);
+    shown.current = true;
+  }, [reduced, target, x]);
+  return (
+    <m.g aria-hidden pointerEvents="none" style={{ opacity: target === null ? 0 : 1, transition: "opacity var(--duration-fast) var(--ease-out)", x }}>
+      {[-gap / 2, gap / 2].map((dx) => (
+        <line key={dx} stroke={onEvent ? "var(--chart-focus)" : "var(--chart-crosshair)"} style={{ transition: "stroke var(--duration-fast) var(--ease-out)" }} x1={dx} x2={dx} y1={0} y2={innerHeight} />
+      ))}
+    </m.g>
   );
 }
 

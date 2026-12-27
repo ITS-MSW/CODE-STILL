@@ -22,6 +22,7 @@ import AccountSetupPreview from "../previews/screens/account-setup";
 import OpsDashboardPreview from "../previews/screens/ops-dashboard";
 import FinanceDashboardPreview from "../previews/screens/finance-dashboard";
 import AgentApprovalsPreview from "../previews/screens/agent-approvals";
+import HelpCenterPreview from "../previews/screens/help-center";
 import BookingsCalendarPreview from "../previews/screens/bookings-calendar";
 import MemberDirectoryPreview from "../previews/screens/member-directory";
 import AuthPreview from "../previews/screens/auth";
@@ -61,4 +62,5 @@ export const screens: Entry[] = [
   { Preview: AuthPreview, aka: ["sign in", "login", "sign up", "password reset", "2fa", "passkey"], category: "Account", dependencies: ["motion"], description: "Sign in with a password or passkey, a second step, lockout after wrong tries, joining from an invite, and a password reset, in one card that changes shape.", files: screen("auth"), layout: "fill", name: "Auth", noWorstCase: true, section: "screens", size: "full", slug: "auth" },
   { Preview: MemberDirectoryPreview, aka: ["crm", "customers", "directory", "table", "facets", "saved views"], category: "Records", dependencies: ["motion"], description: "Every member in one table: facets that count what is left, saved views, grouping, sorting, columns and density, bulk owner and tags with undo, and a peek.", files: screen("member-directory"), layout: "fill", name: "Member Directory", noWorstCase: true, section: "screens", size: "full", slug: "member-directory" },
   { Preview: BookingsCalendarPreview, aka: ["calendar", "month view", "bookings", "reservations", "schedule"], category: "Bookings", dependencies: ["motion"], description: "A month of bookings across locations: drag to another day, move one repeat or the whole series, add with a clash check, filter, and undo.", files: screen("bookings-calendar"), layout: "fill", name: "Bookings Calendar", noWorstCase: true, section: "screens", size: "full", slug: "bookings-calendar" },
+  { Preview: HelpCenterPreview, aka: ["help center", "knowledge base", "articles", "docs", "faq", "cms"], category: "Work", dependencies: ["motion"], description: "Help articles for members by collection, with search and status filters, each shown as a member reads it.", files: screen("help-center"), layout: "fill", name: "Help Center", noWorstCase: true, section: "screens", size: "full", slug: "help-center" },
 ];

@@ -5,7 +5,7 @@ import * as React from "react";
 import { Button } from "@/components/base/button";
 import { ContentSwap } from "@/components/base/content-swap";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
-import { BanIcon, CheckIcon, MaximizeIcon, MinusIcon, PlusIcon, UserMinusIcon, UserPlusIcon, WrenchIcon, XIcon } from "@/components/base/icons";
+import { BanIcon, CheckIcon, GripVerticalIcon, MaximizeIcon, MinusIcon, PlusIcon, UserMinusIcon, UserPlusIcon, UsersIcon, WrenchIcon, XIcon } from "@/components/base/icons";
 import { Input } from "@/components/base/input";
 import { Kbd } from "@/components/base/kbd";
 import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator, MenuTrigger } from "@/components/base/menu";
@@ -13,6 +13,7 @@ import { NumberTicker } from "@/components/base/number-ticker";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import { StatusDot, StatusPill, type StatusTone, statusTone } from "@/components/base/status-pill";
 import { Textarea } from "@/components/base/textarea";
+import { SelectionBar } from "@/components/blocks/selection-bar";
 import { duration, ease, spring } from "@/lib/motion";
 import { initials } from "@/lib/names";
 import { cn } from "@/lib/utils";
@@ -100,9 +101,14 @@ export interface SpacePlannerProps {
 type Mode = "member" | "status" | "use";
 type Seat = "free" | "taken" | "reserved" | "out";
 type View = { x: number; y: number; k: number };
+type Payload = { kind: "ask"; ask: string; member: string } | { kind: "desk"; from: string; member: string };
+type Drag = Payload & { x: number; y: number; over: string | null };
+type Verdict = { ok: boolean; text: string; good?: boolean; ids: string[] };
 
 const DESK_W = 40;
 const DESK_H = 28;
+/** One desk along a row, centre to centre. */
+const PITCH = 44;
 const MIN_K = 0.3;
 const MAX_K = 3;
 const PALETTE: StatusTone[] = ["blue", "teal", "violet", "orange", "pink", "green", "amber"];
@@ -175,6 +181,9 @@ function tenure(from: string, to: string) {
   return [y && `${y} ${y === 1 ? "year" : "years"}`, m && `${m} ${m === 1 ? "month" : "months"}`].filter(Boolean).join(" ");
 }
 
+/** The desk under the pointer, through anything that does not take pointer events. */
+const deskAt = (x: number, y: number) => document.elementsFromPoint(x, y).find((el) => el instanceof HTMLElement && el.dataset.desk)?.getAttribute("data-desk") ?? null;
+
 /** Desks in use or held, out of the ones that can be used. */
 function countSeats(list: PlannerDesk[]) {
   const n = { free: 0, out: 0, reserved: 0, taken: 0 };
@@ -197,6 +206,10 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: st
   const [past, setPast] = React.useState<{ desks: PlannerDesk[]; asks: DeskAsk[] }[]>([]);
   const [toast, setToast] = React.useState<{ id: number; text: string; undo: boolean } | null>(null);
   const [panel, setPanel] = React.useState(false);
+  const [chosen, setChosen] = React.useState<Set<string>>(new Set());
+  const [drag, setDrag] = React.useState<Drag | null>(null);
+  const [lasso, setLasso] = React.useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  const [spot, setSpot] = React.useState<string | null>(null);
   const [locId, setLocId] = React.useState(locations[0]?.id ?? "");
   const [floorBy, setFloorBy] = React.useState<Record<string, string>>({});
   const [mode, setMode] = React.useState<Mode>("member");
@@ -210,6 +223,9 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: st
   const port = React.useRef<HTMLDivElement>(null);
   const touched = React.useRef(false);
   const pan = React.useRef<{ id: number; sx: number; sy: number; x: number; y: number } | null>(null);
+  const grab = React.useRef<{ id: number; sx: number; sy: number; started: boolean; payload: Payload } | null>(null);
+  const roped = React.useRef<number | null>(null);
+  const dragged = React.useRef(false);
   React.useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), 6000);
@@ -280,11 +296,18 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: st
     const who = memberOf(list[0].member)?.name ?? "member";
     commit(list.length === 1 ? `${list[0].label} released from ${who}` : `${list.length} desks released`, edit(ids, ({ member: _m, since: _s, state, ...d }) => ({ ...d, state: state === "out" ? "out" : undefined })));
   };
-  const assign = (ids: string[], member: string, hold = false) =>
+  /** Gives desks to a member, and counts them off any ask that member has open here. */
+  const assign = (ids: string[], member: string, hold = false) => {
+    if (!ids.length) return;
+    const ask = asks.find((a) => a.member === member && a.location === loc?.id && a.desks > 0);
+    const who = memberOf(member)?.name ?? "member";
+    const what = ids.length === 1 ? (desks.find((d) => d.id === ids[0])?.label ?? "Desk") : `${ids.length} desks`;
     commit(
-      `${ids.length === 1 ? (desks.find((d) => d.id === ids[0])?.label ?? "Desk") : `${ids.length} desks`} ${hold ? "held for" : "assigned to"} ${memberOf(member)?.name ?? "member"}`,
+      ask && ask.desks <= ids.length ? `${who} placed, ${ask.desks === 1 ? "1 desk" : `${ask.desks} desks`}` : `${what} ${hold ? "held for" : "assigned to"} ${who}`,
       edit(ids, (d) => ({ ...d, member, since: hold ? undefined : today, state: hold ? "reserved" : undefined })),
+      ask ? (all) => all.map((a) => (a.id === ask.id ? { ...a, desks: Math.max(0, a.desks - ids.length) } : a)) : undefined,
     );
+  };
 
   // ---- View: fit, zoom, pan ----
   const fit = (animate: boolean, to = floor) => {
@@ -361,29 +384,144 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: st
   const onPortDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || (e.target as HTMLElement).closest("[data-desk]")) return;
     e.currentTarget.setPointerCapture(e.pointerId);
+    if (e.shiftKey) {
+      const r = e.currentTarget.getBoundingClientRect();
+      const x = e.clientX - r.left;
+      const y = e.clientY - r.top;
+      roped.current = e.pointerId;
+      setLasso({ x0: x, x1: x, y0: y, y1: y });
+      return;
+    }
     pan.current = { id: e.pointerId, sx: e.clientX, sy: e.clientY, x: view.x, y: view.y };
     setGlide(false);
     setPanning(true);
   };
   const onPortMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (roped.current === e.pointerId) {
+      const r = e.currentTarget.getBoundingClientRect();
+      setLasso((l) => l && { ...l, x1: e.clientX - r.left, y1: e.clientY - r.top });
+      return;
+    }
     const p = pan.current;
     if (!p || p.id !== e.pointerId) return;
     touched.current = true;
     setView((v) => ({ ...v, x: p.x + e.clientX - p.sx, y: p.y + e.clientY - p.sy }));
   };
   const onPortUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (roped.current === e.pointerId) {
+      roped.current = null;
+      if (lasso && Math.abs(lasso.x1 - lasso.x0) + Math.abs(lasso.y1 - lasso.y0) > 6) {
+        const ids = inLasso(lasso);
+        setChosen((c) => new Set([...c, ...ids]));
+      }
+      setLasso(null);
+      return;
+    }
     if (!pan.current || pan.current.id !== e.pointerId) return;
     const moved = Math.hypot(e.clientX - pan.current.sx, e.clientY - pan.current.sy) > 3;
     pan.current = null;
     setPanning(false);
-    if (!moved) setCursor(null);
+    if (!moved) {
+      setCursor(null);
+      setChosen(new Set());
+    }
   };
+
+  // ---- Drag to assign, move or swap ----
+  /** Desks whose centre is inside the lasso. */
+  const inLasso = (l: { x0: number; y0: number; x1: number; y1: number }) => {
+    const ax = (Math.min(l.x0, l.x1) - view.x) / view.k;
+    const bx = (Math.max(l.x0, l.x1) - view.x) / view.k;
+    const ay = (Math.min(l.y0, l.y1) - view.y) / view.k;
+    const by = (Math.max(l.y0, l.y1) - view.y) / view.k;
+    return here.filter((d) => d.x + DESK_W / 2 >= ax && d.x + DESK_W / 2 <= bx && d.y + DESK_H / 2 >= ay && d.y + DESK_H / 2 <= by).map((d) => d.id);
+  };
+  /** Whether a member sitting here stays next to their team. */
+  const teamNote = (member: string, t: PlannerDesk, skip?: string): { text: string; good?: boolean } => {
+    const mates = here.filter((d) => d.member === member && d.id !== skip && d.state !== "out");
+    if (!mates.length) {
+      const away = desks.find((d) => d.member === member && d.floor !== floorId && loc?.floors.some((f) => f.id === d.floor));
+      const f = loc?.floors.find((x) => x.id === away?.floor);
+      return f ? { good: false, text: `Team sits on floor ${f.name}` } : { text: "First desk on this floor" };
+    }
+    const dist = Math.min(...mates.map((d) => Math.hypot(d.x - t.x, d.y - t.y)));
+    return dist <= 100 ? { good: true, text: "Keeps the team together" } : { good: false, text: `${Math.max(2, Math.round(dist / PITCH))} desks from the team` };
+  };
+  const judge = (p: Payload, id: string): Verdict | null => {
+    const t = here.find((d) => d.id === id);
+    if (!t || (p.kind === "desk" && p.from === id)) return null;
+    const seat = seatOf(t);
+    const other = memberOf(t.member)?.name ?? "a member";
+    if (seat === "out") return { ids: [id], ok: false, text: t.reason ?? "Out of order" };
+    if (p.kind === "ask") {
+      if (seat !== "free") return { ids: [id], ok: false, text: `Taken by ${other}` };
+      const left = Math.max(1, asks.find((a) => a.id === p.ask)?.desks ?? 1);
+      const rest = chosen.has(id)
+        ? here.filter((d) => chosen.has(d.id) && d.id !== id && seatOf(d) === "free").toSorted((a, b) => Math.hypot(a.x - t.x, a.y - t.y) - Math.hypot(b.x - t.x, b.y - t.y))
+        : [];
+      const ids = [t, ...rest].slice(0, left).map((d) => d.id);
+      const note = teamNote(p.member, t);
+      return { ...note, ids, ok: true, text: ids.length > 1 ? `${ids.length} desks · ${note.text}` : note.text };
+    }
+    if (seat !== "free") return { ids: [id], ok: true, text: `Swap with ${other}` };
+    return { ...teamNote(p.member, t, p.from), ids: [id], ok: true };
+  };
+  const drop = (p: Payload, id: string) => {
+    const v = judge(p, id);
+    if (!v?.ok) return;
+    if (p.kind === "ask") {
+      assign(v.ids, p.member);
+      setChosen((c) => new Set([...c].filter((x) => !v.ids.includes(x))));
+      return;
+    }
+    const from = desks.find((d) => d.id === p.from);
+    const to = desks.find((d) => d.id === id);
+    if (!from || !to) return;
+    const who = memberOf(p.member)?.name ?? "Member";
+    const swap = !!to.member;
+    commit(swap ? `${who} swapped with ${memberOf(to.member)?.name ?? "a member"}` : `${who} moved ${from.label} → ${to.label}`, (all) =>
+      all.map((d) => (d.id === from.id ? (swap ? carry(d, to) : vacate(d)) : d.id === to.id ? carry(d, from) : d)),
+    );
+    if (cursor === from.id) setCursor(to.id);
+  };
+  const beginDrag = (e: React.PointerEvent<HTMLElement>, payload: Payload) => {
+    if (e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    grab.current = { id: e.pointerId, payload, started: false, sx: e.clientX, sy: e.clientY };
+  };
+  const moveDrag = (e: React.PointerEvent<HTMLElement>) => {
+    const g = grab.current;
+    if (!g || g.id !== e.pointerId) return;
+    if (!g.started) {
+      if (Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < 5) return;
+      g.started = true;
+      setPanel(false);
+    }
+    const r = root.current?.getBoundingClientRect();
+    if (!r) return;
+    setDrag({ ...g.payload, over: deskAt(e.clientX, e.clientY), x: e.clientX - r.left, y: e.clientY - r.top });
+  };
+  const endDrag = (e: React.PointerEvent<HTMLElement>) => {
+    const g = grab.current;
+    if (!g || g.id !== e.pointerId) return;
+    grab.current = null;
+    if (!g.started) return;
+    dragged.current = true;
+    requestAnimationFrame(() => {
+      dragged.current = false;
+    });
+    setDrag(null);
+    const over = e.type === "pointerup" ? deskAt(e.clientX, e.clientY) : null;
+    if (over) drop(g.payload, over);
+  };
+
 
   // ---- Floors ----
   const goFloor = (id: string) => {
     if (!loc || id === floorId) return;
     setFloorBy((all) => ({ ...all, [loc.id]: id }));
     setCursor(null);
+    setChosen(new Set());
     setHover(null);
     touched.current = false;
     fit(false, loc.floors.find((f) => f.id === id));
@@ -393,6 +531,7 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: st
     if (!next) return;
     setLocId(id);
     setCursor(null);
+    setChosen(new Set());
     setHover(null);
     touched.current = false;
     fit(false, next.floors.find((f) => f.id === floorBy[id]) ?? next.floors[0]);
@@ -420,6 +559,9 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: st
       if (e.key.toLowerCase() === "z" && !e.shiftKey) {
         e.preventDefault();
         undo();
+      } else if (e.key.toLowerCase() === "a") {
+        e.preventDefault();
+        setChosen(new Set(here.map((d) => d.id)));
       } else if (e.key === "=" || e.key === "+" || e.key === "-") {
         e.preventDefault();
         zoomBy(e.key === "-" ? 1 / 1.25 : 1.25);
@@ -432,6 +574,7 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: st
       const from = here.find((d) => d.id === cursor);
       const next = from ? step(from, here, dir) : here.toSorted((a, b) => a.y - b.y || a.x - b.x)[0];
       if (next) {
+        if (e.shiftKey) setChosen((c) => new Set([...c, ...(from ? [from.id] : []), next.id]));
         focusDesk(next.id);
         reveal(next);
       }
@@ -450,11 +593,21 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: st
     } else if (e.key === "Enter" && cursor && (e.target as HTMLElement).dataset.desk) {
       e.preventDefault();
       setPanel((p) => !p);
-    } else if ((e.key === "Delete" || e.key === "Backspace") && cursor) {
+    } else if (e.key === " " && cursor && (e.target as HTMLElement).dataset.desk) {
       e.preventDefault();
-      release([cursor]);
+      setChosen((c) => toggleKey(c, cursor));
+    } else if ((e.key === "Delete" || e.key === "Backspace") && (chosen.size || cursor)) {
+      e.preventDefault();
+      release(chosen.size ? [...chosen] : cursor ? [cursor] : []);
     } else if (e.key === "Escape") {
-      if (panel && cursor) {
+      if (drag) {
+        grab.current = null;
+        dragged.current = true;
+        setDrag(null);
+        return;
+      }
+      if (chosen.size) setChosen(new Set());
+      else if (panel && cursor) {
         setPanel(false);
         focusDesk(cursor);
       } else if (hidden.size) setHidden(new Set());
@@ -465,7 +618,15 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: st
     }
   };
 
-  const hovered = here.find((d) => d.id === hover);
+  const hovered = drag ? undefined : here.find((d) => d.id === hover);
+  const verdict = drag?.over ? judge(drag, drag.over) : null;
+  const lit = new Set(verdict?.ok ? verdict.ids : []);
+  const roping = lasso ? new Set(inLasso(lasso)) : null;
+  const picked = here.filter((d) => chosen.has(d.id));
+  const pickedFree = picked.filter((d) => seatOf(d) === "free");
+  const pickedHeld = picked.filter((d) => d.member && seatOf(d) !== "out");
+  const waitingHere = asks.filter((a) => a.location === loc?.id);
+  const spotlight = drag?.member ?? spot;
   const openDesk = panel ? here.find((d) => d.id === cursor) : undefined;
   const closePanel = () => {
     setPanel(false);
@@ -500,6 +661,85 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: st
       </header>
 
       <div className="relative flex min-h-0 flex-1">
+        {/* Needs desks */}
+        <aside aria-label="Needs desks" className="hidden w-64 shrink-0 flex-col border-r lg:flex">
+          <div className="flex h-11 shrink-0 items-center justify-between border-b px-4">
+            <span className="font-semibold text-sm">Needs desks</span>
+            <span className="text-muted-foreground text-xs tabular-nums">{waitingHere.reduce((n, a) => n + a.desks, 0)}</span>
+          </div>
+          <ContentSwap className="min-h-0 flex-1 overflow-y-auto p-2" id={loc?.id ?? ""}>
+            {waitingHere.length === 0 ? (
+              <p className="px-2 py-10 text-center text-muted-foreground text-sm">Nobody is waiting here.</p>
+            ) : (
+              <ul className="flex flex-col gap-1.5">
+                {waitingHere.map((a) => {
+                  const m = memberOf(a.member);
+                  const total = Math.max(a.desks, startAsks.find((x) => x.id === a.id)?.desks ?? a.desks);
+                  const done = a.desks === 0;
+                  const n = Math.min(a.desks, pickedFree.length);
+                  const place = () => {
+                    assign(pickedFree.slice(0, n).map((d) => d.id), a.member);
+                    setChosen(new Set());
+                  };
+                  return (
+                    <li className={cn("flex flex-col gap-1", statusTone[toneOf(a.member)])} key={a.id}>
+                      <div
+                        aria-disabled={done}
+                        aria-label={`${m?.name ?? "Member"}, ${done ? "placed" : `${a.desks} to place`}`}
+                        className={cn(
+                          "group focus-ring relative flex touch-none select-none flex-col gap-2 rounded-lg border bg-card p-2.5 transition-[opacity,box-shadow,border-color,background-color] duration-(--duration-base)",
+                          done ? "opacity-55" : "cursor-grab hover:border-(--tone)/45 hover:shadow-sm active:cursor-grabbing",
+                          drag?.kind === "ask" && drag.ask === a.id && "border-(--tone)/60 bg-(--tone)/6",
+                        )}
+                        onBlur={() => setSpot(null)}
+                        onFocus={() => setSpot(a.member)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && n && !done) {
+                            e.preventDefault();
+                            place();
+                          }
+                        }}
+                        onPointerCancel={endDrag}
+                        onPointerDown={(e) => !done && beginDrag(e, { ask: a.id, kind: "ask", member: a.member })}
+                        onPointerEnter={() => setSpot(a.member)}
+                        onPointerLeave={() => setSpot((s) => (s === a.member ? null : s))}
+                        onPointerMove={moveDrag}
+                        onPointerUp={endDrag}
+                        role="button"
+                        tabIndex={0}
+                      >
+                        <div className="flex items-center gap-2">
+                          <GradientAvatar name={m?.name ?? a.member} shape="square" />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-medium text-sm">{m?.name ?? a.member}</p>
+                            {a.note && <p className="truncate text-muted-foreground text-xs">{a.note}</p>}
+                          </div>
+                          {done ? <CheckIcon className="size-4 shrink-0 text-success" variant="stroke" /> : <GripVerticalIcon className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />}
+                        </div>
+                        <div className="flex items-center gap-1">
+                          {DAYS.slice(0, Math.min(total, 12)).map((i) => (
+                            <span className={cn("h-2 w-3 rounded-[3px] border transition-colors duration-(--duration-slow)", i < total - a.desks ? "border-(--tone) bg-(--tone)" : "border-dashed border-(--tone)/50")} key={i} />
+                          ))}
+                          <span className="ml-auto text-muted-foreground text-xs tabular-nums">{done ? "Placed" : `${a.desks} to place`}</span>
+                        </div>
+                      </div>
+                      <AnimatePresence initial={false}>
+                        {n > 0 && !done && (
+                          <motion.div animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: duration.fast } }} initial={reduce ? false : { opacity: 0, y: -4 }} transition={{ duration: duration.base, ease: ease.out }}>
+                            <Button className="w-full" onClick={place} size="xs" variant="secondary">
+                              Assign {n} selected
+                            </Button>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </ContentSwap>
+        </aside>
+
         {/* Plan */}
         <div className="relative min-w-0 flex-1">
           <div
@@ -526,22 +766,43 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: st
                   {here.map((d) => {
                     const seat = seatOf(d);
                     const m = memberOf(d.member);
-                    const dim = hidden.has(keyOf(d));
+                    const dim = hidden.has(keyOf(d)) || (!!spotlight && !!d.member && d.member !== spotlight);
+                    const isPicked = chosen.has(d.id) || !!roping?.has(d.id);
+                    const target = drag?.over === d.id || lit.has(d.id);
                     return (
                       <button
                         aria-label={`${d.label}, ${seat === "free" ? "free" : seat === "out" ? "out of order" : `${seat === "reserved" ? "held for" : ""} ${m?.name ?? "member"}`}`}
                         className={cn(
-                          "focus-ring absolute grid place-items-center rounded-[5px] border font-medium text-2xs tabular-nums transition-[opacity,box-shadow,background-color,border-color,color] duration-(--duration-base)",
+                          "focus-ring absolute grid place-items-center rounded-[5px] border font-medium text-2xs tabular-nums transition-[opacity,box-shadow,background-color,border-color,color,scale] duration-(--duration-base)",
                           lookOf(d),
                           dim && "opacity-15",
-                          cursor === d.id && "z-10 ring-2 ring-ring ring-offset-1 ring-offset-card",
+                          drag?.kind === "ask" && seat === "free" && !target && "ring-1 ring-success/50",
+                          isPicked && "z-10 ring-2 ring-primary",
+                          cursor === d.id && "z-10 ring-2 ring-foreground/70 ring-offset-2 ring-offset-card",
+                          drag?.kind === "desk" && drag.from === d.id && "opacity-40",
+                          target && cn("z-20 scale-110", verdict?.ok ? "ring-2 ring-success" : "ring-2 ring-destructive"),
+                          d.member && seat !== "out" ? "cursor-grab" : "cursor-pointer",
                         )}
                         data-desk={d.id}
                         key={d.id}
-                        onClick={() => {
+                        onClick={(e) => {
+                          if (dragged.current) {
+                            dragged.current = false;
+                            return;
+                          }
+                          if (e.shiftKey) {
+                            setChosen((c) => toggleKey(c, d.id));
+                            focusDesk(d.id);
+                            return;
+                          }
+                          setChosen(new Set());
                           focusDesk(d.id);
                           setPanel(true);
                         }}
+                        onPointerCancel={endDrag}
+                        onPointerDown={(e) => d.member && seat !== "out" && !e.shiftKey && beginDrag(e, { from: d.id, kind: "desk", member: d.member })}
+                        onPointerMove={moveDrag}
+                        onPointerUp={endDrag}
                         onPointerEnter={() => setHover(d.id)}
                         onPointerLeave={() => setHover((h) => (h === d.id ? null : h))}
                         style={{ height: DESK_H, left: d.x, top: d.y, width: DESK_W }}
@@ -556,6 +817,12 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: st
                 </div>
               )}
             </ContentSwap>
+            {lasso && (
+              <div
+                className="pointer-events-none absolute z-20 rounded-sm border border-primary bg-primary/8"
+                style={{ height: Math.abs(lasso.y1 - lasso.y0), left: Math.min(lasso.x0, lasso.x1), top: Math.min(lasso.y0, lasso.y1), width: Math.abs(lasso.x1 - lasso.x0) }}
+              />
+            )}
             {!here.length && !rooms.length && <p className="absolute inset-0 grid place-items-center text-muted-foreground text-sm">Nothing drawn on this floor yet.</p>}
           </div>
 
@@ -605,7 +872,7 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: st
           )}
 
           {/* Legend */}
-          <div className="absolute bottom-3 left-3 z-20 flex max-h-[45%] w-56 flex-col rounded-xl border bg-popover p-1.5 shadow-md">
+          <div className={cn("absolute bottom-3 left-3 z-20 flex max-h-[45%] w-56 flex-col rounded-xl border bg-popover p-1.5 shadow-md transition-[opacity,translate] duration-(--duration-base) ease-out", chosen.size > 0 && "pointer-events-none translate-y-2 opacity-0")}>
             <div className="flex h-6 items-center justify-between px-1.5">
               <span className="font-medium text-muted-foreground text-xs">{mode === "use" ? "Used, last 30 days" : mode === "status" ? "Availability" : "Members"}</span>
               {hidden.size > 0 && (
@@ -695,6 +962,63 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: st
             )}
           </AnimatePresence>
 
+          <SelectionBar
+            className="absolute inset-x-0 bottom-3 z-30 mx-auto w-[min(38rem,calc(100%-2rem))] md:w-[min(38rem,calc(100%-22rem))]"
+            count={chosen.size}
+            noun="desk"
+            onClear={() => setChosen(new Set())}
+            summary={[pickedFree.length > 0 && `${pickedFree.length} free`, pickedHeld.length > 0 && `${pickedHeld.length} taken`].filter(Boolean).join(" · ")}
+          >
+            {pickedFree.length > 0 && (
+              <Menu>
+                <MenuTrigger render={<Button size="sm" />}>
+                  <UserPlusIcon className="size-3.5" /> Assign
+                </MenuTrigger>
+                <MemberList
+                  members={members}
+                  onPick={(m) => {
+                    assign(pickedFree.map((d) => d.id), m);
+                    setChosen(new Set());
+                  }}
+                  waiting={waitingHere.filter((a) => a.desks > 0).map((a) => a.member)}
+                />
+              </Menu>
+            )}
+            {pickedHeld.length > 0 && (
+              <Button
+                onClick={() => {
+                  release(pickedHeld.map((d) => d.id));
+                  setChosen(new Set());
+                }}
+                size="sm"
+                variant="secondary"
+              >
+                <UserMinusIcon className="size-3.5" /> Release
+              </Button>
+            )}
+            <Menu>
+              <MenuTrigger render={<Button aria-label="Out of order" size="icon-sm" variant="secondary" />}>
+                <BanIcon className="size-3.5" variant="stroke" />
+              </MenuTrigger>
+              <MenuContent align="end">
+                <MenuGroup>
+                  <MenuGroupLabel>Out of order</MenuGroupLabel>
+                  {REASONS.map((r) => (
+                    <MenuItem
+                      key={r}
+                      onSelect={() => {
+                        commit(`${chosen.size === 1 ? "1 desk" : `${chosen.size} desks`} out of order`, edit(chosen, (d) => ({ ...d, reason: r, state: "out" })));
+                        setChosen(new Set());
+                      }}
+                    >
+                      {r}
+                    </MenuItem>
+                  ))}
+                </MenuGroup>
+              </MenuContent>
+            </Menu>
+          </SelectionBar>
+
           {/* Undo */}
           <AnimatePresence>
             {toast && (
@@ -743,6 +1067,9 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: st
           <Kbd>Del</Kbd> release
         </span>
         <span className="flex items-center gap-1">
+          <Kbd>⇧</Kbd> click or drag to select
+        </span>
+        <span className="flex items-center gap-1">
           <Kbd>F</Kbd> fit
         </span>
         <span className="flex items-center gap-1">
@@ -754,8 +1081,46 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: st
           <Kbd>PgUp</Kbd>
           <Kbd>PgDn</Kbd> floors
         </span>
-        <span className="ml-auto">Drag to pan · Ctrl or ⌘ and scroll to zoom</span>
+        <span className="ml-auto hidden xl:inline">Drag to pan · Ctrl or ⌘ and scroll to zoom</span>
       </footer>
+
+      {/* What is being dragged, and what dropping it here would mean */}
+      <AnimatePresence>
+        {drag && (
+          <motion.div
+            animate={{ opacity: 1, scale: 1 }}
+            className="pointer-events-none absolute z-50 flex -translate-x-1/2 -translate-y-[calc(100%+14px)] flex-col items-center gap-1"
+            exit={{ opacity: 0, scale: 0.96, transition: { duration: duration.fast } }}
+            initial={reduce ? false : { opacity: 0, scale: 0.96 }}
+            style={{ left: drag.x, top: drag.y }}
+            transition={{ duration: duration.fast, ease: ease.out }}
+          >
+            <span className={cn("flex max-w-56 items-center gap-2 rounded-lg border bg-popover py-1 pr-2.5 pl-1 text-sm shadow-lg", statusTone[toneOf(drag.member)], "border-(--tone)/40")}>
+              <GradientAvatar name={memberOf(drag.member)?.name ?? drag.member} shape="square" size="sm" />
+              <span className="truncate font-medium">{memberOf(drag.member)?.name}</span>
+              {drag.kind === "desk" && <span className="shrink-0 text-muted-foreground text-xs tabular-nums">{desks.find((d) => d.id === drag.from)?.label}</span>}
+            </span>
+            <AnimatePresence initial={false} mode="popLayout">
+              {verdict && (
+                <motion.span
+                  animate={{ opacity: 1, y: 0 }}
+                  className={cn(
+                    "flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 font-medium text-xs shadow-sm",
+                    !verdict.ok ? cn(statusTone.red, "bg-(--tone) text-primary-foreground") : verdict.good ? cn(statusTone.green, "bg-(--tone) text-primary-foreground") : verdict.good === false ? cn(statusTone.amber, "bg-(--tone) text-brand-ink") : "bg-foreground text-background",
+                  )}
+                  exit={{ opacity: 0, transition: { duration: duration.instant } }}
+                  initial={reduce ? false : { opacity: 0, y: -3 }}
+                  key={verdict.text}
+                  transition={{ duration: duration.fast, ease: ease.out }}
+                >
+                  {verdict.good && <UsersIcon className="size-3" />}
+                  {verdict.text}
+                </motion.span>
+              )}
+            </AnimatePresence>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -892,35 +1257,10 @@ function DeskPanel({ desk: d, member, members, tone, toneOf, zone, floorName, to
   const [other, setOther] = React.useState("");
   const days = Math.round(d.use * 22);
   const byName = (id: string) => members.find((m) => m.id === id)?.name ?? id;
-  const sorted = members.toSorted((a, b) => a.name.localeCompare(b.name));
-  const first = sorted.filter((m) => waiting.includes(m.id));
-
   const assignMenu = (hold: boolean, label: React.ReactNode, variant: "default" | "outline") => (
     <Menu>
       <MenuTrigger render={<Button className="flex-1" size="sm" variant={variant} />}>{label}</MenuTrigger>
-      <MenuContent className="max-h-72 w-64 overflow-y-auto">
-        {first.length > 0 && (
-          <MenuGroup>
-            <MenuGroupLabel>Waiting for desks</MenuGroupLabel>
-            {first.map((m) => (
-              <MenuItem key={m.id} onSelect={() => onAssign(m.id, hold)}>
-                <GradientAvatar name={m.name} shape="square" size="xs" /> <span className="truncate">{m.name}</span>
-              </MenuItem>
-            ))}
-            <MenuSeparator />
-          </MenuGroup>
-        )}
-        <MenuGroup>
-          <MenuGroupLabel>All members</MenuGroupLabel>
-          {sorted
-            .filter((m) => !waiting.includes(m.id))
-            .map((m) => (
-              <MenuItem key={m.id} onSelect={() => onAssign(m.id, hold)}>
-                <GradientAvatar name={m.name} shape="square" size="xs" /> <span className="truncate">{m.name}</span>
-              </MenuItem>
-            ))}
-        </MenuGroup>
-      </MenuContent>
+      <MemberList members={members} onPick={(m) => onAssign(m, hold)} waiting={waiting} />
     </Menu>
   );
 
@@ -1087,4 +1427,38 @@ const DAYS = Array.from({ length: 22 }, (_, i) => i);
 
 function focusOnMount(el: HTMLInputElement | null) {
   el?.focus();
+}
+
+function carry(d: PlannerDesk, from: PlannerDesk): PlannerDesk {
+  return { ...d, member: from.member, since: from.since, state: from.state === "reserved" ? "reserved" : undefined };
+}
+
+function vacate({ member: _m, since: _s, ...d }: PlannerDesk): PlannerDesk {
+  return { ...d, state: undefined };
+}
+
+/** Members to pick from, the ones waiting for desks first. */
+function MemberList({ members, waiting, onPick }: { members: PlannerMember[]; waiting: string[]; onPick: (id: string) => void }) {
+  const sorted = members.toSorted((a, b) => a.name.localeCompare(b.name));
+  const first = sorted.filter((m) => waiting.includes(m.id));
+  const row = (m: PlannerMember) => (
+    <MenuItem key={m.id} onSelect={() => onPick(m.id)}>
+      <GradientAvatar name={m.name} shape="square" size="xs" /> <span className="truncate">{m.name}</span>
+    </MenuItem>
+  );
+  return (
+    <MenuContent className="max-h-72 w-64 overflow-y-auto">
+      {first.length > 0 && (
+        <MenuGroup>
+          <MenuGroupLabel>Waiting for desks</MenuGroupLabel>
+          {first.map(row)}
+          <MenuSeparator />
+        </MenuGroup>
+      )}
+      <MenuGroup>
+        <MenuGroupLabel>All members</MenuGroupLabel>
+        {sorted.filter((m) => !waiting.includes(m.id)).map(row)}
+      </MenuGroup>
+    </MenuContent>
+  );
 }

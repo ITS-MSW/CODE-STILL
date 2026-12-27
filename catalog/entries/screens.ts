@@ -22,6 +22,7 @@ import AccountSetupPreview from "../previews/screens/account-setup";
 import OpsDashboardPreview from "../previews/screens/ops-dashboard";
 import FinanceDashboardPreview from "../previews/screens/finance-dashboard";
 import AgentApprovalsPreview from "../previews/screens/agent-approvals";
+import MemberDirectoryPreview from "../previews/screens/member-directory";
 import AuthPreview from "../previews/screens/auth";
 import PaymentsPreview from "../previews/screens/payments";
 import AgentSetupPreview from "../previews/screens/agent-setup";
@@ -57,4 +58,5 @@ export const screens: Entry[] = [
   { Preview: AgentSetupPreview, aka: ["agent builder", "permissions", "tools", "dry run", "agents"], category: "AI", dependencies: ["motion"], description: "Set up an agent in five sections, hear its tone, cap what it sends and spends, and play a dry run against the setup before publishing the changes.", files: screen("agent-setup"), layout: "fill", name: "Agent Setup", noWorstCase: true, section: "screens", size: "full", slug: "agent-setup" },
   { Preview: PaymentsPreview, aka: ["charges", "refunds", "disputes", "transactions", "stripe"], category: "Finance", dependencies: ["motion"], description: "Payments from members: refund all or part with a reason, retry a failed charge, answer a dispute with evidence, export, and watch new payments arrive.", files: screen("payments"), layout: "fill", name: "Payments", noWorstCase: true, section: "screens", size: "full", slug: "payments" },
   { Preview: AuthPreview, aka: ["sign in", "login", "sign up", "password reset", "2fa", "passkey"], category: "Account", dependencies: ["motion"], description: "Sign in with a password or passkey, a second step, lockout after wrong tries, joining from an invite, and a password reset, in one card that changes shape.", files: screen("auth"), layout: "fill", name: "Auth", noWorstCase: true, section: "screens", size: "full", slug: "auth" },
+  { Preview: MemberDirectoryPreview, aka: ["crm", "customers", "directory", "table", "facets", "saved views"], category: "Records", dependencies: ["motion"], description: "Every member in one table: facets that count what is left, saved views, grouping, sorting, columns and density, bulk owner and tags with undo, and a peek.", files: screen("member-directory"), layout: "fill", name: "Member Directory", noWorstCase: true, section: "screens", size: "full", slug: "member-directory" },
 ];

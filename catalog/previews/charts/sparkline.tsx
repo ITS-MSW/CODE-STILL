@@ -19,7 +19,7 @@ export default function SparklinePreview() {
             <div className="font-medium text-lg tabular-nums">{value}</div>
           </div>
           <div className="min-w-0 flex-1">
-            <Chart data={checkIns} dataKey="value" height={40} />
+            <Chart color="var(--chart-focus)" crosshair="caesura" data={checkIns} dataKey="value" height={40} inactiveOpacity={0.75} />
           </div>
         </div>
       ))}

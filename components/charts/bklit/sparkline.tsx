@@ -56,7 +56,8 @@ const HIGHLIGHT_SPRING: SparklineSpringConfig = { stiffness: 180, damping: 28 };
 const DEFAULT_SPARKLINE_HEIGHT = 32;
 const REDUCED_MOTION_FADE_MS = 200;
 
-export type SparklineCrosshair = "dashed" | "solid" | "gradient" | false;
+/** `caesura` draws two hairlines with a small gap, the MSW pause mark. */
+export type SparklineCrosshair = "dashed" | "solid" | "gradient" | "caesura" | false;
 
 export interface SparklineSpringConfig {
   stiffness: number;
@@ -520,6 +521,18 @@ function SparklineCrosshairLine({
           {/* Gradient strokes need a non-zero bbox width, so draw a 1px rect. */}
           <rect fill={`url(#${id})`} height={height} width={1} x={-0.5} y={0} />
         </>
+      ) : variant === "caesura" ? (
+        [-1.5, 1.5].map((dx) => (
+          <line
+            key={dx}
+            stroke={chartCssVars.crosshair}
+            strokeWidth={1}
+            x1={dx}
+            x2={dx}
+            y1={padding.top / 2}
+            y2={height - padding.bottom / 2}
+          />
+        ))
       ) : (
         <line
           stroke={chartCssVars.crosshair}

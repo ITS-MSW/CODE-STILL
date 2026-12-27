@@ -3,12 +3,14 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Button } from "@/components/base/button";
+import { Calendar } from "@/components/base/calendar";
 import { FilterChips } from "@/components/base/filter-chips";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
 import { AlarmClockIcon, BanIcon, CalendarIcon, CheckIcon, MapPinIcon, SearchIcon, TrophyIcon, XIcon } from "@/components/base/icons";
 import { Input } from "@/components/base/input";
 import { Kbd } from "@/components/base/kbd";
 import { NumberTicker } from "@/components/base/number-ticker";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/base/popover";
 import { StatusDot, type StatusTone } from "@/components/base/status-pill";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/base/tooltip";
 import { duration, ease } from "@/lib/motion";
@@ -89,6 +91,11 @@ const epoch = (d: string) => Date.parse(`${d}T00:00:00Z`);
 const daysBetween = (from: string, to: string) => Math.round((epoch(to) - epoch(from)) / DAY);
 const shortDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const weekDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC", weekday: "short" });
+const dayName = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", weekday: "long" });
+const addDays = (d: string, n: number) => new Date(epoch(d) + n * DAY).toISOString().slice(0, 10);
+const nextMonday = (d: string) => addDays(d, ((8 - new Date(epoch(d)).getUTCDay()) % 7) || 7);
+/** The time on the clock now, HH:mm. Only call it from events. */
+const clock = () => new Date().toTimeString().slice(0, 5);
 const addMonths = (month: string, n: number) => {
   const [y, m] = month.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7);
@@ -103,7 +110,15 @@ function dueOf(due: string, today: string) {
   if (n < 0) return { label: n === -1 ? "Yesterday" : `${-n} days late`, tone: "late" as const };
   if (n === 0) return { label: "Today", tone: "today" as const };
   if (n === 1) return { label: "Tomorrow", tone: "soon" as const };
-  return { label: n < 7 ? weekDay(due).split(",")[0] : shortDay(due), tone: "later" as const };
+  return { label: n < 7 ? dayName(due) : shortDay(due), tone: "later" as const };
+}
+
+/** Likely move-in days: next Monday and the turn of the next months. */
+function moveInOptions(deal: Deal, today: string) {
+  const next = addMonths(today.slice(0, 7), 1);
+  const days = [nextMonday(today), `${next}-01`, `${next}-15`, `${addMonths(next, 1)}-01`];
+  if (deal.start > today) days.push(deal.start);
+  return [...new Set(days)].toSorted().map((date) => ({ date, label: shortDay(date) }));
 }
 
 const needsAction = (d: Deal, today: string) => isOpen(d) && (!d.next || daysBetween(today, d.next.due) < 0 || daysBetween(d.since, today) > STALE_AFTER);
@@ -112,24 +127,56 @@ const needsAction = (d: Deal, today: string) => isOpen(d) && (!d.next || daysBet
  * The sales pipeline for desks and offices: deals move from a first lead
  * through a tour, a proposal and the haggling to won or lost. Columns
  * total what each stage is worth, raw and weighted by its odds, and a
- * strip above forecasts the next three months against target.
+ * strip above forecasts the next three months against target. Drag a
+ * card to move it (or Shift and an arrow key): Lost asks why, Won asks
+ * the move-in date, and every move can be undone.
  */
-export function SalesPipeline({ currency, deals: start, staff, locations, targets, today, className }: SalesPipelineProps) {
-  const [deals] = React.useState(start);
+export function SalesPipeline({ currency, deals: start, staff, locations, targets, today, you, className }: SalesPipelineProps) {
+  const reduce = useReducedMotion();
+  const [deals, setDeals] = React.useState(start);
+  const [past, setPast] = React.useState<{ deals: Deal[]; text: string }[]>([]);
   const [owners, setOwners] = React.useState<string[]>(NONE);
   const [places, setPlaces] = React.useState<string[]>(NONE);
   const [action, setAction] = React.useState(false);
   const [query, setQuery] = React.useState("");
+  const [drag, setDrag] = React.useState<{ id: string; x: number; y: number; w: number; h: number; over: DealStage | null } | null>(null);
+  const [ask, setAsk] = React.useState<{ kind: "lost" | "won"; id: string; left: number; top: number } | null>(null);
+  const [cheer, setCheer] = React.useState<string | null>(null);
+  const [toast, setToast] = React.useState<{ id: number; text: string; undo: boolean } | null>(null);
+  const root = React.useRef<HTMLDivElement>(null);
+  const board = React.useRef<HTMLDivElement>(null);
   const search = React.useRef<HTMLInputElement>(null);
+  const grab = React.useRef<{ id: string; x: number; y: number; ox: number; oy: number; w: number; h: number; moved: boolean; over: DealStage | null } | null>(null);
+  const dragged = React.useRef(false);
+  const counter = React.useRef(1);
+
+  React.useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(t);
+  }, [toast]);
+  React.useEffect(() => {
+    if (!cheer) return;
+    const t = setTimeout(() => setCheer(null), 1600);
+    return () => clearTimeout(t);
+  }, [cheer]);
 
   const money = React.useCallback((n: number) => new Intl.NumberFormat("en-IE", { currency, maximumFractionDigits: 0, style: "currency" }).format(n), [currency]);
   const short = (n: number) => new Intl.NumberFormat("en-IE", { currency, maximumFractionDigits: n >= 10_000 ? 0 : 1, notation: "compact", style: "currency" }).format(n);
+  const say = (text: string, undo = false) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo }));
+  const refocus = (id?: string) =>
+    requestAnimationFrame(() => {
+      const card = id ? root.current?.querySelector<HTMLElement>(`[data-deal="${id}"]`) : null;
+      (card ?? root.current)?.focus({ preventScroll: !card });
+    });
 
   const q = query.trim().toLowerCase();
   const scoped = deals.filter((d) => (!owners.length || owners.includes(d.owner)) && (!places.length || places.includes(d.location)));
   const shown = scoped.filter((d) => (!action || needsAction(d, today)) && (!q || `${d.company} ${d.contact}`.toLowerCase().includes(q)));
   const open = scoped.filter(isOpen);
   const anyFilter = owners.length > 0 || places.length > 0 || action || q.length > 0;
+  const moving = drag ? deals.find((d) => d.id === drag.id) : undefined;
+  const target = moving && drag?.over && drag.over !== moving.stage ? drag.over : null;
   const clear = () => {
     setOwners(NONE);
     setPlaces(NONE);
@@ -137,19 +184,149 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
     setQuery("");
   };
 
+  /** Saves a change with a line in the toast and a step to undo it. */
+  const commit = (next: Deal[], text: string) => {
+    setPast((p) => [...p.slice(-19), { deals, text }]);
+    setDeals(next);
+    say(text, true);
+  };
+  const undo = () => {
+    const last = past.at(-1);
+    if (!last) return;
+    setPast((p) => p.slice(0, -1));
+    setDeals(last.deals);
+    setAsk(null);
+    say(`Undone: ${last.text}`);
+  };
+  const log = (kind: DealActivity["kind"], text: string): DealActivity => ({ at: `${today}T${clock()}`, by: you, id: `n${counter.current++}`, kind, text });
+  const staged = (d: Deal, to: DealStage, patch: Partial<Deal> = {}): Deal => ({
+    ...d,
+    lostFrom: to === "lost" ? d.stage : undefined,
+    lostReason: undefined,
+    ...patch,
+    activity: [log("stage", `Moved to ${STAGE[to].label}`), ...d.activity],
+    since: today,
+    stage: to,
+  });
+
+  /** Where a question about a column sits: under its header, kept on screen. */
+  const anchor = (stage: DealStage) => {
+    const box = root.current?.getBoundingClientRect();
+    const col = root.current?.querySelector(`[data-stage="${stage}"]`)?.getBoundingClientRect();
+    if (!box || !col) return { left: 16, top: 120 };
+    return { left: Math.max(12, Math.min(box.width - 300, col.left - box.left + 8)), top: Math.max(12, Math.min(box.height - 280, col.top - box.top + 52)) };
+  };
+
+  const move = (id: string, to: DealStage) => {
+    const d = deals.find((x) => x.id === id);
+    if (!d || d.stage === to) return;
+    if (to === "lost") {
+      setAsk({ id, kind: "lost", ...anchor("lost") });
+      return;
+    }
+    commit(
+      deals.map((x) => (x.id === id ? staged(x, to) : x)),
+      `${d.company} moved to ${STAGE[to].label}`,
+    );
+    if (to === "won") {
+      setCheer(id);
+      setAsk({ id, kind: "won", ...anchor("won") });
+    } else refocus(id);
+  };
+  const markLost = (id: string, reason: string, note: string) => {
+    const d = deals.find((x) => x.id === id);
+    if (!d) return;
+    commit(
+      deals.map((x) => (x.id === id ? { ...staged(x, "lost", { lostReason: reason }), activity: [log("stage", `Lost: ${reason}`), ...(note ? [log("note", note)] : []), ...x.activity] } : x)),
+      `${d.company} lost · ${reason}`,
+    );
+    setAsk(null);
+    refocus();
+  };
+  const setMoveIn = (id: string, date: string) => {
+    setDeals((all) => all.map((x) => (x.id === id ? { ...x, activity: [log("note", `Move-in set for ${weekDay(date)}`), ...x.activity], start: date } : x)));
+    setAsk(null);
+    refocus();
+  };
+  const step = (d: Deal, by: 1 | -1) => {
+    const i = STAGES.findIndex((s) => s.id === d.stage) + by;
+    if (i >= 0 && i < STAGES.length) move(d.id, STAGES[i].id);
+  };
+
+  /** Pointer drag for a card: the card stays put, a copy follows the pointer. */
+  const handlers = (d: Deal) => ({
+    onClick: () => {
+      if (dragged.current) return;
+    },
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.shiftKey && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
+        e.preventDefault();
+        step(d, e.key === "ArrowRight" ? 1 : -1);
+      }
+    },
+    onPointerCancel: () => {
+      grab.current = null;
+      setDrag(null);
+    },
+    onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+      if (e.button !== 0 || ask) return;
+      const r = e.currentTarget.getBoundingClientRect();
+      grab.current = { h: r.height, id: d.id, moved: false, over: null, ox: e.clientX - r.left, oy: e.clientY - r.top, w: r.width, x: e.clientX, y: e.clientY };
+      e.currentTarget.setPointerCapture(e.pointerId);
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
+      const g = grab.current;
+      const box = root.current?.getBoundingClientRect();
+      if (!g || g.id !== d.id || !box) return;
+      if (!g.moved && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 5) return;
+      g.moved = true;
+      const hit = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el instanceof HTMLElement && el.dataset.stage);
+      g.over = ((hit as HTMLElement | undefined)?.dataset.stage as DealStage | undefined) ?? null;
+      const b = board.current?.getBoundingClientRect();
+      if (b && board.current) {
+        if (e.clientX > b.right - 64) board.current.scrollLeft += 16;
+        else if (e.clientX < b.left + 64) board.current.scrollLeft -= 16;
+      }
+      setDrag({ h: g.h, id: d.id, over: g.over, w: g.w, x: e.clientX - box.left - g.ox, y: e.clientY - box.top - g.oy });
+    },
+    onPointerUp: () => {
+      const g = grab.current;
+      grab.current = null;
+      if (!g?.moved) return;
+      dragged.current = true;
+      setDrag(null);
+      if (g.over) move(g.id, g.over);
+      requestAnimationFrame(() => {
+        dragged.current = false;
+      });
+    },
+  });
+
   const onKey = (e: React.KeyboardEvent) => {
+    if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
     const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea");
     if (e.key === "Escape" && typing) return (e.target as HTMLElement).blur();
-    if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === "/") {
+    if (typing) return;
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      return undo();
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "Escape" && ask) {
+      setAsk(null);
+      refocus();
+    } else if (e.key === "/") {
       e.preventDefault();
       search.current?.focus();
     }
   };
 
+  const asked = ask && deals.find((d) => d.id === ask.id);
+  const forecastDeals = target && moving ? scoped.map((d) => (d.id === moving.id ? { ...d, stage: target } : d)) : scoped;
+
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
-    <div className={cn("relative flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-background outline-none", className)} onKeyDown={onKey} tabIndex={-1}>
+    <div className={cn("relative flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-background outline-none", drag && "cursor-grabbing select-none", className)} onKeyDown={onKey} ref={root} tabIndex={-1}>
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2.5">
         <h2 className="font-semibold text-sm">Pipeline</h2>
         <span className="text-muted-foreground text-xs tabular-nums">
@@ -162,7 +339,7 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
         </div>
       </header>
 
-      <Forecast currency={currency} deals={scoped} money={money} targets={targets} today={today} />
+      <Forecast currency={currency} deals={forecastDeals} money={money} preview={Boolean(target)} targets={targets} today={today} />
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2">
         <div aria-label="Owner" className="flex items-center" role="group">
@@ -224,14 +401,38 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
         </AnimatePresence>
       </div>
 
-      <div className="scrollbar-none flex min-h-0 flex-1 gap-3 overflow-x-auto overflow-y-hidden p-3">
+      <div className="scrollbar-none flex min-h-0 flex-1 gap-3 overflow-x-auto overflow-y-hidden p-3" ref={board}>
         {STAGES.map((s) => {
           const cards = shown.filter((d) => d.stage === s.id).toSorted(byValue);
           const all = scoped.filter((d) => d.stage === s.id);
           const total = all.reduce((n, d) => n + d.monthly, 0);
           const closed = s.id === "won" || s.id === "lost";
+          const landing = target === s.id && moving;
+          const slotAt = landing ? cards.findIndex((d) => byValue(moving, d) < 0) : -2;
+          const slot = (at: number) => (
+            <AnimatePresence initial={false}>
+              {landing && (slotAt === at || (slotAt === -1 && at === cards.length)) && (
+                <motion.div
+                  animate={{ height: drag?.h ?? 0, opacity: 1 }}
+                  className={cn("shrink-0 rounded-lg border border-dashed", s.id === "lost" ? "border-destructive/40 bg-destructive/5" : s.id === "won" ? "border-success/50 bg-success/8" : "border-primary/40 bg-primary/5")}
+                  exit={{ height: 0, opacity: 0 }}
+                  initial={reduce ? false : { height: 0, opacity: 0 }}
+                  transition={{ duration: duration.base, ease: ease.out }}
+                />
+              )}
+            </AnimatePresence>
+          );
           return (
-            <section aria-label={s.label} className={cn("flex min-h-0 shrink-0 flex-col rounded-xl bg-sunken", closed ? "w-64" : "w-72")} data-stage={s.id} key={s.id}>
+            <section
+              aria-label={s.label}
+              className={cn(
+                "flex min-h-0 shrink-0 flex-col rounded-xl bg-sunken ring-1 ring-transparent transition-[background-color,box-shadow] duration-(--duration-fast)",
+                closed ? "w-64" : "w-72",
+                landing && (s.id === "lost" ? "bg-destructive/6 ring-destructive/30" : s.id === "won" ? "bg-success/8 ring-success/40" : "bg-selected ring-primary/30"),
+              )}
+              data-stage={s.id}
+              key={s.id}
+            >
               <header className="flex flex-col gap-1 px-3 pt-2.5 pb-2">
                 <div className="flex items-center gap-2">
                   <StatusDot tone={s.tone} />
@@ -241,16 +442,31 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
                 </div>
                 <p className="flex items-baseline gap-1.5 text-xs tabular-nums">
                   <span className="font-medium">{short(total)}/mo</span>
-                  <span className="text-muted-foreground">
-                    {s.id === "won" ? "signed" : s.id === "lost" ? "lost" : `· ${short(total * s.p)} weighted`}
-                  </span>
+                  <span className="text-muted-foreground">{s.id === "won" ? "signed" : s.id === "lost" ? "lost" : `· ${short(total * s.p)} weighted`}</span>
+                  <AnimatePresence>
+                    {landing && (
+                      <motion.span
+                        animate={{ opacity: 1, y: 0 }}
+                        className={cn("ml-auto font-medium", s.id === "lost" ? "text-destructive" : s.id === "won" ? "text-success-foreground" : "text-primary")}
+                        exit={{ opacity: 0, transition: { duration: duration.fast } }}
+                        initial={reduce ? false : { opacity: 0, y: 3 }}
+                        transition={{ duration: duration.fast, ease: ease.out }}
+                      >
+                        +{short(moving.monthly)}
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
                 </p>
               </header>
               <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
-                {cards.map((d) => (
-                  <DealCard deal={d} key={d.id} money={money} q={q} today={today} />
+                {cards.map((d, i) => (
+                  <React.Fragment key={d.id}>
+                    {slot(i)}
+                    <DealCard cheer={cheer === d.id} deal={d} dragging={drag?.id === d.id} handlers={handlers(d)} money={money} q={q} today={today} />
+                  </React.Fragment>
                 ))}
-                {cards.length === 0 && (
+                {slot(cards.length)}
+                {cards.length === 0 && !landing && (
                   <div className="grid min-h-20 place-items-center rounded-lg border border-dashed text-muted-foreground text-xs">{all.length ? "None match" : "No deals"}</div>
                 )}
               </div>
@@ -269,20 +485,294 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
           </div>
         </div>
       )}
+
+      {/* The copy that follows the pointer */}
+      <AnimatePresence>
+        {drag && moving && (
+          <motion.div
+            animate={{ rotate: reduce ? 0 : -1.5, scale: reduce ? 1 : 1.03 }}
+            className="pointer-events-none absolute top-0 left-0 z-30"
+            exit={{ opacity: 0, transition: { duration: duration.fast } }}
+            initial={{ rotate: 0, scale: 1 }}
+            style={{ width: drag.w, x: drag.x, y: drag.y }}
+            transition={{ duration: duration.fast, ease: ease.out }}
+          >
+            <div className="flex flex-col gap-2.5 rounded-lg border border-border-strong bg-card p-3 shadow-lg">
+              <CardBody deal={moving} money={money} q="" today={today} />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {ask && asked && (
+          <motion.div
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            className="absolute z-40 w-72 origin-top"
+            exit={{ opacity: 0, scale: 0.98, transition: { duration: duration.fast } }}
+            initial={reduce ? false : { opacity: 0, scale: 0.97, y: -4 }}
+            key={`${ask.kind}-${ask.id}`}
+            style={{ left: ask.left, top: ask.top }}
+            transition={{ duration: duration.base, ease: ease.out }}
+          >
+            {ask.kind === "lost" ? (
+              <LostAsk
+                deal={asked}
+                onCancel={() => {
+                  setAsk(null);
+                  refocus(asked.id);
+                }}
+                onConfirm={(reason, note) => markLost(asked.id, reason, note)}
+              />
+            ) : (
+              <WonAsk
+                deal={asked}
+                money={money}
+                onLater={() => {
+                  setAsk(null);
+                  refocus();
+                }}
+                onPick={(date) => setMoveIn(asked.id, date)}
+                today={today}
+              />
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            animate={{ opacity: 1, y: 0 }}
+            className="absolute bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md"
+            exit={{ opacity: 0, transition: { duration: duration.fast }, y: 6 }}
+            initial={reduce ? false : { opacity: 0, y: 6 }}
+            key={toast.id}
+            role="status"
+            transition={{ duration: duration.base, ease: ease.out }}
+          >
+            {toast.text}
+            {toast.undo && (
+              <button className="flex items-center gap-1.5 font-medium text-primary hover:underline" onClick={undo} type="button">
+                Undo <Kbd>⌘Z</Kbd>
+              </button>
+            )}
+            <button aria-label="Dismiss" className="text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
+              <XIcon className="size-3" variant="stroke" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
 
-/** One deal on the board. */
-function DealCard({ deal: d, money, q, today }: { deal: Deal; money: (n: number) => string; q: string; today: string }) {
+type Handlers = {
+  onClick: () => void;
+  onKeyDown: (e: React.KeyboardEvent) => void;
+  onPointerCancel: () => void;
+  onPointerDown: (e: React.PointerEvent<HTMLElement>) => void;
+  onPointerMove: (e: React.PointerEvent<HTMLElement>) => void;
+  onPointerUp: () => void;
+};
+
+const BURST = [0, 45, 90, 135, 180, 225, 270, 315];
+
+/** One deal on the board. Drag it, or Shift and an arrow key, to move it. */
+function DealCard({ deal: d, money, q, today, dragging, cheer, handlers }: { deal: Deal; money: (n: number) => string; q: string; today: string; dragging: boolean; cheer: boolean; handlers: Handlers }) {
+  const reduce = useReducedMotion();
   return (
     <button
-      className="focus-ring group/card relative flex w-full shrink-0 flex-col gap-2.5 rounded-lg border bg-card p-3 text-left shadow-xs transition-[box-shadow,border-color] duration-(--duration-fast) hover:border-border-strong hover:shadow-sm"
+      aria-keyshortcuts="Shift+ArrowLeft Shift+ArrowRight"
+      className={cn(
+        "focus-ring group/card relative flex w-full shrink-0 cursor-grab flex-col gap-2.5 rounded-lg border bg-card p-3 text-left shadow-xs transition-[box-shadow,border-color,opacity] duration-(--duration-fast) hover:border-border-strong hover:shadow-sm",
+        dragging && "border-dashed opacity-40 shadow-none",
+      )}
       data-deal={d.id}
       type="button"
+      {...handlers}
     >
       <CardBody deal={d} money={money} q={q} today={today} />
+      {cheer && (
+        <span aria-hidden className="pointer-events-none absolute inset-0">
+          <motion.span
+            animate={{ opacity: [0, 1, 0] }}
+            className="absolute -inset-px rounded-lg ring-2 ring-success/60"
+            initial={{ opacity: 0 }}
+            transition={{ duration: 1.2, ease: ease.out, times: [0, 0.2, 1] }}
+          />
+          {!reduce &&
+            BURST.map((deg, i) => (
+              <motion.span
+                animate={{ opacity: [0, 1, 0], scale: [0.4, 1, 0.6], x: Math.cos((deg * Math.PI) / 180) * 26, y: Math.sin((deg * Math.PI) / 180) * 26 }}
+                className={cn("absolute top-5 left-7 size-1.5 rounded-full", i % 2 ? "bg-primary" : "bg-success")}
+                initial={{ opacity: 0, scale: 0.4, x: 0, y: 0 }}
+                key={deg}
+                transition={{ delay: 0.05, duration: 0.7, ease: ease.out }}
+              />
+            ))}
+        </span>
+      )}
     </button>
+  );
+}
+
+const LOST_REASONS = ["Price", "Went elsewhere", "Too far", "Timing", "Size didn't fit", "No response"];
+
+/** Asks why a deal was lost before it moves. 1–6 pick a reason, Enter confirms. */
+function LostAsk({ deal, onCancel, onConfirm }: { deal: Deal; onCancel: () => void; onConfirm: (reason: string, note: string) => void }) {
+  const [reason, setReason] = React.useState<string | null>(null);
+  const [note, setNote] = React.useState("");
+  return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+    <div
+      aria-label={`Why was ${deal.company} lost?`}
+      className="flex flex-col gap-2.5 rounded-xl border bg-popover p-3 shadow-lg outline-none"
+      onKeyDown={(e) => {
+        if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
+        e.stopPropagation();
+        const typing = e.target instanceof HTMLInputElement;
+        if (e.key === "Escape") onCancel();
+        else if (e.key === "Enter" && reason) {
+          e.preventDefault();
+          onConfirm(reason, note.trim());
+        } else if (!typing && /^[1-6]$/.test(e.key)) setReason(LOST_REASONS[Number(e.key) - 1]);
+      }}
+      ref={focusOnMount}
+      role="dialog"
+      tabIndex={-1}
+    >
+      <p className="font-medium text-sm">
+        Why was <span className="text-foreground">{deal.company}</span> lost?
+      </p>
+      <div className="flex flex-wrap gap-1.5">
+        {LOST_REASONS.map((r, i) => (
+          <button
+            aria-pressed={reason === r}
+            className={cn(
+              "focus-ring inline-flex h-7 items-center gap-1.5 rounded-full border px-2 text-xs transition-colors duration-(--duration-fast)",
+              reason === r ? "border-destructive/50 bg-destructive/8 text-foreground" : "text-muted-foreground hover:border-border-strong hover:text-foreground",
+            )}
+            key={r}
+            onClick={() => setReason(r)}
+            type="button"
+          >
+            <span className="font-mono text-2xs opacity-60">{i + 1}</span>
+            {r}
+          </button>
+        ))}
+      </div>
+      <Input aria-label="Note" onChange={(e) => setNote(e.target.value)} placeholder="Add a note" size="sm" value={note} />
+      <div className="flex justify-end gap-1.5">
+        <Button onClick={onCancel} size="sm" variant="ghost">
+          Keep it open
+        </Button>
+        <Button disabled={!reason} onClick={() => reason && onConfirm(reason, note.trim())} size="sm" variant="destructive">
+          Mark lost
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** After a win: when do they move in? */
+function WonAsk({ deal, money, today, onPick, onLater }: { deal: Deal; money: (n: number) => string; today: string; onPick: (date: string) => void; onLater: () => void }) {
+  const [date, setDate] = React.useState(deal.start > today ? deal.start : nextMonday(today));
+  return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+    <div
+      aria-label={`${deal.company} won. Pick a move-in date.`}
+      className="flex flex-col gap-3 rounded-xl border bg-popover p-3 shadow-lg outline-none"
+      onKeyDown={(e) => {
+        if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
+        e.stopPropagation();
+        if (e.key === "Escape") onLater();
+      }}
+      ref={focusOnMount}
+      role="dialog"
+      tabIndex={-1}
+    >
+      <div className="flex items-start gap-2.5">
+        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-success/12 text-success-foreground">
+          <TrophyIcon className="size-4" />
+        </span>
+        <div className="min-w-0">
+          <p className="truncate font-medium text-sm">{deal.company} signed</p>
+          <p className="text-muted-foreground text-xs tabular-nums">
+            {money(deal.monthly)}/mo · {deal.seats} seats · {deal.location}
+          </p>
+        </div>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <span className="text-muted-foreground text-xs">Move-in</span>
+        <DatePick onChange={setDate} options={moveInOptions(deal, today)} today={today} value={date} />
+      </div>
+      <div className="flex justify-end gap-1.5">
+        <Button onClick={onLater} size="sm" variant="ghost">
+          Later
+        </Button>
+        <Button onClick={() => onPick(date)} size="sm">
+          Move in {shortDay(date)}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** A few likely days as chips, and a calendar for any other. */
+function DatePick({ value, onChange, options, today, label = "Pick a date" }: { value: string; onChange: (date: string) => void; options: { date: string; label: string }[]; today: string; label?: string }) {
+  const [open, setOpen] = React.useState(false);
+  const custom = !options.some((o) => o.date === value);
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      {options.map((o) => (
+        <button
+          aria-pressed={o.date === value}
+          className={cn(
+            "focus-ring inline-flex h-6 items-center rounded-md border px-2 text-xs transition-colors duration-(--duration-fast)",
+            o.date === value ? "border-primary/50 bg-selected text-foreground" : "text-muted-foreground hover:border-border-strong hover:text-foreground",
+          )}
+          key={o.date}
+          onClick={() => onChange(o.date)}
+          title={weekDay(o.date)}
+          type="button"
+        >
+          {o.label}
+        </button>
+      ))}
+      <Popover onOpenChange={setOpen} open={open}>
+        <PopoverTrigger
+          render={
+            <button
+              aria-label={label}
+              className={cn(
+                "focus-ring inline-flex h-6 items-center gap-1 rounded-md border px-1.5 text-xs transition-colors duration-(--duration-fast)",
+                custom ? "border-primary/50 bg-selected text-foreground" : "text-muted-foreground hover:border-border-strong hover:text-foreground",
+              )}
+              type="button"
+            />
+          }
+        >
+          <CalendarIcon className="size-3" />
+          {custom && shortDay(value)}
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-auto p-0">
+          <Calendar
+            defaultMonth={value.slice(0, 7)}
+            min={today}
+            mode="single"
+            onValueChange={(v) => {
+              if (typeof v === "string") {
+                onChange(v);
+                setOpen(false);
+              }
+            }}
+            today={today}
+            value={value}
+          />
+        </PopoverContent>
+      </Popover>
+    </div>
   );
 }
 
@@ -348,7 +838,7 @@ function CardBody({ deal: d, money, q, today }: { deal: Deal; money: (n: number)
 }
 
 /** Committed, weighted and best case for the next three months, against target. */
-function Forecast({ currency, deals, money, targets, today }: { currency: string; deals: Deal[]; money: (n: number) => string; targets: Record<string, number>; today: string }) {
+function Forecast({ currency, deals, money, preview, targets, today }: { currency: string; deals: Deal[]; money: (n: number) => string; preview: boolean; targets: Record<string, number>; today: string }) {
   const reduce = useReducedMotion();
   const format = React.useMemo<Intl.NumberFormatOptions>(() => ({ currency, maximumFractionDigits: 0, style: "currency" }), [currency]);
   const first = addMonths(today.slice(0, 7), 1);
@@ -370,7 +860,7 @@ function Forecast({ currency, deals, money, targets, today }: { currency: string
   const move = reduce ? { duration: 0 } : { duration: duration.panel, ease: ease.out };
 
   return (
-    <div aria-label="Forecast" className="grid grid-cols-1 divide-y border-b sm:grid-cols-3 sm:divide-x sm:divide-y-0" role="group">
+    <div aria-label="Forecast" className={cn("grid grid-cols-1 divide-y border-b transition-colors duration-(--duration-base) sm:grid-cols-3 sm:divide-x sm:divide-y-0", preview && "bg-selected/40")} role="group">
       {months.map((m) => {
         const pct = m.target ? Math.round((m.weighted / m.target) * 100) : 0;
         const hit = m.target > 0 && m.weighted >= m.target;
@@ -422,4 +912,9 @@ function Highlight({ text, q }: { text: string; q: string }) {
       {text.slice(i + q.length)}
     </>
   );
+}
+
+/** Moves focus into a question as it opens, so its keys reach it. */
+function focusOnMount(el: HTMLElement | null) {
+  el?.focus({ preventScroll: true });
 }

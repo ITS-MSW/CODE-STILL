@@ -23,6 +23,7 @@ import OpsDashboardPreview from "../previews/screens/ops-dashboard";
 import FinanceDashboardPreview from "../previews/screens/finance-dashboard";
 import AgentApprovalsPreview from "../previews/screens/agent-approvals";
 import SpacePlannerPreview from "../previews/screens/space-planner";
+import MemberPortalPreview from "../previews/screens/member-portal";
 import SalesPipelinePreview from "../previews/screens/sales-pipeline";
 import InvoiceEditorPreview from "../previews/screens/invoice-editor";
 import HelpCenterPreview from "../previews/screens/help-center";
@@ -69,4 +70,5 @@ export const screens: Entry[] = [
   { Preview: SalesPipelinePreview, aka: ["crm", "deals", "kanban", "pipeline", "forecast", "leads"], category: "Work", dependencies: ["motion"], description: "Deals from lead to won: drag between stages, a live three-month forecast, a deal panel with next steps and tours, and undo.", files: screen("sales-pipeline"), layout: "fill", name: "Sales Pipeline", noWorstCase: true, section: "screens", size: "full", slug: "sales-pipeline" },
   { Preview: InvoiceEditorPreview, aka: ["invoice", "billing", "credit note", "vat", "reverse charge", "instalments"], category: "Finance", dependencies: ["motion"], description: "An invoice or credit note beside the member's live copy, with VAT rules, unbilled usage, instalments and a deliberate send.", files: screen("invoice-editor"), layout: "fill", name: "Invoice Editor", noWorstCase: true, section: "screens", size: "full", slug: "invoice-editor" },
   { Preview: SpacePlannerPreview, aka: ["floor plan", "desks", "seating", "occupancy", "space management", "office map"], category: "Bookings", dependencies: ["motion"], description: "A live floor plan: who sits where, drag members onto desks, pick many with a lasso, find desks together and let offices, with undo.", files: screen("space-planner"), layout: "fill", name: "Space Planner", noWorstCase: true, section: "screens", size: "full", slug: "space-planner" },
+  { Preview: MemberPortalPreview, aka: ["member app", "customer portal", "self-service", "guests", "room booking", "team"], category: "Account", dependencies: ["motion"], description: "A member company's own portal: what's next, room hours, booking rooms, guests checking in live, team desks and billing.", files: screen("member-portal"), layout: "fill", name: "Member Portal", noWorstCase: true, section: "screens", size: "full", slug: "member-portal" },
 ];

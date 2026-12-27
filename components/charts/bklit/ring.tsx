@@ -2,6 +2,7 @@
 
 import { type MotionValue, m, useTransform } from "motion/react";
 import { memo, useCallback } from "react";
+import { duration, ease } from "@/lib/motion";
 import { arcPath } from "./arc-path";
 import {
   getRingHitRadii,
@@ -24,6 +25,30 @@ export interface RingProps {
   animate?: boolean;
   showGlow?: boolean;
   lineCap?: RingLineCap;
+  /**
+   * Caesura gap: while another ring is hovered, this one steps this many px
+   * away from it (inner rings in, outer rings out), and the hovered ring
+   * holds still instead of growing. Default: 0 (off)
+   */
+  hoverGap?: number;
+  /** Opacity of the rings that are not hovered. Default: 0.35 */
+  fadedOpacity?: number;
+  /** Called when the ring is clicked. */
+  onSelect?: (index: number) => void;
+}
+
+/** A ring's scale for the Caesura gap: hovered holds, neighbours step aside. */
+function ringGapScale(
+  index: number,
+  hoveredIndex: number | null,
+  gap: number,
+  midRadius: number
+): number {
+  if (hoveredIndex === null || hoveredIndex === index || midRadius <= 0) {
+    return 1;
+  }
+  const away = index > hoveredIndex ? gap : -gap;
+  return Math.max(0, midRadius + away) / midRadius;
 }
 
 function ringHoverScale(isHovered: boolean, isPushedOut: boolean): number {
@@ -112,6 +137,9 @@ export const Ring = memo(function Ring({
   animate = true,
   showGlow = true,
   lineCap = "round",
+  hoverGap = 0,
+  fadedOpacity = 0.35,
+  onSelect,
 }: RingProps) {
   const {
     data,
@@ -222,13 +250,29 @@ export const Ring = memo(function Ring({
           cornerRadius
         );
 
-  const hoverScale = ringHoverScale(isHovered, isPushedOut);
-  const layerOpacity = isFaded ? 0.35 : 1;
+  const gapOn = hoverGap > 0;
+  let hoverScale = ringHoverScale(isHovered, isPushedOut);
+  if (gapOn) {
+    hoverScale = reducedMotion
+      ? 1
+      : ringGapScale(
+          index,
+          hoveredIndex,
+          hoverGap,
+          (innerRadius + outerRadius) / 2
+        );
+  }
+  const layerOpacity = isFaded ? fadedOpacity : 1;
+  const scaleTransition = gapOn
+    ? { duration: duration.fast, ease: ease.out }
+    : { type: "spring" as const, stiffness: 400, damping: 25 };
   const enterDone =
     !animate || reducedMotion || (expandComplete && progressComplete);
 
   const groupStyle = {
     transformOrigin: "0px 0px",
+    // Scale about the chart's center so a ring steps straight in or out.
+    ...(gapOn ? { transformBox: "view-box" as const } : {}),
     filter: showGlow && isHovered ? `drop-shadow(0 0 12px ${color})` : "none",
   };
 
@@ -252,6 +296,7 @@ export const Ring = memo(function Ring({
     <path
       d={hitboxPath}
       fill="transparent"
+      onClick={onSelect ? () => onSelect(index) : undefined}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       style={{ cursor: "pointer" }}
@@ -268,7 +313,7 @@ export const Ring = memo(function Ring({
           pointerEvents="none"
           style={groupStyle}
           transition={{
-            scale: { type: "spring", stiffness: 400, damping: 25 },
+            scale: scaleTransition,
             opacity: { duration: 0.15 },
           }}
         >
@@ -310,7 +355,7 @@ export const Ring = memo(function Ring({
         pointerEvents="none"
         style={groupStyle}
         transition={{
-          scale: { type: "spring", stiffness: 400, damping: 25 },
+          scale: scaleTransition,
           opacity: { duration: 0.15 },
         }}
       >

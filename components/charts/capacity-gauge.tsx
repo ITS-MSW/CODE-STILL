@@ -19,6 +19,7 @@ export interface CapacityGaugeProps {
 }
 
 const R = 70;
+const count = (n: number) => n.toLocaleString("en-GB");
 const START = -210;
 const SWEEP = 240;
 const rad = (deg: number) => (deg * Math.PI) / 180;
@@ -39,7 +40,7 @@ export function CapacityGauge({ value, capacity, limit, defaultLimit, onLimitCha
   const [mark, setMark] = useControllableState({ defaultValue: defaultLimit ?? Math.round(capacity * 0.85), onChange: onLimitChange, value: limit });
   const svgRef = React.useRef<SVGSVGElement>(null);
   const dragging = React.useRef(false);
-  const angle = (n: number) => START + (Math.min(capacity, Math.max(0, n)) / capacity) * SWEEP;
+  const angle = (n: number) => START + (capacity > 0 ? Math.min(capacity, Math.max(0, n)) / capacity : 0) * SWEEP;
 
   const fromPointer = (event: React.PointerEvent) => {
     const box = svgRef.current?.getBoundingClientRect();
@@ -71,10 +72,12 @@ export function CapacityGauge({ value, capacity, limit, defaultLimit, onLimitCha
         ref={svgRef}
         viewBox="-90 -90 180 150"
       >
-        <path className="fill-none stroke-muted" d={arcPath(START, START + SWEEP)} strokeLinecap="round" strokeWidth={12} />
+        {/* Ink track, violet value; amber once it is past the busy line. */}
+        <path className="fill-none" d={arcPath(START, START + SWEEP)} stroke="var(--chart-ink-3)" strokeLinecap="round" strokeWidth={12} />
         <path
-          className={cn("fill-none transition-[stroke] duration-(--duration-slow)", over ? "stroke-warning" : "stroke-chart-1")}
+          className={cn("fill-none transition-[stroke] duration-(--duration-slow)", over && "stroke-warning")}
           d={arcPath(START, Math.max(START + 0.5, angle(value)))}
+          stroke={over ? undefined : "var(--chart-focus)"}
           strokeLinecap="round"
           strokeWidth={12}
         />
@@ -104,16 +107,16 @@ export function CapacityGauge({ value, capacity, limit, defaultLimit, onLimitCha
           <circle className="fill-background stroke-foreground" cx={nx} cy={ny} r={5} strokeWidth={1.5} />
         </g>
         <text className="fill-foreground font-semibold text-[26px] tabular-nums" textAnchor="middle" y={4}>
-          {Math.round((value / capacity) * 100)}%
+          {capacity > 0 ? Math.round((value / capacity) * 100) : 0}%
         </text>
-        <text className="fill-muted-foreground text-[9px]" textAnchor="middle" y={20}>
-          {value} of {capacity} {noun[1]}
+        <text className="fill-muted-foreground text-[9px] tabular-nums" textAnchor="middle" y={20}>
+          {count(value)} of {count(capacity)} {noun[1]}
         </text>
       </svg>
       <p aria-live="polite" className={cn("text-center text-xs transition-colors", over ? "text-warning" : "text-muted-foreground")}>
         {over
-          ? `${value - mark} past your busy line of ${mark}`
-          : `${mark - value} ${mark - value === 1 ? noun[0] : noun[1]} before it counts as busy`}
+          ? `${count(value - mark)} past your busy line of ${count(mark)}`
+          : `${count(mark - value)} ${mark - value === 1 ? noun[0] : noun[1]} before it counts as busy`}
       </p>
     </div>
   );

@@ -22,6 +22,7 @@ import AccountSetupPreview from "../previews/screens/account-setup";
 import OpsDashboardPreview from "../previews/screens/ops-dashboard";
 import FinanceDashboardPreview from "../previews/screens/finance-dashboard";
 import AgentApprovalsPreview from "../previews/screens/agent-approvals";
+import PaymentsPreview from "../previews/screens/payments";
 import AgentSetupPreview from "../previews/screens/agent-setup";
 import type { Entry } from "../types";
 
@@ -53,4 +54,5 @@ export const screens: Entry[] = [
   { Preview: FinanceDashboardPreview, aka: ["revenue", "mrr", "bridge", "waterfall", "runway", "finance"], category: "Dashboards", dependencies: ["motion"], description: "Monthly revenue as a bridge you can open into members, the biggest payers, and a forecast you shape with growth and churn, with runway and CSV.", files: screen("finance-dashboard"), layout: "fill", name: "Finance Dashboard", noWorstCase: true, section: "screens", size: "full", slug: "finance-dashboard" },
   { Preview: AgentApprovalsPreview, aka: ["approvals", "human in the loop", "review queue", "agents"], category: "AI", dependencies: ["motion"], description: "What agents are waiting on you for: approve, reject with a reason, edit, snooze or pick a batch, and let an agent do one kind of thing without asking.", files: screen("agent-approvals"), layout: "fill", name: "Agent Approvals", noWorstCase: true, section: "screens", size: "full", slug: "agent-approvals" },
   { Preview: AgentSetupPreview, aka: ["agent builder", "permissions", "tools", "dry run", "agents"], category: "AI", dependencies: ["motion"], description: "Set up an agent in five sections, hear its tone, cap what it sends and spends, and play a dry run against the setup before publishing the changes.", files: screen("agent-setup"), layout: "fill", name: "Agent Setup", noWorstCase: true, section: "screens", size: "full", slug: "agent-setup" },
+  { Preview: PaymentsPreview, aka: ["charges", "refunds", "disputes", "transactions", "stripe"], category: "Finance", dependencies: ["motion"], description: "Payments from members: refund all or part with a reason, retry a failed charge, answer a dispute with evidence, export, and watch new payments arrive.", files: screen("payments"), layout: "fill", name: "Payments", noWorstCase: true, section: "screens", size: "full", slug: "payments" },
 ];

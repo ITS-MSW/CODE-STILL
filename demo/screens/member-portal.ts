@@ -112,6 +112,7 @@ export const memberPortal: Omit<MemberPortalProps, "className"> = {
     { card: "active", desk: "R2-04", email: "priya@vistula.dev", id: "p4", name: "Priya Raman", role: "member" },
     { card: "requested", desk: "R2-05", email: "mateo@vistula.dev", id: "p5", name: "Mateo García", role: "member" },
     { card: "none", email: "jonas@vistula.dev", id: "p6", name: "Jonas Weber", role: "member" },
+    { card: "none", desk: "R2-06", email: "lena.nowak@vistula.dev", id: "p7", invited: true, name: "Lena Nowak", role: "member" },
   ],
   today: "2026-12-27",
   you: "p1",

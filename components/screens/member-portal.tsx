@@ -13,16 +13,20 @@ import {
   ChevronsUpDownIcon,
   ChevronDownIcon,
   CreditCardIcon,
+  EllipsisIcon,
+  KeyRoundIcon,
   DownloadIcon,
   HouseIcon,
   InfoIcon,
   MonitorIcon,
   MapPinIcon,
   PartyPopperIcon,
+  PlusIcon,
   ReceiptIcon,
   SendIcon,
   Trash2Icon,
   TriangleAlertIcon,
+  UserMinusIcon,
   UserPlusIcon,
   UserRoundCheckIcon,
   UsersIcon,
@@ -31,9 +35,10 @@ import {
 import { Field, FieldError, FieldLabel } from "@/components/base/field";
 import { Input } from "@/components/base/input";
 import { Kbd } from "@/components/base/kbd";
-import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/base/menu";
+import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from "@/components/base/menu";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import { StatusPill, type StatusTone } from "@/components/base/status-pill";
+import { Switch } from "@/components/base/switch";
 import { duration, ease, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -171,11 +176,12 @@ export interface MemberPortalProps {
   className?: string;
 }
 
-type SectionId = "home" | "book" | "guests" | "billing";
+type SectionId = "home" | "book" | "guests" | "team" | "billing";
 const SECTIONS: { id: SectionId; label: string; icon: typeof HouseIcon }[] = [
   { icon: HouseIcon, id: "home", label: "Home" },
   { icon: CalendarClockIcon, id: "book", label: "Book a room" },
   { icon: UserRoundCheckIcon, id: "guests", label: "Guests" },
+  { icon: UsersIcon, id: "team", label: "Team" },
   { icon: ReceiptIcon, id: "billing", label: "Billing" },
 ];
 
@@ -252,11 +258,13 @@ function monthHours(m: string, allowance: number, spent: Record<string, number>,
 }
 
 /**
- * The portal a member company uses: what's next today and this week,
- * room hours left as a gauge, building notices, and billing in plain
- * words with invoices to open and download. Number keys switch sections.
+ * The portal a member company uses at its workspace: what's next today
+ * and this week, room hours left as a gauge, building notices; booking
+ * rooms against the month's hours; guests who check in live; the team
+ * with desks, access cards and roles; and billing in plain words.
+ * Keys: 1 to 5 switch sections, B books a room, G adds a guest.
  */
-export function MemberPortal({ company, you, team, locations, rooms, bookings: startBookings, busy, spent, guests: startGuests, checkIns = NO_CHECK_INS, events, notices: startNotices, invoices, card, currency, today, now, className }: MemberPortalProps) {
+export function MemberPortal({ company: plan, you, team: startTeam, locations, rooms, bookings: startBookings, busy, spent, guests: startGuests, checkIns = NO_CHECK_INS, events, notices: startNotices, invoices, card: startCard, currency, today, now, className }: MemberPortalProps) {
   const reduce = useReducedMotion();
   const root = React.useRef<HTMLDivElement>(null);
   const [section, setSection] = React.useState<SectionId>("home");
@@ -264,6 +272,10 @@ export function MemberPortal({ company, you, team, locations, rooms, bookings: s
   const [notices, setNotices] = React.useState(startNotices);
   const [guests, setGuests] = React.useState(startGuests);
   const [inviting, setInviting] = React.useState(false);
+  const [team, setTeam] = React.useState(startTeam);
+  const [desks, setDesks] = React.useState(plan.desks);
+  const [card, setCard] = React.useState(startCard);
+  const company = { ...plan, desks, monthly: plan.monthly + (desks.length - plan.desks.length) * plan.deskPrice };
   const [going, setGoing] = React.useState<Set<string>>(new Set());
   const [toast, setToast] = React.useState<Toast | null>(null);
   React.useEffect(() => {
@@ -297,7 +309,8 @@ export function MemberPortal({ company, you, team, locations, rooms, bookings: s
   };
 
   const onKey = (e: React.KeyboardEvent) => {
-    const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea, select, [contenteditable]");
+    // Keys typed in a field or an open menu (portalled, but still bubbling here) are theirs.
+    const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea, select, [contenteditable], [role=menu]");
     if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
     const n = Number(e.key);
     if (n >= 1 && n <= SECTIONS.length) {
@@ -322,7 +335,7 @@ export function MemberPortal({ company, you, team, locations, rooms, bookings: s
   const hoursFor = (m: string, list = bookings) => monthHours(m, company.roomHours, spent, list, rooms, today, now);
 
   const nextInvoice = invoices.filter((i) => i.status !== "paid").toSorted((a, b) => a.date.localeCompare(b.date))[0];
-  const nextAmount = nextInvoice ? nextInvoice.amount + hours.extra : 0;
+  const nextAmount = nextInvoice ? nextInvoice.amount + hours.extra + (company.monthly - plan.monthly) : 0;
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
@@ -357,7 +370,15 @@ export function MemberPortal({ company, you, team, locations, rooms, bookings: s
             );
           })}
         </div>
-        <div className="mt-auto flex items-center gap-2 rounded-lg px-1.5 py-1">
+        <div className="mt-auto flex flex-col gap-1.5 px-2 text-muted-foreground text-xs">
+          <span className="flex items-center gap-1.5">
+            <Kbd>B</Kbd> Book a room
+          </span>
+          <span className="flex items-center gap-1.5">
+            <Kbd>G</Kbd> Add a guest
+          </span>
+        </div>
+        <div className="flex items-center gap-2 rounded-lg border-t px-1.5 pt-3">
           <GradientAvatar name={me.name} size="md" />
           <div className="min-w-0">
             <p className="truncate font-medium text-sm">{me.name}</p>
@@ -472,7 +493,45 @@ export function MemberPortal({ company, you, team, locations, rooms, bookings: s
                 today={today}
               />
             )}
-            {section === "billing" && <BillingView card={card} company={company} hours={hours} invoices={invoices} money={money} nextAmount={nextAmount} onSay={say} team={team} today={today} />}
+            {section === "team" && (
+              <TeamView
+                company={company}
+                me={me}
+                money={money}
+                onAddDesk={() => {
+                  const label = `${desks[0]?.split("-")[0] ?? "D"}-${String(desks.length + 1).padStart(2, "0")}`;
+                  setDesks((all) => [...all, label]);
+                  say(`Desk ${label} added · ${money(plan.deskPrice)} a month from your next invoice`, () => {
+                    setDesks((all) => all.filter((d) => d !== label));
+                    setTeam((all) => all.map((p) => (p.desk === label ? { ...p, desk: undefined } : p)));
+                  });
+                  return label;
+                }}
+                onTeam={(next, text, undoable = true) => {
+                  const before = team;
+                  setTeam(next);
+                  say(text, undoable ? () => setTeam(before) : undefined);
+                }}
+                team={team}
+              />
+            )}
+            {section === "billing" && (
+              <BillingView
+                card={card}
+                company={company}
+                hours={hours}
+                invoices={invoices}
+                money={money}
+                nextAmount={nextAmount}
+                onCard={(c) => {
+                  setCard(c);
+                  say(`${c.brand} ending ${c.last4} is now on file`);
+                }}
+                onSay={say}
+                team={team}
+                today={today}
+              />
+            )}
           </div>
         </ContentSwap>
       </div>
@@ -481,9 +540,9 @@ export function MemberPortal({ company, you, team, locations, rooms, bookings: s
         {toast && (
           <motion.div
             animate={{ opacity: 1, y: 0 }}
-            className="absolute bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md"
-            exit={{ opacity: 0, transition: { duration: duration.fast }, y: 6 }}
-            initial={reduce ? false : { opacity: 0, y: 6 }}
+            className="absolute left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md max-md:bottom-4 md:top-4"
+            exit={{ opacity: 0, transition: { duration: duration.fast }, y: -6 }}
+            initial={reduce ? false : { opacity: 0, y: -6 }}
             key={toast.id}
             role="status"
             transition={{ duration: duration.base, ease: ease.out }}
@@ -1412,6 +1471,363 @@ function GuestsView({
   );
 }
 
+type PersonDraft = { email: string; role: PortalPerson["role"]; desk: boolean };
+
+/**
+ * The people on the plan: who has a desk and an access card, and who
+ * is an admin. Invite by email, checked against the desks the plan pays
+ * for; when they are all taken, invite without one or add a desk.
+ * Removing someone frees their desk, with undo.
+ */
+function TeamView({
+  team,
+  me,
+  company,
+  money,
+  onTeam,
+  onAddDesk,
+}: {
+  team: PortalPerson[];
+  me: PortalPerson;
+  company: PortalCompany;
+  money: Money;
+  onTeam: (next: PortalPerson[], text: string, undoable?: boolean) => void;
+  onAddDesk: () => string;
+}) {
+  const still = useReducedMotion();
+  const tween = useTween();
+  const [draft, setDraft] = React.useState<PersonDraft>({ desk: true, email: "", role: "member" });
+  const [tried, setTried] = React.useState(false);
+  const [hot, setHot] = React.useState<string | null>(null);
+  const counter = React.useRef(1);
+  const taken = new Map(team.filter((p) => p.desk).map((p) => [p.desk as string, p]));
+  const free = company.desks.filter((d) => !taken.has(d));
+  const admins = team.filter((p) => p.role === "admin" && !p.invited).length;
+  const email = draft.email.trim().toLowerCase();
+  const error = !email ? "Add their work email" : !EMAIL.test(email) ? "That doesn't look like an email" : team.some((p) => p.email === email) ? "Already on the team" : "";
+  const noDesk = draft.desk && free.length === 0;
+  const sorted = team.toSorted((a, b) => Number(!!a.invited) - Number(!!b.invited) || a.name.localeCompare(b.name));
+
+  const patch = (id: string, fn: (p: PortalPerson) => PortalPerson, text: string, undoable = true) => onTeam(team.map((p) => (p.id === id ? fn(p) : p)), text, undoable);
+  const invite = (e: React.FormEvent) => {
+    e.preventDefault();
+    setTried(true);
+    if (error || noDesk) return;
+    const local = email.split("@")[0];
+    const name = local
+      .split(/[._-]/)
+      .filter(Boolean)
+      .map((w) => w[0].toUpperCase() + w.slice(1))
+      .join(" ");
+    onTeam([...team, { card: "none", desk: draft.desk ? free[0] : undefined, email, id: `np${counter.current++}`, invited: true, name, role: draft.role }], `Invite sent to ${email}`);
+    setDraft({ desk: true, email: "", role: "member" });
+    setTried(false);
+  };
+  const setRole = (p: PortalPerson, role: PortalPerson["role"]) => {
+    if (role === p.role) return;
+    if (role === "member" && admins <= 1 && !p.invited) return onTeam(team, `${company.name} needs at least one admin`, false);
+    patch(p.id, (x) => ({ ...x, role }), `${firstName(p.name)} is now ${role === "admin" ? "an admin" : "a member"}`);
+  };
+
+  return (
+    <>
+      <header className="flex flex-col gap-1">
+        <h1 className="font-semibold text-2xl tracking-tight">Team</h1>
+        <p className="text-muted-foreground text-sm tabular-nums">
+          {team.filter((p) => !p.invited).length} people · {taken.size} of {company.desks.length} desks · {free.length} free
+        </p>
+      </header>
+
+      <section aria-label="Desks" className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+        <div className="flex items-center justify-between">
+          <h2 className="font-medium text-sm">Desks at {company.location}</h2>
+          <CaesuraButton done="Desk added" onAct={() => onAddDesk()} pending="Adding a desk" size="sm" variant="default">
+            <PlusIcon className="size-3.5" /> Add a desk · {money(company.deskPrice)}/mo
+          </CaesuraButton>
+        </div>
+        <div className="grid grid-cols-4 gap-2 sm:grid-cols-8">
+          <AnimatePresence initial={false}>
+            {company.desks.map((d) => {
+              const p = taken.get(d);
+              return (
+                <motion.div
+                  animate={{ opacity: 1, scale: 1 }}
+                  className={cn(
+                    "flex h-16 flex-col items-center justify-center gap-1 rounded-lg border text-2xs transition-[background-color,border-color] duration-(--duration-fast)",
+                    p ? "bg-background" : "border-dashed text-muted-foreground",
+                    p && hot === p.id && "border-primary/50 bg-primary/6",
+                  )}
+                  initial={still ? false : { opacity: 0, scale: 0.9 }}
+                  key={d}
+                  onPointerEnter={() => p && setHot(p.id)}
+                  onPointerLeave={() => setHot(null)}
+                  title={p ? `${d} · ${p.name}` : `${d} · free`}
+                  transition={still ? { duration: 0 } : spring.snappy}
+                >
+                  {p ? <GradientAvatar className={cn(p.invited && "opacity-50")} name={p.name} size="md" /> : <span className="size-6 rounded-full border border-dashed" />}
+                  <span className="font-mono tabular-nums">{d}</span>
+                </motion.div>
+              );
+            })}
+          </AnimatePresence>
+        </div>
+      </section>
+
+      <form aria-label="Invite a teammate" className="flex flex-col gap-3 rounded-xl border bg-card p-4" noValidate onSubmit={invite}>
+        <div className="flex flex-wrap items-end gap-3">
+          <Field className="min-w-56 flex-1" invalid={tried && !!error}>
+            <FieldLabel>Invite a teammate</FieldLabel>
+            <Input
+              onChange={(e) => {
+                setDraft((d) => ({ ...d, email: e.target.value }));
+                if (tried) setTried(false);
+              }}
+              placeholder="name@vistula.dev"
+              type="email"
+              value={draft.email}
+            />
+          </Field>
+          <SegmentedControl aria-label="Role" onValueChange={(v) => v && setDraft((d) => ({ ...d, role: v as PortalPerson["role"] }))} value={draft.role}>
+            <SegmentedControlItem value="member">Member</SegmentedControlItem>
+            <SegmentedControlItem value="admin">Admin</SegmentedControlItem>
+          </SegmentedControl>
+          <span className="flex h-7 items-center gap-2 text-sm">
+            <Switch checked={draft.desk} id="portal-invite-desk" onCheckedChange={(on) => setDraft((d) => ({ ...d, desk: on }))} />
+            <label htmlFor="portal-invite-desk">Give a desk</label>
+          </span>
+          <Button type="submit">
+            <UserPlusIcon className="size-3.5" /> Invite
+          </Button>
+        </div>
+        <AnimatePresence initial={false} mode="popLayout">
+          {tried && error ? (
+            <motion.p animate={{ opacity: 1 }} className="text-destructive-foreground text-xs" exit={{ opacity: 0 }} initial={{ opacity: 0 }} key="error" transition={tween(duration.fast)}>
+              {error}
+            </motion.p>
+          ) : noDesk ? (
+            <motion.div animate={{ opacity: 1, y: 0 }} className="flex flex-wrap items-center gap-2 rounded-lg bg-warning/10 p-2.5 text-sm" exit={{ opacity: 0 }} initial={still ? false : { opacity: 0, y: -4 }} key="full" transition={tween(duration.base)}>
+              <TriangleAlertIcon className="size-4 text-warning-foreground" />
+              <span className="flex-1">All {company.desks.length} desks are taken.</span>
+              <Button onClick={() => setDraft((d) => ({ ...d, desk: false }))} size="xs" variant="outline">
+                Invite without a desk
+              </Button>
+              <CaesuraButton done="Desk added" onAct={() => onAddDesk()} pending="Adding a desk" size="sm">
+                Add a desk · {money(company.deskPrice)}/mo
+              </CaesuraButton>
+            </motion.div>
+          ) : (
+            draft.desk &&
+            email && (
+              <motion.p animate={{ opacity: 1 }} className="text-muted-foreground text-xs" exit={{ opacity: 0 }} initial={{ opacity: 0 }} key="desk" transition={tween(duration.fast)}>
+                Gets desk {free[0]} · {free.length - 1} left after
+              </motion.p>
+            )
+          )}
+        </AnimatePresence>
+      </form>
+
+      <section aria-label="People" className="flex flex-col rounded-xl border bg-card">
+        <ul>
+          <AnimatePresence initial={false}>
+            {sorted.map((p) => {
+              const you = p.id === me.id;
+              return (
+                <motion.li
+                  animate={{ height: "auto", opacity: 1 }}
+                  className="overflow-hidden"
+                  exit={{ height: 0, opacity: 0 }}
+                  initial={{ height: 0, opacity: 0 }}
+                  key={p.id}
+                  layout={still ? false : "position"}
+                  onPointerEnter={() => setHot(p.id)}
+                  onPointerLeave={() => setHot(null)}
+                  transition={tween(duration.base)}
+                >
+                  <div className={cn("flex items-center gap-3 border-t px-4 py-2.5 transition-colors duration-(--duration-fast) first:border-t-0", hot === p.id && "bg-accent/40")}>
+                    <GradientAvatar className={cn(p.invited && "opacity-50")} name={p.name} size="lg" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium text-sm">
+                        {p.name}
+                        {you && <span className="font-normal text-muted-foreground"> (you)</span>}
+                      </p>
+                      <p className="truncate text-muted-foreground text-xs">{p.email}</p>
+                    </div>
+                    <span className="hidden w-16 shrink-0 font-mono text-muted-foreground text-xs sm:block">{p.desk ?? "No desk"}</span>
+                    <span className="hidden w-28 shrink-0 sm:block">
+                      {p.invited ? (
+                        <StatusPill tone="blue">Invite sent</StatusPill>
+                      ) : p.card === "active" ? (
+                        <StatusPill tone="green">Card active</StatusPill>
+                      ) : p.card === "requested" ? (
+                        <StatusPill tone="amber">Card on its way</StatusPill>
+                      ) : (
+                        <Button onClick={() => patch(p.id, (x) => ({ ...x, card: "requested" }), `Access card requested for ${firstName(p.name)}`)} size="xs" variant="outline">
+                          <KeyRoundIcon className="size-3" /> Request card
+                        </Button>
+                      )}
+                    </span>
+                    <Menu>
+                      <MenuTrigger render={<Button className="w-24 justify-between" size="sm" variant="ghost" />}>
+                        <span className="capitalize">{p.role}</span>
+                        <ChevronsUpDownIcon className="size-3.5 text-muted-foreground" />
+                      </MenuTrigger>
+                      <MenuContent align="end">
+                        <MenuRadioGroup onValueChange={(v) => setRole(p, v as PortalPerson["role"])} value={p.role}>
+                          <MenuRadioItem value="admin">Admin</MenuRadioItem>
+                          <MenuRadioItem value="member">Member</MenuRadioItem>
+                        </MenuRadioGroup>
+                      </MenuContent>
+                    </Menu>
+                    <Menu>
+                      <MenuTrigger render={<Button aria-label={`More for ${p.name}`} size="icon-sm" variant="ghost" />}>
+                        <EllipsisIcon className="size-3.5" />
+                      </MenuTrigger>
+                      <MenuContent align="end">
+                        <MenuGroup>
+                          <MenuGroupLabel>Desk</MenuGroupLabel>
+                          <MenuRadioGroup
+                            onValueChange={(v) => {
+                              const desk = v === "none" ? undefined : String(v);
+                              patch(p.id, (x) => ({ ...x, desk }), desk ? `${firstName(p.name)} moved to ${desk}` : `${firstName(p.name)} has no desk now`);
+                            }}
+                            value={p.desk ?? "none"}
+                          >
+                            {[...(p.desk ? [p.desk] : []), ...free].toSorted().map((d) => (
+                              <MenuRadioItem key={d} value={d}>
+                                {d}
+                              </MenuRadioItem>
+                            ))}
+                            <MenuRadioItem value="none">No desk</MenuRadioItem>
+                          </MenuRadioGroup>
+                        </MenuGroup>
+                        <MenuSeparator />
+                        {p.invited && (
+                          <MenuItem onSelect={() => onTeam(team, `Invite sent again to ${p.email}`, false)} value="resend">
+                            <SendIcon className="size-3.5" /> Resend invite
+                          </MenuItem>
+                        )}
+                        <MenuItem
+                          destructive
+                          disabled={you}
+                          onSelect={() => onTeam(team.filter((x) => x.id !== p.id), p.invited ? `Invite to ${p.email} withdrawn` : `${p.name} removed${p.desk ? `, ${p.desk} is free` : ""}`)}
+                          value="remove"
+                        >
+                          <UserMinusIcon className="size-3.5" /> {p.invited ? "Withdraw invite" : you ? "You can't remove yourself" : "Remove from team"}
+                        </MenuItem>
+                      </MenuContent>
+                    </Menu>
+                  </div>
+                </motion.li>
+              );
+            })}
+          </AnimatePresence>
+        </ul>
+      </section>
+    </>
+  );
+}
+
+const CARD_BRANDS: [RegExp, string][] = [
+  [/^4/, "Visa"],
+  [/^(5[1-5]|2[2-7])/, "Mastercard"],
+  [/^3[47]/, "Amex"],
+];
+
+/** The Luhn check every card number passes. */
+function luhn(digits: string) {
+  let sum = 0;
+  for (let i = 0; i < digits.length; i++) {
+    let d = Number(digits[digits.length - 1 - i]);
+    if (i % 2) d = d * 2 > 9 ? d * 2 - 9 : d * 2;
+    sum += d;
+  }
+  return digits.length >= 13 && sum % 10 === 0;
+}
+
+/**
+ * A new card in three fields: the number groups itself as you type and
+ * names its brand, the expiry takes MM/YY, the code 3 or 4 digits.
+ */
+function CardForm({ name, today, onSave, onCancel }: { name: string; today: string; onSave: (c: MemberPortalProps["card"]) => void; onCancel: () => void }) {
+  const [num, setNum] = React.useState("");
+  const [exp, setExp] = React.useState("");
+  const [cvc, setCvc] = React.useState("");
+  const [tried, setTried] = React.useState(false);
+  const digits = num.replace(/\D/g, "");
+  const brand = CARD_BRANDS.find(([re]) => re.test(digits))?.[1];
+  const [mm, yy] = exp.split("/");
+  const expires = mm && yy?.length === 2 ? `20${yy}-${mm.padStart(2, "0")}` : "";
+  const errors = {
+    cvc: /^\d{3,4}$/.test(cvc) ? "" : "3 or 4 digits",
+    exp: !expires || Number(mm) < 1 || Number(mm) > 12 ? "Use MM/YY" : expires < today.slice(0, 7) ? "That date has passed" : "",
+    num: luhn(digits) ? "" : "Check the number",
+  };
+  const ok = !errors.num && !errors.exp && !errors.cvc;
+  const esc = (e: React.KeyboardEvent) => {
+    if (e.key !== "Escape") return;
+    e.stopPropagation();
+    onCancel();
+  };
+  return (
+    <form
+      className="flex flex-col gap-3 border-t p-4"
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        setTried(true);
+        if (ok) onSave({ brand: brand ?? "Card", expires, last4: digits.slice(-4), name });
+      }}
+    >
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_6rem_5rem]">
+        <Field invalid={tried && !!errors.num}>
+          <FieldLabel>Card number</FieldLabel>
+          <div className="relative">
+            <Input
+              autoComplete="cc-number"
+              className="pr-24 font-mono tabular-nums"
+              inputMode="numeric"
+              onChange={(e) => setNum(e.target.value.replace(/\D/g, "").slice(0, 19).replace(/(\d{4})(?=\d)/g, "$1 "))}
+              onKeyDown={esc} placeholder="1234 1234 1234 1234"
+              ref={focusOnMount}
+              value={num}
+            />
+            <ContentSwap className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground text-xs" id={brand ?? "none"}>
+              {brand}
+            </ContentSwap>
+          </div>
+          {tried && errors.num && <FieldError match>{errors.num}</FieldError>}
+        </Field>
+        <Field invalid={tried && !!errors.exp}>
+          <FieldLabel>Expires</FieldLabel>
+          <Input
+            autoComplete="cc-exp"
+            className="font-mono tabular-nums"
+            inputMode="numeric"
+            onChange={(e) => {
+              const d = e.target.value.replace(/\D/g, "").slice(0, 4);
+              setExp(d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d);
+            }}
+            onKeyDown={esc} placeholder="MM/YY"
+            value={exp}
+          />
+          {tried && errors.exp && <FieldError match>{errors.exp}</FieldError>}
+        </Field>
+        <Field invalid={tried && !!errors.cvc}>
+          <FieldLabel>Code</FieldLabel>
+          <Input autoComplete="cc-csc" className="font-mono tabular-nums" inputMode="numeric" onChange={(e) => setCvc(e.target.value.replace(/\D/g, "").slice(0, 4))} onKeyDown={esc} placeholder="123" value={cvc} />
+          {tried && errors.cvc && <FieldError match>{errors.cvc}</FieldError>}
+        </Field>
+      </div>
+      <div className="flex justify-end gap-2">
+        <Button onClick={onCancel} type="button" variant="ghost">
+          Cancel
+        </Button>
+        <Button type="submit">Save card</Button>
+      </div>
+    </form>
+  );
+}
+
 function BillingView({
   company,
   team,
@@ -1422,12 +1838,14 @@ function BillingView({
   nextAmount,
   today,
   onSay,
+  onCard,
 }: {
   company: PortalCompany;
   team: PortalPerson[];
   hours: Hours;
   invoices: PortalInvoice[];
   card: MemberPortalProps["card"];
+  onCard: (c: MemberPortalProps["card"]) => void;
   money: Money;
   nextAmount: number;
   today: string;
@@ -1436,10 +1854,19 @@ function BillingView({
   const tween = useTween();
   const [open, setOpen] = React.useState<string | null>(null);
   const [got, setGot] = React.useState<Set<string>>(new Set());
+  const [editing, setEditing] = React.useState(false);
   const months = monthsBetween(today.slice(0, 7), card.expires);
   const expiring = months <= 1;
   const desksUsed = team.filter((p) => p.desk).length;
   const next = invoices.filter((i) => i.status !== "paid").toSorted((a, b) => a.date.localeCompare(b.date))[0];
+  const upcomingLines = (i: PortalInvoice) => {
+    const desks = nextAmount - i.amount - hours.extra;
+    return [
+      ...i.items,
+      ...(desks > 0 ? [{ amount: desks, label: `Extra desks × ${Math.round(desks / company.deskPrice)}` }] : []),
+      ...(hours.extra > 0 ? [{ amount: hours.extra, label: `Room hours over allowance, ${fmtDate(today, { month: "long" })} (${fmtHours(hours.over)})` }] : []),
+    ];
+  };
   const download = (i: PortalInvoice) =>
     new Promise<void>((done) =>
       setTimeout(() => {
@@ -1494,18 +1921,40 @@ function BillingView({
         </section>
       </div>
 
-      <section aria-label="Payment method" className={cn("flex items-center gap-3 rounded-xl border p-4", expiring ? "border-warning/30 bg-warning/8" : "bg-card")}>
-        <span className="grid h-9 w-12 shrink-0 place-items-center rounded-md border bg-background">
-          <CreditCardIcon className="size-4" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="font-medium text-sm">
-            {card.brand} ending {card.last4}
-          </p>
-          <p className={cn("text-xs", expiring ? "text-warning-foreground" : "text-muted-foreground")}>
-            {months < 0 ? "Expired" : months === 0 ? "Expires this month" : months === 1 ? "Expires next month" : "Expires"} · {card.expires.slice(5)}/{card.expires.slice(2, 4)}
-          </p>
+      <section aria-label="Payment method" className={cn("flex flex-col rounded-xl border transition-colors duration-(--duration-base)", expiring && !editing ? "border-warning/30 bg-warning/8" : "bg-card")}>
+        <div className="flex items-center gap-3 p-4">
+          <span className="grid h-9 w-12 shrink-0 place-items-center rounded-md border bg-background">
+            <CreditCardIcon className="size-4" />
+          </span>
+          <ContentSwap className="min-w-0 flex-1" id={card.last4}>
+            <p className="font-medium text-sm">
+              {card.brand} ending {card.last4}
+            </p>
+            <p className={cn("text-xs", expiring ? "text-warning-foreground" : "text-muted-foreground")}>
+              {months < 0 ? "Expired" : months === 0 ? "Expires this month" : months === 1 ? "Expires next month" : "Expires"} · {card.expires.slice(5)}/{card.expires.slice(2, 4)}
+            </p>
+          </ContentSwap>
+          {!editing && (
+            <Button onClick={() => setEditing(true)} size="sm" variant={expiring ? "default" : "outline"}>
+              {expiring ? "Update card" : "Change"}
+            </Button>
+          )}
         </div>
+        <AnimatePresence initial={false}>
+          {editing && (
+            <motion.div animate={{ height: "auto", opacity: 1 }} className="overflow-hidden" exit={{ height: 0, opacity: 0 }} initial={{ height: 0, opacity: 0 }} transition={tween(duration.slow)}>
+              <CardForm
+                name={card.name}
+                onCancel={() => setEditing(false)}
+                onSave={(c) => {
+                  setEditing(false);
+                  onCard(c);
+                }}
+                today={today}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
       </section>
 
       <section aria-label="Invoices" className="flex flex-col rounded-xl border bg-card">
@@ -1531,7 +1980,7 @@ function BillingView({
                   {expanded && (
                     <motion.div animate={{ height: "auto", opacity: 1 }} className="overflow-hidden" exit={{ height: 0, opacity: 0 }} initial={{ height: 0, opacity: 0 }} transition={tween(duration.base)}>
                       <dl className="mx-4 mb-3 ml-10 flex flex-col gap-1 rounded-lg bg-muted/50 p-3 text-sm">
-                        {(i.status === "upcoming" && hours.extra ? [...i.items, { amount: hours.extra, label: `Room hours over allowance, ${fmtDate(today, { month: "long" })} (${fmtHours(hours.over)})` }] : i.items).map((l) => (
+                        {(i.status === "upcoming" ? upcomingLines(i) : i.items).map((l) => (
                           <div className="flex justify-between gap-4" key={l.label}>
                             <dt className="text-muted-foreground">{l.label}</dt>
                             <dd className="tabular-nums">{money(l.amount)}</dd>

@@ -86,18 +86,71 @@ export interface SettingsProps {
   /** The saved form. Changes are held until Save. */
   values: SettingsValues;
   sessions: SettingsSession[];
-  passkeys: { id: string; name: string; added: string }[];
+  passkeys: SettingsPasskey[];
   members: SettingsMember[];
-  invites: { email: string; role: MemberRole; sent: string }[];
+  invites: SettingsInvite[];
   billing: { plan: string; price: string; seats: number; renews: string; card: string };
   invoices: { id: string; date: string; amount: string; status: "Paid" | "Refunded" | "Due" }[];
   timeZones: string[];
   /** Workspace addresses already in use. */
   takenSlugs: string[];
+  /** Section shown first, for restoring the view after a remount. */
+  initialSection?: SettingsSection;
+  /** A different section was opened. */
+  onSectionChange?: (section: SettingsSection) => void;
+  /** The form was saved: only the changed fields, then the whole saved form. */
+  onSave?: (changes: Partial<SettingsValues>, values: SettingsValues) => void | Promise<void>;
+  /** Devices were signed out (one, or every other device at once). */
+  onSignOut?: (sessionIds: string[]) => void | Promise<void>;
+  /** A sign-out was undone: these sessions are back. */
+  onSignOutUndo?: (sessions: SettingsSession[]) => void | Promise<void>;
+  /** A passkey was added. */
+  onAddPasskey?: (passkey: SettingsPasskey) => void | Promise<void>;
+  /** A passkey was removed. */
+  onRemovePasskey?: (passkeyId: string) => void | Promise<void>;
+  /** A passkey removal was undone: the passkey is back. */
+  onRemovePasskeyUndo?: (passkey: SettingsPasskey) => void | Promise<void>;
+  /** Invites were sent, new addresses only. */
+  onInvite?: (invites: SettingsInvite[]) => void | Promise<void>;
+  /** An invite was sent again. */
+  onResendInvite?: (email: string) => void | Promise<void>;
+  /** A pending invite was withdrawn. */
+  onCancelInvite?: (email: string) => void | Promise<void>;
+  /** A withdrawn invite was restored by undo. */
+  onCancelInviteUndo?: (invite: SettingsInvite) => void | Promise<void>;
+  /** A member's role changed; undo fires it again with the old role. */
+  onRoleChange?: (email: string, role: MemberRole) => void | Promise<void>;
+  /** A member was removed from the workspace. */
+  onRemoveMember?: (email: string) => void | Promise<void>;
+  /** A member removal was undone: the member is back with their role. */
+  onRemoveMemberUndo?: (member: SettingsMember) => void | Promise<void>;
+  /** Workspace deletion was scheduled. */
+  onScheduleDeletion?: () => void | Promise<void>;
+  /** Scheduled deletion was cancelled (button or undo). */
+  onCancelDeletion?: () => void | Promise<void>;
+  /** Change plan was pressed. Without it, a notice says where plans open. */
+  onChangePlan?: () => void;
+  /** Update card was pressed. Without it, a notice says where card details open. */
+  onUpdateCard?: () => void;
+  /** An invoice download was asked for. Without it, a notice confirms the download. */
+  onDownloadInvoice?: (invoiceId: string) => void;
   className?: string;
 }
 
-type Section = "profile" | "preferences" | "notifications" | "security" | "general" | "members" | "billing";
+export interface SettingsPasskey {
+  id: string;
+  name: string;
+  added: string;
+}
+
+export interface SettingsInvite {
+  email: string;
+  role: MemberRole;
+  sent: string;
+}
+
+export type SettingsSection = "profile" | "preferences" | "notifications" | "security" | "general" | "members" | "billing";
+type Section = SettingsSection;
 
 const SECTIONS: { id: Section; name: string; group: "Account" | "Workspace"; Icon: typeof UserIcon; keys: (keyof SettingsValues)[] }[] = [
   { group: "Account", Icon: UserIcon, id: "profile", keys: ["name", "email", "bio"], name: "Profile" },
@@ -155,6 +208,11 @@ const slugify = (text: string) =>
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
+/** Calls a host callback without waiting; a rejected promise leaves the screen as it is. */
+const emit = <A extends unknown[]>(callback: ((...args: A) => void | Promise<void>) | undefined, ...args: A) => {
+  const result = callback?.(...args);
+  if (result instanceof Promise) result.catch(() => {});
+};
 const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName));
 
 /**
@@ -162,11 +220,42 @@ const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isCo
  * are held until you save (⌘S) with a dot and reset on each, members can be
  * invited, re-roled and removed with undo, and billing shows seats in use.
  */
-export function Settings({ values: initial, sessions: initialSessions, passkeys: initialPasskeys, members: initialMembers, invites: initialInvites, billing, invoices, timeZones, takenSlugs, className }: SettingsProps) {
+export function Settings({
+  values: initial,
+  sessions: initialSessions,
+  passkeys: initialPasskeys,
+  members: initialMembers,
+  invites: initialInvites,
+  billing,
+  invoices,
+  timeZones,
+  takenSlugs,
+  initialSection = "profile",
+  onSectionChange,
+  onSave,
+  onSignOut,
+  onSignOutUndo,
+  onAddPasskey,
+  onRemovePasskey,
+  onRemovePasskeyUndo,
+  onInvite,
+  onResendInvite,
+  onCancelInvite,
+  onCancelInviteUndo,
+  onRoleChange,
+  onRemoveMember,
+  onRemoveMemberUndo,
+  onScheduleDeletion,
+  onCancelDeletion,
+  onChangePlan,
+  onUpdateCard,
+  onDownloadInvoice,
+  className,
+}: SettingsProps) {
   const reduce = useReducedMotion();
   const [saved, setSaved] = React.useState(initial);
   const [values, setValues] = React.useState(initial);
-  const [section, setSection] = React.useState<Section>("profile");
+  const [section, setSectionState] = React.useState<Section>(initialSection);
   const [query, setQuery] = React.useState("");
   const [hit, setHit] = React.useState(0);
   const [flash, setFlash] = React.useState<string | null>(null);
@@ -193,6 +282,11 @@ export function Settings({ values: initial, sessions: initialSessions, passkeys:
   if (values.locations.some((l) => !l.trim())) errors.locations = "Name every location";
 
   const say = (text: string, undo?: () => void) => setNotice({ id: ++ids.current, text, undo });
+  const setSection = (next: Section) => {
+    if (next === section) return;
+    setSectionState(next);
+    emit(onSectionChange, next);
+  };
   const set = <K extends keyof SettingsValues>(key: K, value: SettingsValues[K]) => setValues((v) => ({ ...v, [key]: value }));
   const reset = (key: keyof SettingsValues) => setValues((v) => ({ ...v, [key]: saved[key] }));
 
@@ -240,7 +334,9 @@ export function Settings({ values: initial, sessions: initialSessions, passkeys:
       throw new Error("invalid");
     }
     await new Promise((r) => setTimeout(r, 700));
+    const changes = Object.fromEntries(changed.map((k) => [k, values[k]])) as Partial<SettingsValues>;
     setSaved(values);
+    emit(onSave, changes, values);
   };
 
   const onKeyDown = (event: React.KeyboardEvent) => {
@@ -326,20 +422,32 @@ export function Settings({ values: initial, sessions: initialSessions, passkeys:
 
   const setRole = (email: string, role: MemberRole) => {
     const before = members;
+    const member = members.find((m) => m.email === email);
+    if (!member || member.role === role) return;
     setMembers((list) => list.map((m) => (m.email === email ? { ...m, role } : m)));
-    const who = members.find((m) => m.email === email)?.name ?? email;
-    say(`${who} is now ${role === "Admin" ? "an" : "a"} ${role.toLowerCase()}`, () => setMembers(before));
+    emit(onRoleChange, email, role);
+    say(`${member.name} is now ${role === "Admin" ? "an" : "a"} ${role.toLowerCase()}`, () => {
+      setMembers(before);
+      emit(onRoleChange, email, member.role);
+    });
   };
   const removeMember = (email: string) => {
     const before = members;
-    const who = members.find((m) => m.email === email)?.name ?? email;
+    const member = members.find((m) => m.email === email);
+    if (!member) return;
     setMembers((list) => list.filter((m) => m.email !== email));
-    say(`Removed ${who}`, () => setMembers(before));
+    emit(onRemoveMember, email);
+    say(`Removed ${member.name}`, () => {
+      setMembers(before);
+      emit(onRemoveMemberUndo, member);
+    });
   };
   const badEmails = inviteEmails.filter((e) => !EMAIL.test(e)).length;
   const sendInvites = () => {
     const fresh = inviteEmails.filter((e) => EMAIL.test(e)).filter((e) => !members.some((m) => m.email === e) && !invites.some((i) => i.email === e));
-    setInvites((list) => [...fresh.map((email) => ({ email, role: inviteRole, sent: "Just now" })), ...list]);
+    const sent = fresh.map((email) => ({ email, role: inviteRole, sent: "Just now" }));
+    setInvites((list) => [...sent, ...list]);
+    if (sent.length) emit(onInvite, sent);
     setInviteOpen(false);
     setInviteEmails([]);
     say(fresh.length === 1 ? `Invite sent to ${fresh[0]}` : `${fresh.length} invites sent`);
@@ -608,7 +716,10 @@ export function Settings({ values: initial, sessions: initialSessions, passkeys:
                         <Button
                           className="gap-1.5"
                           onClick={() => {
-                            setPasskeys((list) => [...list, { added: "Today", id: `pk${++ids.current}`, name: "Windows Hello" }]);
+                            while (passkeys.some((x) => x.id === `pk${ids.current}`)) ids.current++;
+                            const passkey = { added: "Today", id: `pk${ids.current++}`, name: "Windows Hello" };
+                            setPasskeys((list) => [...list, passkey]);
+                            emit(onAddPasskey, passkey);
                             say("Passkey added");
                           }}
                           size="xs"
@@ -632,7 +743,11 @@ export function Settings({ values: initial, sessions: initialSessions, passkeys:
                                   onClick={() => {
                                     const before = passkeys;
                                     setPasskeys((list) => list.filter((x) => x.id !== k.id));
-                                    say(`Removed ${k.name}`, () => setPasskeys(before));
+                                    emit(onRemovePasskey, k.id);
+                                    say(`Removed ${k.name}`, () => {
+                                      setPasskeys(before);
+                                      emit(onRemovePasskeyUndo, k);
+                                    });
                                   }}
                                   size="icon-sm"
                                   variant="ghost"
@@ -656,8 +771,16 @@ export function Settings({ values: initial, sessions: initialSessions, passkeys:
                           <Button
                             onClick={() => {
                               const before = sessions;
+                              const others = sessions.filter((s) => !s.current);
                               setSessions((all) => all.filter((s) => s.current));
-                              say(`Signed out of ${before.length - 1} other devices`, () => setSessions(before));
+                              emit(
+                                onSignOut,
+                                others.map((s) => s.id),
+                              );
+                              say(`Signed out of ${others.length} other ${others.length === 1 ? "device" : "devices"}`, () => {
+                                setSessions(before);
+                                emit(onSignOutUndo, others);
+                              });
                             }}
                             size="xs"
                             variant="ghost"
@@ -685,7 +808,11 @@ export function Settings({ values: initial, sessions: initialSessions, passkeys:
                                     onClick={() => {
                                       const before = sessions;
                                       setSessions((all) => all.filter((x) => x.id !== s.id));
-                                      say(`Signed out of ${s.device}`, () => setSessions(before));
+                                      emit(onSignOut, [s.id]);
+                                      say(`Signed out of ${s.device}`, () => {
+                                        setSessions(before);
+                                        emit(onSignOutUndo, [s]);
+                                      });
                                     }}
                                     size="sm"
                                     variant="ghost"
@@ -851,7 +978,14 @@ export function Settings({ values: initial, sessions: initialSessions, passkeys:
                         </p>
                       </div>
                       {scheduled ? (
-                        <Button onClick={() => setScheduled(false)} size="sm" variant="outline">
+                        <Button
+                          onClick={() => {
+                            setScheduled(false);
+                            emit(onCancelDeletion);
+                          }}
+                          size="sm"
+                          variant="outline"
+                        >
                           Cancel deletion
                         </Button>
                       ) : (
@@ -948,6 +1082,7 @@ export function Settings({ values: initial, sessions: initialSessions, passkeys:
                                     disabled={resent === inv.email}
                                     onClick={() => {
                                       setResent(inv.email);
+                                      emit(onResendInvite, inv.email);
                                       setTimeout(() => setResent(null), 1800);
                                     }}
                                     size="xs"
@@ -965,7 +1100,11 @@ export function Settings({ values: initial, sessions: initialSessions, passkeys:
                                     onClick={() => {
                                       const before = invites;
                                       setInvites((list) => list.filter((x) => x.email !== inv.email));
-                                      say(`Invite to ${inv.email} withdrawn`, () => setInvites(before));
+                                      emit(onCancelInvite, inv.email);
+                                      say(`Invite to ${inv.email} withdrawn`, () => {
+                                        setInvites(before);
+                                        emit(onCancelInviteUndo, inv);
+                                      });
                                     }}
                                     size="xs"
                                     variant="ghost"
@@ -997,7 +1136,7 @@ export function Settings({ values: initial, sessions: initialSessions, passkeys:
                             {billing.price} per seat a month · renews {billing.renews}
                           </p>
                         </div>
-                        <Button onClick={() => say("Plans open in a new tab in the real app")} size="sm" variant="outline">
+                        <Button onClick={() => (onChangePlan ? onChangePlan() : say("Plans open in a new tab in the real app"))} size="sm" variant="outline">
                           Change plan
                         </Button>
                       </div>
@@ -1010,7 +1149,7 @@ export function Settings({ values: initial, sessions: initialSessions, passkeys:
                       <div className="flex items-center gap-3 border-t pt-3 text-sm">
                         <CreditCardIcon className="size-4 text-muted-foreground" />
                         <span className="flex-1">{billing.card}</span>
-                        <Button onClick={() => say("Card details open in a secure window in the real app")} size="xs" variant="ghost">
+                        <Button onClick={() => (onUpdateCard ? onUpdateCard() : say("Card details open in a secure window in the real app"))} size="xs" variant="ghost">
                           Update
                         </Button>
                       </div>
@@ -1029,7 +1168,7 @@ export function Settings({ values: initial, sessions: initialSessions, passkeys:
                               {inv.status}
                             </span>
                             <span className="w-20 text-right tabular-nums">{inv.amount}</span>
-                            <Button aria-label={`Download ${inv.id}`} onClick={() => say(`${inv.id}.pdf downloaded`)} size="icon-sm" variant="ghost">
+                            <Button aria-label={`Download ${inv.id}`} onClick={() => (onDownloadInvoice ? onDownloadInvoice(inv.id) : say(`${inv.id}.pdf downloaded`))} size="icon-sm" variant="ghost">
                               <DownloadIcon className="size-3.5" />
                             </Button>
                           </li>
@@ -1133,7 +1272,11 @@ export function Settings({ values: initial, sessions: initialSessions, passkeys:
                 setDeleteOpen(false);
                 setDeleteText("");
                 setScheduled(true);
-                say("Workspace scheduled for deletion", () => setScheduled(false));
+                emit(onScheduleDeletion);
+                say("Workspace scheduled for deletion", () => {
+                  setScheduled(false);
+                  emit(onCancelDeletion);
+                });
               }}
               variant="destructive"
             >

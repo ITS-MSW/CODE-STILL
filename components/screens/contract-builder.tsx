@@ -54,10 +54,48 @@ export interface ContractBuilderProps {
   signers: ContractSigner[];
   /** Who signs off on a deep discount or a free month. */
   approver: string;
+  /** Plan id to start on, when there is no `initialDraft`. Defaults to the second plan. */
+  initialPlan?: string;
+  /** A saved contract to open with every choice as it was. */
+  initialDraft?: ContractDraft;
+  /** The contract changed: fires once an edit settles, and once a growth marker is let go rather than while it is dragged. `monthly` has one invoice per month of the term. */
+  onChange?: (draft: ContractDraft, figures: { monthly: number[]; total: number }) => void;
+  /** The contract went out for signature. */
+  onSend?: (draft: ContractDraft) => void;
+  /** The send was undone from its button. */
+  onUnsend?: () => void;
   className?: string;
 }
 
-type Ramp = { id: number; at: number; seats: number };
+/** Seats added from a month of the term on. */
+export interface ContractGrowthStep {
+  id: number;
+  /** Month index in the term, 1 or later. */
+  at: number;
+  seats: number;
+}
+
+export interface ContractDraft {
+  /** Plan id. */
+  plan: string;
+  /** Term in months, one of the `terms`. */
+  term: number;
+  /** Seats from the start. */
+  seats: number;
+  growth: ContractGrowthStep[];
+  /** Units of each addon a month, by addon id. */
+  extras: Record<string, number>;
+  freeMonth: boolean;
+  /** A 3% rise each year, or the price locked. */
+  priceRise: "3" | "locked";
+  noticeMonths: 1 | 2 | 3;
+  /** A break after the first year; only counts on terms over 12 months. */
+  breakClause: boolean;
+}
+
+type Ramp = ContractGrowthStep;
+const FIRST_RAMPS: Ramp[] = [{ at: 6, id: 0, seats: 4 }];
+const FIRST_EXTRAS: Record<string, number> = { lockers: 4 };
 type Tab = "billing" | "contract" | "signing";
 type Event = { at: string; text: string; who?: string };
 
@@ -87,17 +125,18 @@ function V({ children }: { children: React.ReactNode }) {
  * contract text updates with the changes flashing, and deep discounts
  * wait for approval before it goes out for signature.
  */
-export function ContractBuilder({ currency, customer, location, start, months, plans, terms, addons, seats: initialSeats, signers, approver, className }: ContractBuilderProps) {
+export function ContractBuilder(props: ContractBuilderProps) {
+  const { currency, customer, location, start, months, plans, terms, addons, seats: initialSeats, signers, approver, initialPlan, initialDraft: saved0, className } = props;
   const reduce = useReducedMotion();
-  const [plan, setPlan] = React.useState(plans[1]?.id ?? plans[0]?.id);
-  const [term, setTerm] = React.useState(terms[1]?.months ?? terms[0]?.months ?? 12);
-  const [seats, setSeats] = React.useState(initialSeats);
-  const [ramps, setRamps] = React.useState<Ramp[]>([{ at: 6, id: 0, seats: 4 }]);
-  const [extras, setExtras] = React.useState<Record<string, number>>({ lockers: 4 });
-  const [freeMonth, setFreeMonth] = React.useState(false);
-  const [rise, setRise] = React.useState<"locked" | "3">("3");
-  const [notice, setNotice] = React.useState("2");
-  const [breakClause, setBreakClause] = React.useState(false);
+  const [plan, setPlan] = React.useState(saved0?.plan ?? (plans.some((p) => p.id === initialPlan) ? initialPlan : (plans[1]?.id ?? plans[0]?.id)));
+  const [term, setTerm] = React.useState(saved0?.term ?? terms[1]?.months ?? terms[0]?.months ?? 12);
+  const [seats, setSeats] = React.useState(saved0?.seats ?? initialSeats);
+  const [ramps, setRamps] = React.useState<Ramp[]>(saved0?.growth ?? FIRST_RAMPS);
+  const [extras, setExtras] = React.useState<Record<string, number>>(saved0?.extras ?? FIRST_EXTRAS);
+  const [freeMonth, setFreeMonth] = React.useState(saved0?.freeMonth ?? false);
+  const [rise, setRise] = React.useState<"locked" | "3">(saved0?.priceRise ?? "3");
+  const [notice, setNotice] = React.useState(String(saved0?.noticeMonths ?? 2));
+  const [breakClause, setBreakClause] = React.useState(saved0?.breakClause ?? false);
   const [tab, setTab] = React.useState<Tab>("billing");
   const [hover, setHover] = React.useState<number | null>(null);
   const [approval, setApproval] = React.useState<"none" | "asked" | "approved">("none");
@@ -106,7 +145,8 @@ export function ContractBuilder({ currency, customer, location, start, months, p
   const [drag, setDrag] = React.useState<number | null>(null);
   const track = React.useRef<HTMLDivElement>(null);
   const timers = React.useRef<ReturnType<typeof setTimeout>[]>([]);
-  const nextId = React.useRef(1);
+  // New growth steps get ids after the highest one a saved draft holds.
+  const nextId = React.useRef(Math.max(0, ...ramps.map((r) => r.id)) + 1);
   React.useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
   const money = (n: number) => `${currency}${Math.round(n).toLocaleString("en-US")}`;
@@ -132,6 +172,44 @@ export function ContractBuilder({ currency, customer, location, start, months, p
   const month = (i: number) => `${months[i % months.length]}${firstYear ? ` ${firstYear + Math.floor(i / 12)}` : ""}`;
 
   const later = (ms: number, fn: () => void) => timers.current.push(setTimeout(fn, reduce ? 0 : ms));
+
+  // The host's callbacks, read from timers without going stale.
+  const host = React.useRef(props);
+  React.useEffect(() => {
+    host.current = props;
+  });
+  const draftNow = (): ContractDraft => ({
+    breakClause,
+    extras,
+    freeMonth,
+    growth: ramps,
+    noticeMonths: Number(notice) as ContractDraft["noticeMonths"],
+    plan: plan ?? "",
+    priceRise: rise,
+    seats,
+    term,
+  });
+  const snapshot = JSON.stringify(draftNow());
+  const latest = React.useRef({ draft: draftNow(), figures: { monthly: bills, total }, snapshot });
+  React.useEffect(() => {
+    latest.current = { draft: draftNow(), figures: { monthly: bills, total }, snapshot };
+  });
+  /** Tells the host about the contract once edits settle; a dragged marker waits until it is let go. */
+  const reported = React.useRef(snapshot);
+  const settle = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+  const report = React.useCallback(() => {
+    clearTimeout(settle.current);
+    const now = latest.current;
+    if (now.snapshot === reported.current) return;
+    reported.current = now.snapshot;
+    host.current.onChange?.(now.draft, now.figures);
+  }, []);
+  React.useEffect(() => {
+    if (snapshot === reported.current || drag !== null) return;
+    settle.current = setTimeout(report, 300);
+    return () => clearTimeout(settle.current);
+  }, [snapshot, drag, report]);
+  React.useEffect(() => report, [report]);
   const ask = () => {
     setApproval("asked");
     later(2400, () => {
@@ -140,6 +218,8 @@ export function ContractBuilder({ currency, customer, location, start, months, p
     });
   };
   const send = () => {
+    report();
+    host.current.onSend?.(draftNow());
     setEvents([{ at: "Now", text: "Sent for signature" }]);
     later(1800, () => setEvents((e) => [...e, { at: "Now", text: "Opened", who: signers[1]?.name }]));
     later(3200, () => setEvents((e) => [...e, { at: "Now", text: "Signed", who: signers[0]?.name }]));
@@ -149,6 +229,7 @@ export function ContractBuilder({ currency, customer, location, start, months, p
     timers.current.forEach(clearTimeout);
     timers.current = [];
     setEvents([]);
+    host.current.onUnsend?.();
   };
   const monthFromX = (clientX: number) => {
     const box = track.current?.getBoundingClientRect();

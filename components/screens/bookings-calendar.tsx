@@ -406,7 +406,7 @@ export function BookingsCalendar({
           ))}
         </div>
 
-        <ContentSwap className="grid min-h-0 flex-1 auto-rows-[minmax(6.25rem,1fr)] overflow-y-auto" id={`${month.y}-${month.m}`}>
+        <ContentSwap className="grid min-h-0 flex-1 auto-rows-[minmax(6.25rem,1fr)] overflow-y-auto max-sm:auto-rows-[minmax(7rem,1fr)]" id={`${month.y}-${month.m}`}>
           {weeks.map((week) => {
             const segs = layout(week);
             return (
@@ -439,8 +439,9 @@ export function BookingsCalendar({
                         <PlusIcon className="size-3" variant="stroke" />
                       </button>
                       {hidden > 0 && (
-                        <button className="focus-ring absolute bottom-1 left-1.5 rounded text-muted-foreground text-xs hover:text-foreground" onClick={() => setSel({ date: d, type: "day" })} type="button">
-                          +{hidden} more
+                        <button aria-label={`${hidden} more`} className="focus-ring absolute bottom-1 left-1.5 rounded text-muted-foreground text-xs hover:text-foreground" onClick={() => setSel({ date: d, type: "day" })} type="button">
+                          +{hidden}
+                          <span className="max-sm:hidden"> more</span>
                         </button>
                       )}
                     </div>
@@ -458,8 +459,9 @@ export function BookingsCalendar({
                     return (
                       <motion.button
                         animate={{ opacity: 1, scale: 1 }}
+                        aria-label={o.booking.title}
                         className={cn(
-                          "absolute flex h-5 touch-none select-none items-center gap-1 overflow-hidden px-1.5 text-left text-xs",
+                          "absolute flex h-5 touch-none select-none items-center gap-1 overflow-hidden px-1.5 text-left text-xs max-sm:px-1",
                           toneOf(o.booking.kind),
                           "bg-(--tone)/14 text-foreground hover:bg-(--tone)/22 dark:bg-(--tone)/20",
                           o.booking.tentative && "border border-(--tone)/50 border-dashed bg-transparent",
@@ -479,8 +481,9 @@ export function BookingsCalendar({
                         type="button"
                       >
                         <span className="size-1.5 shrink-0 rounded-full bg-(--tone)" />
-                        {o.booking.repeat && <Repeat2Icon className="size-3 shrink-0 text-muted-foreground" />}
-                        <span className="truncate">{o.booking.title}</span>
+                        {o.booking.repeat && <Repeat2Icon className="size-3 shrink-0 text-muted-foreground max-sm:hidden" />}
+                        {/* Under 640px a bar keeps its title only when it spans enough days to show it. */}
+                        <span className={cn("truncate", s.span < 3 && "max-sm:hidden")}>{o.booking.title}</span>
                       </motion.button>
                     );
                   })}

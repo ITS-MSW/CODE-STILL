@@ -245,7 +245,7 @@ const typeOf = <T,>(c: DataViewColumn<T>): DataViewType => c.type ?? "text";
 const alignOf = <T,>(c: DataViewColumn<T>) => c.align ?? (typeOf(c) === "number" ? "end" : "start");
 const sortable = <T,>(c: DataViewColumn<T>) => c.sort !== false;
 const searchable = <T,>(c: DataViewColumn<T>) => c.search ?? typeOf(c) === "text";
-const formatOf = <T,>(c: DataViewColumn<T>, v: DataViewValue) => (c.format ? c.format(v) : dataViewText(v));
+const formatOf = <T,>(c: DataViewColumn<T>, v: DataViewValue) => (c.format && v != null && v !== "" ? c.format(v) : dataViewText(v));
 
 
 const isActive = (f: DataViewFilter | undefined) => {

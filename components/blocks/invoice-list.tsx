@@ -465,7 +465,7 @@ export function InvoiceList({
       },
       {
         filter: "range",
-        format: (v) => fmtDay(String(v), String(v).slice(0, 4) !== today.slice(0, 4)),
+        format: (v) => (v ? fmtDay(String(v), String(v).slice(0, 4) !== today.slice(0, 4)) : ""),
         id: "issued",
         label: "Issued",
         render: (i) =>
@@ -484,7 +484,7 @@ export function InvoiceList({
       },
       {
         filter: "range",
-        format: (v) => fmtDay(String(v), true),
+        format: (v) => (v ? fmtDay(String(v), true) : ""),
         id: "due",
         label: "Due",
         render: (i) => {

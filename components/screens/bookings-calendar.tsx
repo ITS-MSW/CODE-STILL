@@ -655,7 +655,7 @@ function DayPanel({ date, occs, today, onPick, onAdd }: { date: string; occs: Oc
           ))}
         </ul>
       )}
-      <Button className="self-start" onClick={onAdd} size="sm" variant="outline">
+      <Button className="self-start" onClick={onAdd} size="sm">
         <PlusIcon className="size-3.5" variant="stroke" /> Add booking
       </Button>
     </>

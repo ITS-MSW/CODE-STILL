@@ -665,7 +665,7 @@ export function RoomBoard({
                       </li>
                     ))}
                 </ol>
-                <Button className="self-start" onClick={() => nextFree(pickedRoom.id)} size="sm" variant="outline">
+                <Button className="self-start" onClick={() => nextFree(pickedRoom.id)} size="sm">
                   <PlusIcon className="size-3.5" variant="stroke" /> Book the next free half hour
                 </Button>
               </>

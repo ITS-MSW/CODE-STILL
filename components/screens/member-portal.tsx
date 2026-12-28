@@ -783,7 +783,7 @@ function HomeView({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-muted-foreground text-sm">{todayCount ? `${todayCount} ${todayCount === 1 ? "thing" : "things"} on today` : "Nothing else on today"}</p>
           <div className="flex gap-2">
-            <Button onClick={() => onGo("book")} size="sm" variant="outline">
+            <Button onClick={() => onGo("book")} size="sm">
               <CalendarClockIcon className="size-3.5" /> Book a room <Kbd>B</Kbd>
             </Button>
             <Button onClick={() => onGuest()} size="sm" variant="outline">

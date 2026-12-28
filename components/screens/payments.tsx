@@ -60,6 +60,8 @@ export interface Payment {
   dispute?: PaymentDispute;
   /** A card update link went to the member. */
   cardLinkSent?: boolean;
+  /** When receipts went to the member, as shown, oldest first. Each is an `at` that `onSendReceipts` reported. */
+  receipts?: string[];
 }
 
 export interface PaymentRefund {
@@ -109,8 +111,8 @@ export interface PaymentsProps {
   onSendCardLink?: (paymentId: string) => void;
   /** A dispute changed: evidence sent or taken back, accepted, or the accept undone. Carries the whole new dispute. */
   onDisputeChange?: (paymentId: string, dispute: PaymentDispute) => void;
-  /** Receipts were sent, for one payment from its panel or for the picked ones. */
-  onSendReceipts?: (paymentIds: string[]) => void;
+  /** Receipts were sent, for one payment from its panel or for the picked paid ones. Append `at` to each one's `receipts`. */
+  onSendReceipts?: (paymentIds: string[], at: string) => void;
   className?: string;
 }
 
@@ -240,8 +242,12 @@ export function Payments({
     onDisputeChange?.(p.id, next);
   };
   const sendReceipts = (ids: string[], text: string) => {
+    if (!ids.length) return;
+    const at = `Today, ${now}`;
+    const all = new Set(ids);
+    setList((rows) => rows.map((p) => (all.has(p.id) ? { ...p, receipts: [...(p.receipts ?? []), at] } : p)));
     say(text);
-    onSendReceipts?.(ids);
+    onSendReceipts?.(ids, at);
   };
 
   const inView = (p: Payment, v: View | null) => {
@@ -305,6 +311,7 @@ export function Payments({
   }
 
   const picked = list.filter((p) => chosen.has(p.id));
+  const receiptable = picked.filter((p) => p.status === "succeeded");
   const allChosen = shown.length > 0 && shown.every((p) => chosen.has(p.id));
 
   return (
@@ -469,8 +476,14 @@ export function Payments({
         <Button onClick={() => exportCsv(picked)} size="sm" variant="secondary">
           <DownloadIcon className="size-3.5" /> Export
         </Button>
-        <Button onClick={() => sendReceipts(picked.map((p) => p.id), `Sent ${picked.length} ${picked.length === 1 ? "receipt" : "receipts"}`)} size="sm" variant="secondary">
-          <MailIcon className="size-3.5" /> Send receipts
+        <Button
+          disabled={!receiptable.length}
+          onClick={() => sendReceipts(receiptable.map((p) => p.id), `Sent ${receiptable.length} ${receiptable.length === 1 ? "receipt" : "receipts"}`)}
+          size="sm"
+          title={receiptable.length < picked.length ? `${picked.length - receiptable.length} not paid yet` : undefined}
+          variant="secondary"
+        >
+          <MailIcon className="size-3.5" /> {receiptable.length && receiptable.length < picked.length ? `Send ${receiptable.length} ${receiptable.length === 1 ? "receipt" : "receipts"}` : "Send receipts"}
         </Button>
       </SelectionBar>
 
@@ -547,6 +560,7 @@ function Detail({ payment: p, currency, money, now, refundSignal, onRefund, onRe
   const [reason, setReason] = React.useState(REASONS[0]);
   const [retry, setRetry] = React.useState<"idle" | "trying" | "again">("idle");
   const linkSent = p.cardLinkSent ?? false;
+  const lastReceipt = p.receipts?.at(-1);
   const [evidence, setEvidence] = React.useState<string[]>(p.dispute?.evidence ?? []);
   const [note, setNote] = React.useState(p.dispute?.note ?? "");
   const [copied, setCopied] = React.useState(false);
@@ -567,6 +581,7 @@ function Detail({ payment: p, currency, money, now, refundSignal, onRefund, onRe
     ...(p.status === "succeeded" || p.status === "disputed" ? [{ at: p.at, text: `Paid with ${methodLabel(p.method)}` }] : []),
     ...(p.payout && p.status === "succeeded" ? [{ at: p.payout, text: `Paid out to Meridian's bank, ${money(p.amount - p.fee)}` }] : []),
     ...(p.refunds ?? []).map((r) => ({ at: r.at, text: `Refunded ${money(r.amount)}: ${r.reason}` })),
+    ...(p.receipts ?? []).map((at) => ({ at, text: "Receipt sent" })),
     ...(p.dispute ? [{ at: p.dispute.opened, text: `Dispute opened: ${p.dispute.reason}`, tone: "bad" as const }] : []),
     ...(p.dispute?.sent ? [{ at: "Today", text: "Evidence sent to the bank" }] : []),
     ...(p.dispute?.lost ? [{ at: "Today", text: "Dispute accepted, money returned" }] : []),
@@ -739,8 +754,9 @@ function Detail({ payment: p, currency, money, now, refundSignal, onRefund, onRe
                       <RotateCcwIcon className="size-3.5" /> Refund
                     </Button>
                     <Kbd>R</Kbd>
-                    <Button className="ml-auto" onClick={onReceipt} size="sm" variant="ghost">
-                      <FileTextIcon className="size-3.5" /> Send receipt
+                    <Button className="ml-auto" onClick={onReceipt} size="sm" title={lastReceipt ? `Last sent ${lastReceipt}` : undefined} variant="ghost">
+                      {lastReceipt ? <CheckIcon className="size-3.5" variant="stroke" /> : <FileTextIcon className="size-3.5" />}
+                      {lastReceipt ? "Resend receipt" : "Send receipt"}
                     </Button>
                   </div>
                 ) : (

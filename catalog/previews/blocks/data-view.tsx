@@ -105,9 +105,10 @@ const columns: DataViewColumn<MemberCompany>[] = [
   { filter: "select", hidden: true, id: "tags", label: "Tags", render: (c) => <span className="text-muted-foreground text-xs">{c.tags.join(", ")}</span>, value: (c) => c.tags },
 ];
 
-const look: DataViewState = { density: "roomy", filters: {}, group: null, hidden: ["tags"], order: columns.slice(1).map((c) => c.id), sort: [] };
+const look: DataViewState = { density: "roomy", filters: {}, group: null, hidden: ["tags"], layout: "table", order: columns.slice(1).map((c) => c.id), sort: [] };
 const views: DataViewSavedView[] = [
   { id: "renewing", name: "Renewing by Jan 31", state: { ...look, filters: { renews: { from: null, to: "2027-01-31", type: "range" } }, group: "owner", sort: [{ dir: "asc", id: "renews" }] } },
+  { id: "board", name: "Renewal board", state: { ...look, group: "status", layout: "board" } },
   { id: "key", name: "Key accounts", state: { ...look, density: "dense", filters: { tags: { type: "select", values: ["Key account"] } }, hidden: ["health"], sort: [{ dir: "desc", id: "mrr" }] } },
 ];
 
@@ -181,13 +182,16 @@ export default function DataViewPreview({ data }: PreviewProps) {
         { icon: <Repeat2Icon className="size-3.5" />, id: "renew", label: "Start renewal", run: (ids) => setStatus(ids, "Renewing") },
         { icon: <CirclePauseIcon className="size-3.5" />, id: "pause", label: "Pause", run: (ids) => setStatus(ids, "Paused"), tone: "destructive" },
       ]}
+      card={["plan", "owner", "mrr"]}
       className="h-[640px] w-full"
       columns={columns}
       defaultSort={[{ dir: "desc", id: "mrr" }]}
       exportName="meridian-members"
       getId={(c) => c.id}
       initialViews={views}
+      list={{ meta: ["status", "mrr"], secondary: ["plan", "location", "owner"] }}
       noun={{ one: "member", other: "members" }}
+      onMove={(id, column, value) => setRows((all) => all.map((c) => (c.id === id ? ({ ...c, [column]: value } as MemberCompany) : c)))}
       peek={renderPeek}
       quickFilter="status"
       rows={rows}

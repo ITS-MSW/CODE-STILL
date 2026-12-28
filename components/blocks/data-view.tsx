@@ -13,7 +13,10 @@ import {
   DownloadIcon,
   EllipsisIcon,
   GripVerticalIcon,
+  KanbanIcon,
   LayersIcon,
+  LayoutGridIcon,
+  ListIcon,
   ListFilterIcon,
   PanelRightIcon,
   PanelsTopLeftIcon,
@@ -25,6 +28,7 @@ import {
 } from "@/components/base/icons";
 import { Input } from "@/components/base/input";
 import { Kbd } from "@/components/base/kbd";
+import { DataViewBoard, type DataViewLane, DataViewRowCheck } from "@/components/blocks/data-view-board";
 import { SelectionBar } from "@/components/blocks/selection-bar";
 import { Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from "@/components/base/menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/base/popover";
@@ -55,6 +59,9 @@ export type DataViewFilters = Record<string, DataViewFilter>;
 
 export type DataViewDensity = "roomy" | "dense";
 
+/** Table for comparing, list for scanning, board for moving rows between a column's values. */
+export type DataViewLayout = "table" | "list" | "board";
+
 export interface DataViewSortKey {
   id: string;
   dir: "asc" | "desc";
@@ -62,6 +69,7 @@ export interface DataViewSortKey {
 
 /** Everything a saved view remembers. Search is left out: it is a moment, not a view. */
 export interface DataViewState {
+  layout: DataViewLayout;
   filters: DataViewFilters;
   sort: DataViewSortKey[];
   /** The column rows are grouped by. */
@@ -114,7 +122,7 @@ export interface DataViewColumn<T> {
   align?: "start" | "end";
   /** Minimum width in px. */
   width?: number;
-  /** Rows can be grouped by this column. Tags group by their first item. */
+  /** Rows can be grouped by this column, and laid out on a board by it. Tags group by their first item. */
   group?: boolean;
   filter?: "select" | "range" | "text";
   /** Every value in order: sets the order of filter chips, groups and board columns, and keeps empty ones. */
@@ -140,8 +148,26 @@ export interface DataViewProps<T> {
   quickFilter?: string;
   /** Sort at first, until a header is clicked. */
   defaultSort?: DataViewSortKey[];
-  /** A groupable column to group by in the All view. */
+  /** A groupable column to group by in the All view; the board's columns too. */
   defaultGroup?: string;
+  /** The layouts on offer. Board needs a groupable column. */
+  layouts?: DataViewLayout[];
+  /** The layout, controlled. */
+  layout?: DataViewLayout;
+  /** The All view's layout, and the first one shown when not controlled. */
+  initialLayout?: DataViewLayout;
+  /** The layout was switched, by the switch or by opening or resetting a view. */
+  onLayoutChange?: (layout: DataViewLayout) => void;
+  /** Column ids for the list layout: a muted line under the name, and values at the end of the row. */
+  list?: { secondary?: string[]; meta?: string[] };
+  /** Column ids shown on board cards. Defaults to the first three in view. */
+  card?: string[];
+  /**
+   * A card was moved to another board column (by drag, or Shift+Arrow),
+   * or a move was undone. The board shows the move at once; update the
+   * rows to keep it. A rejected promise puts the card back.
+   */
+  onMove?: (id: string, columnId: string, value: string) => void | Promise<void>;
   /** State to restore over the opening view, like the last session's filters. */
   initialState?: Partial<DataViewState>;
   /** Filters, sort, grouping, columns or density changed. */
@@ -184,6 +210,11 @@ export interface DataViewProps<T> {
 const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 const NO_SORT: DataViewSortKey[] = [];
 const NO_VIEWS: DataViewSavedView[] = [];
+const LAYOUTS: { id: DataViewLayout; label: string; Icon: typeof ListIcon }[] = [
+  { Icon: LayoutGridIcon, id: "table", label: "Table" },
+  { Icon: ListIcon, id: "list", label: "List" },
+  { Icon: KanbanIcon, id: "board", label: "Board" },
+];
 /** The id of the built-in view that shows every row. */
 export const DATA_VIEW_ALL = "all";
 const DEFAULT_NOUN = { one: "row", other: "rows" };
@@ -244,6 +275,7 @@ const fingerprint = <T,>(s: DataViewState, columns: readonly DataViewColumn<T>[]
     arrange(columns, s.order).map((c) => c.id),
     s.hidden.toSorted(),
     s.density,
+    s.layout,
   ]);
 
 const emptyFilter = (kind: NonNullable<DataViewColumn<unknown>["filter"]>): DataViewFilter =>
@@ -290,6 +322,13 @@ export function DataView<T>({
   quickFilter,
   defaultSort = NO_SORT,
   defaultGroup,
+  layouts,
+  layout: layoutProp,
+  initialLayout = "table",
+  onLayoutChange,
+  list: listSetup,
+  card,
+  onMove,
   initialState,
   onStateChange,
   views: viewsProp,
@@ -310,8 +349,8 @@ export function DataView<T>({
 }: DataViewProps<T>) {
   const [query, setQuery] = React.useState("");
   const base = React.useMemo<DataViewState>(
-    () => ({ density: "roomy", filters: {}, group: defaultGroup ?? null, hidden: columns.filter((c) => c.hidden).map((c) => c.id), order: columns.slice(1).map((c) => c.id), sort: defaultSort }),
-    [columns, defaultGroup, defaultSort],
+    () => ({ density: "roomy", filters: {}, group: defaultGroup ?? null, hidden: columns.filter((c) => c.hidden).map((c) => c.id), layout: initialLayout, order: columns.slice(1).map((c) => c.id), sort: defaultSort }),
+    [columns, defaultGroup, defaultSort, initialLayout],
   );
 
   /* Views: All plus the saved ones. Opening one loads its state; changing anything after that makes it dirty. */
@@ -335,7 +374,11 @@ export function DataView<T>({
   const update = (fn: (s: DataViewState) => Partial<DataViewState>) => setState((s) => ({ ...s, ...fn(s) }));
   const setFilters = (fn: (f: DataViewFilters) => DataViewFilters) => update((s) => ({ filters: fn(s.filters) }));
   const setSort = (fn: (k: DataViewSortKey[]) => DataViewSortKey[]) => update((s) => ({ sort: fn(s.sort) }));
-  const print = fingerprint(state, columns);
+  const groupable = columns.filter((c) => c.group);
+  const allowed = (layouts ?? LAYOUTS.map((l) => l.id)).filter((l) => l !== "board" || groupable.length > 0);
+  const wanted = layoutProp ?? state.layout;
+  const layout: DataViewLayout = allowed.includes(wanted) ? wanted : (allowed[0] ?? "table");
+  const print = fingerprint({ ...state, layout }, columns);
   const dirty = print !== fingerprint(active?.state ?? base, columns);
 
   const [naming, setNaming] = React.useState(false);
@@ -377,6 +420,21 @@ export function DataView<T>({
   const primary = columns[0];
   const arranged = React.useMemo(() => arrange(columns, order), [columns, order]);
   const visible = [primary, ...arranged.filter((c) => !hidden.includes(c.id))];
+  const inView = (ids: string[] | undefined) => ids?.flatMap((id) => visible.filter((c) => c.id === id && c !== primary));
+  const listMeta = inView(listSetup?.meta) ?? visible.slice(1).slice(-2);
+  const listLine = inView(listSetup?.secondary) ?? visible.slice(1).filter((c) => !listMeta.includes(c)).slice(0, 2);
+
+  /* Board moves show at once; they hold until the host hands over new rows. */
+  const [moves, setMoves] = React.useState<{ rows: readonly T[]; map: Record<string, Record<string, string>> }>(() => ({ map: {}, rows }));
+  if (moves.rows !== rows) setMoves({ map: {}, rows });
+  const moved = moves.map;
+  const read = React.useCallback(
+    (c: DataViewColumn<T>, r: T): DataViewValue => {
+      const o = moved[getId(r)]?.[c.id];
+      return o === undefined ? c.value(r) : o;
+    },
+    [moved, getId],
+  );
 
   /** Rows that pass every filter but `skip`, so a filter's counts show what each choice would leave. */
   const filtered = React.useCallback(
@@ -385,10 +443,10 @@ export function DataView<T>({
         (r) =>
           Object.entries(filters).every(([id, f]) => {
             const c = byId.get(id);
-            return id === skip || !c || passes(f, c.value(r), typeOf(c));
-          }) && (!q || columns.some((c) => searchable(c) && formatOf(c, c.value(r)).toLowerCase().includes(q))),
+            return id === skip || !c || passes(f, read(c, r), typeOf(c));
+          }) && (!q || columns.some((c) => searchable(c) && formatOf(c, read(c, r)).toLowerCase().includes(q))),
       ),
-    [rows, filters, byId, columns, q],
+    [rows, filters, byId, columns, q, read],
   );
 
   const shown = React.useMemo(() => {
@@ -401,8 +459,8 @@ export function DataView<T>({
         let r: number;
         if (typeof c.sort === "function") r = c.sort(a, b);
         else {
-          const va = c.value(a);
-          const vb = c.value(b);
+          const va = read(c, a);
+          const vb = read(c, b);
           if (isBlank(va) || isBlank(vb)) {
             if (isBlank(va) && isBlank(vb)) continue;
             return isBlank(va) ? 1 : -1;
@@ -413,34 +471,48 @@ export function DataView<T>({
       }
       return 0;
     });
-  }, [filtered, sort, byId]);
+  }, [filtered, sort, byId, read]);
 
   /** The choices for a select filter, each with how many rows it would leave. */
   const choices = (c: DataViewColumn<T>) => {
     const pool = filtered(c.id);
-    const known = c.options ?? [...new Set(rows.flatMap((r) => keysOf(c.value(r))))].toSorted(collator.compare);
-    return known.map((value) => ({ count: pool.filter((r) => keysOf(c.value(r)).includes(value)).length, label: value || "None", value }));
+    const known = c.options ?? [...new Set(rows.flatMap((r) => keysOf(read(c, r))))].toSorted(collator.compare);
+    return known.map((value) => ({ count: pool.filter((r) => keysOf(read(c, r)).includes(value)).length, label: value || "None", value }));
   };
 
   /* Groups: in the column's own order, or sorted; empty values last. Sorting by the column flips them. */
   const groupCol = group ? byId.get(group) : undefined;
   const groups = React.useMemo(() => {
     if (!groupCol) return [{ key: "", rows: shown }];
-    const keyOf = (r: T) => keysOf(groupCol.value(r))[0];
+    const keyOf = (r: T) => keysOf(read(groupCol, r))[0];
     const keys = [...new Set(shown.map(keyOf))];
     const known = groupCol.options ?? keys.filter(Boolean).toSorted(collator.compare);
     let list = [...known.filter((k) => keys.includes(k)), ...keys.filter((k) => k && !known.includes(k)), ...(keys.includes("") ? [""] : [])];
     if (sort[0]?.id === groupCol.id && sort[0].dir === "desc") list = list.toReversed();
     return list.map((key) => ({ key, rows: shown.filter((r) => keyOf(r) === key) }));
-  }, [groupCol, shown, sort]);
-  const groupable = columns.filter((c) => c.group);
+  }, [groupCol, shown, sort, read]);
+
+  /* Board lanes: every value the column knows, empty ones too, so there is somewhere to drop. */
+  const boardCol = layout === "board" ? (groupCol?.group ? groupCol : groupable[0]) : undefined;
+  let lanes: DataViewLane<T>[] = [];
+  if (boardCol) {
+    const keyOf = (r: T) => keysOf(read(boardCol, r))[0];
+    const seen = [...new Set(rows.map(keyOf))];
+    const known = boardCol.options ?? seen.filter(Boolean).toSorted(collator.compare);
+    const keys = [...known, ...seen.filter((k) => k && !known.includes(k)), ...(seen.includes("") ? [""] : [])];
+    lanes = keys.map((key) => ({ key, rows: shown.filter((r) => keyOf(r) === key) }));
+  }
   const fold = (key: string) => setFolded((all) => (all.includes(key) ? all.filter((k) => k !== key) : [...all, key]));
 
   /* Selection, cursor and peek. Ids that left the rows drop out on their own. */
   const rowById = React.useMemo(() => new Map(rows.map((r) => [getId(r), r])), [rows, getId]);
   const chosen = React.useMemo(() => [...picked].filter((id) => rowById.has(id)), [picked, rowById]);
   const chosenRows = chosen.map((id) => rowById.get(id) as T);
-  const flat = groups.flatMap((g) => (groupCol && folded.includes(g.key) ? [] : g.rows));
+  const cardFields = inView(card) ?? visible.slice(1).filter((c) => c !== boardCol).slice(0, 3);
+  const flat = layout === "board" ? lanes.flatMap((l) => l.rows) : groups.flatMap((g) => (groupCol && folded.includes(g.key) ? [] : g.rows));
+  const nameOf = (r: T) => dataViewText(primary.value(r));
+  const renderCell = (c: DataViewColumn<T>, r: T) => <Cell column={c} ctx={ctx} row={r} value={read(c, r)} />;
+  const tintOf = (id: string) => (picked.has(id) ? "bg-selected/60" : id === peekId || id === cursor ? "bg-accent" : "");
   const flatIds = flat.map(getId);
   const peeked = peekId ? rowById.get(peekId) : undefined;
   const allIn = flatIds.length > 0 && flatIds.every((id) => picked.has(id));
@@ -511,6 +583,45 @@ export function DataView<T>({
     say(`Exported ${list.length} ${list.length === 1 ? noun.one : noun.other}`);
   };
 
+  /* Layout. Opening or resetting a view can switch it too, and says so. */
+  const tellLayout = (next: DataViewLayout) => {
+    if (next !== layout) onLayoutChange?.(next);
+  };
+  const switchLayout = (next: DataViewLayout) => {
+    update(() => ({ layout: next }));
+    tellLayout(next);
+  };
+  const goView = (id: string) => {
+    setViewId(id);
+    tellLayout((views.find((v) => v.id === id)?.state ?? base).layout);
+  };
+
+  /** Moves rows to another board column at once, tells the host, and offers undo. A failed move goes back. */
+  const drop = (ids: string[], key: string) => {
+    if (!onMove || !boardCol) return;
+    const col = boardCol.id;
+    const from = ids.flatMap((id) => {
+      const r = rowById.get(id);
+      const was = r ? keysOf(read(boardCol, r))[0] : key;
+      return was === key ? [] : [[id, was] as const];
+    });
+    if (!from.length) return;
+    const place = (pairs: readonly (readonly [string, string])[]) =>
+      setMoves((m) => ({ ...m, map: { ...m.map, ...Object.fromEntries(pairs.map(([id, k]) => [id, { ...m.map[id], [col]: k }])) } }));
+    const send = (pairs: readonly (readonly [string, string])[], back: readonly (readonly [string, string])[]) => {
+      place(pairs);
+      for (const [id, k] of pairs)
+        Promise.resolve(onMove(id, col, k)).catch(() => {
+          place(back.filter(([x]) => x === id));
+          say(`Couldn't move ${nameOf(rowById.get(id) as T)}`);
+        });
+    };
+    const to = from.map(([id]) => [id, key] as const);
+    send(to, from);
+    const first = rowById.get(from[0][0]) as T;
+    say(`${from.length === 1 ? nameOf(first) : `${from.length} ${noun.other}`} → ${key || "None"}`, () => send(from, to));
+  };
+
   const setFilter = (id: string, f: DataViewFilter | null) =>
     setFilters((all) => {
       const next = { ...all };
@@ -555,14 +666,17 @@ export function DataView<T>({
     const at = views.findIndex((x) => x.id === v.id);
     const wasOpen = activeId === v.id;
     setViews(views.filter((x) => x.id !== v.id));
-    if (wasOpen) setViewId(DATA_VIEW_ALL);
+    if (wasOpen) goView(DATA_VIEW_ALL);
     say(`${v.name} deleted`, () => {
       const now = latestViews.current.filter((x) => x.id !== v.id);
       setViews([...now.slice(0, at), v, ...now.slice(at)]);
-      if (wasOpen) setViewId(v.id);
+      if (wasOpen) goView(v.id);
     });
   };
-  const reset = () => setState(active?.state ?? base);
+  const reset = () => {
+    setState(active?.state ?? base);
+    tellLayout((active?.state ?? base).layout);
+  };
 
   /** Plain click: this column only, asc → desc → off. Shift: add or cycle it as another key. */
   const sortBy = (c: DataViewColumn<T>, add: boolean) =>
@@ -610,9 +724,25 @@ export function DataView<T>({
     const at = cursor ? flatIds.indexOf(cursor) : -1;
     const down = e.key === "j" || e.key === "J" || e.key === "ArrowDown";
     const up = e.key === "k" || e.key === "K" || e.key === "ArrowUp";
+    const side = e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "h" || e.key === "l";
     if (e.key === "/") {
       e.preventDefault();
       search.current?.focus();
+    } else if (layout === "board" && side && cursor && !(onControl && e.key.startsWith("Arrow"))) {
+      const li = lanes.findIndex((l) => l.rows.some((r) => getId(r) === cursor));
+      const next = lanes[li + (e.key === "ArrowRight" || e.key === "l" ? 1 : -1)];
+      if (li < 0 || !next) return;
+      e.preventDefault();
+      if (e.shiftKey) drop(picked.has(cursor) ? chosen : [cursor], next.key);
+      else {
+        const at2 = lanes[li].rows.findIndex((r) => getId(r) === cursor);
+        const land = next.rows[Math.min(at2, next.rows.length - 1)];
+        if (land) {
+          setCursor(getId(land));
+          if (peekId) setPeekId(getId(land));
+          reveal(getId(land));
+        }
+      }
     } else if (down || up) {
       if (!flatIds.length || (onControl && e.key.startsWith("Arrow"))) return;
       e.preventDefault();
@@ -668,7 +798,7 @@ export function DataView<T>({
                 <button
                   aria-pressed={on}
                   className={cn("focus-ring relative flex items-center gap-1.5 rounded-t-md px-2.5 pt-1 pb-2.5 text-sm whitespace-nowrap transition-colors duration-(--duration-fast)", on ? "text-foreground" : "text-muted-foreground hover:text-foreground")}
-                  onClick={() => setViewId(v.id)}
+                  onClick={() => goView(v.id)}
                   onDoubleClick={() => saved && setRenaming(v.id)}
                   type="button"
                 >
@@ -813,9 +943,9 @@ export function DataView<T>({
           </Button>
           {groupable.length > 0 && (
             <Menu>
-              <MenuTrigger render={<Button size="sm" variant={groupCol ? "secondary" : "ghost"} />}>
+              <MenuTrigger render={<Button aria-label={layout === "board" ? "Board columns" : "Group"} size="sm" variant={groupCol || boardCol ? "secondary" : "ghost"} />}>
                 <LayersIcon className="size-3.5" />
-                <span className="max-sm:sr-only">{groupCol ? groupCol.label : "Group"}</span>
+                <span className="max-sm:sr-only">{boardCol ? boardCol.label : groupCol ? groupCol.label : "Group"}</span>
               </MenuTrigger>
               <MenuContent align="end">
                 <MenuRadioGroup
@@ -823,9 +953,9 @@ export function DataView<T>({
                     update(() => ({ group: v === "none" ? null : String(v) }));
                     setFolded([]);
                   }}
-                  value={group ?? "none"}
+                  value={boardCol ? boardCol.id : (group ?? "none")}
                 >
-                  <MenuRadioItem value="none">None</MenuRadioItem>
+                  {layout !== "board" && <MenuRadioItem value="none">None</MenuRadioItem>}
                   {groupable.map((c) => (
                     <MenuRadioItem key={c.id} value={c.id}>
                       {c.label}
@@ -854,6 +984,15 @@ export function DataView<T>({
               />
             </PopoverContent>
           </Popover>
+          {allowed.length > 1 && (
+            <SegmentedControl aria-label="Layout" className="ml-1" onValueChange={(v) => v && switchLayout(v as DataViewLayout)} value={layout}>
+              {LAYOUTS.filter((l) => allowed.includes(l.id)).map(({ Icon, id, label }) => (
+                <SegmentedControlItem aria-label={label} key={id} size="sm" title={label} value={id}>
+                  <Icon className="size-3.5" />
+                </SegmentedControlItem>
+              ))}
+            </SegmentedControl>
+          )}
         </div>
       </div>
 
@@ -904,7 +1043,7 @@ export function DataView<T>({
           if (past !== edge) setEdge(past);
         }}
       >
-        <ContentSwap className="h-full" id={activeId}>
+        <ContentSwap className="h-full" id={`${activeId}:${layout}`}>
         {rows.length === 0 ? (
           (empty ?? <Blank icon={<SearchXIcon className="size-5" />} title={`No ${noun.other} yet`} />)
         ) : shown.length === 0 ? (
@@ -918,85 +1057,132 @@ export function DataView<T>({
             title="No matches"
           />
         ) : (
-          <table className="w-full border-separate border-spacing-0 text-sm">
-            <thead className="sticky top-0 z-10 bg-background/95 text-left text-muted-foreground text-xs backdrop-blur">
-              <tr>
-                <th className="sticky left-0 z-1 w-10 border-b bg-background py-2 pl-4" scope="col">
-                  <Checkbox aria-label="Select all in view" checked={allIn ? true : someIn ? "indeterminate" : false} onCheckedChange={(on) => pick(flatIds, on === true || someIn)} />
-                </th>
-                {visible.map((c, i) => (
-                  <HeaderCell column={c} edge={edge} first={i === 0} key={c.id} onSort={(add) => sortBy(c, add)} sort={sort} />
-                ))}
-              </tr>
-            </thead>
+layout === "board" && boardCol ? (
+          <DataViewBoard
+            cell={renderCell}
+            column={boardCol}
+            cursor={cursor}
+            dense={dense}
+            fields={cardFields}
+            getId={getId}
+            lanes={lanes}
+            nameOf={nameOf}
+            onChoose={choose}
+            onDrop={onMove ? drop : undefined}
+            onPress={press}
+            peekId={peekId}
+            picked={picked}
+            primary={primary}
+            summary={summary}
+          />
+        ) : layout === "list" ? (
+          <div className="text-sm">
             {groups.map((g) => {
               const closed = groupCol ? folded.includes(g.key) : false;
               return (
-                <tbody key={g.key || "none"}>
+                <div aria-label={groupCol ? g.key || "None" : undefined} key={g.key || "none"} role={groupCol ? "group" : undefined}>
                   {groupCol && (
-                    <tr>
-                      <td className="border-b bg-muted/40 py-1.5" colSpan={visible.length + 1}>
-                        <button aria-expanded={!closed} className="focus-ring sticky left-4 inline-flex items-center gap-2 rounded text-xs" onClick={() => fold(g.key)} type="button">
-                          <ArrowRightIcon className={cn("size-3 text-muted-foreground transition-transform duration-(--duration-fast) ease-out", !closed && "rotate-90")} variant="stroke" />
-                          <span className="font-medium">{g.key ? (groupCol.renderValue?.(g.key) ?? g.key) : "None"}</span>
-                          <span className="text-muted-foreground tabular-nums">
-                            {g.rows.length}
-                            {summary && <> · {summary(g.rows)}</>}
-                          </span>
-                        </button>
-                      </td>
-                    </tr>
+                    <div className="sticky top-0 z-10 border-b bg-background px-4 py-1.5">
+                      <GroupToggle closed={closed} column={groupCol} count={g.rows.length} onToggle={() => fold(g.key)} summary={summary?.(g.rows)} value={g.key} />
+                    </div>
                   )}
                   {!closed &&
                     g.rows.map((r) => {
                       const id = getId(r);
-                      const on = picked.has(id);
-                      const tint = on ? "bg-selected/60" : id === peekId || id === cursor ? "bg-accent" : "";
+                      const tint = tintOf(id);
+                      const line = listLine.map((c) => formatOf(c, read(c, r))).filter(Boolean);
                       return (
-                      <tr
-                        className={cn("group/row scroll-mt-9 scroll-mb-2 cursor-pointer", tint || "hover:bg-accent/50")}
-                        data-row={id}
-                        key={id}
-                        onClick={press(r)}
-                        onMouseDown={(e) => e.shiftKey && e.preventDefault()}
-                      >
-                        <td className={cn("sticky left-0 z-1 w-10 border-b bg-background pl-4", dense ? "py-1.5" : "py-2.5")}>
-                          <span aria-hidden className={cn("pointer-events-none absolute inset-0", tint || "group-hover/row:bg-accent/50")} />
+                        // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the view's own keys drive rows
+                        <div
+                          className={cn("group/row relative flex cursor-pointer items-center gap-3 border-b px-4", groupCol ? "scroll-mt-9" : "scroll-mt-1", dense ? "py-1.5" : "py-2.5", tint || "hover:bg-accent/50")}
+                          data-row={id}
+                          key={id}
+                          onClick={press(r)}
+                          onMouseDown={(e) => e.shiftKey && e.preventDefault()}
+                        >
                           {id === cursor && <span aria-hidden className="absolute inset-y-1 left-0 w-0.5 rounded-full bg-primary" />}
-                          {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- only keeps the row from opening */}
-                          <span
-                            className="relative flex"
-                            onClick={(e) => e.stopPropagation()}
-                            onClickCapture={(e) => {
-                              if (!e.shiftKey) return;
-                              e.stopPropagation();
-                              choose(id, true);
-                            }}
-                          >
-                            <Checkbox aria-label={`Select ${dataViewText(primary.value(r))}`} checked={on} onCheckedChange={() => choose(id, false)} />
-                          </span>
-                        </td>
-                        {visible.map((c, i) =>
-                          i === 0 ? (
-                            <td className={cn("sticky left-10 z-1 border-r border-b bg-background pr-5 font-medium transition-[border-color] duration-(--duration-fast)", dense ? "py-1.5" : "py-2.5", edge ? "border-r-border" : "border-r-transparent")} key={c.id} style={c.width ? { minWidth: c.width } : undefined}>
-                              <span aria-hidden className={cn("pointer-events-none absolute inset-0", tint || "group-hover/row:bg-accent/50")} />
-                              <div className="relative max-w-80 truncate">
-                                <Cell column={c} ctx={ctx} row={r} />
-                              </div>
-                            </td>
-                          ) : (
-                            <td className={cn("whitespace-nowrap border-b pr-5", dense ? "py-1.5" : "py-2.5", alignOf(c) === "end" && "text-right tabular-nums")} key={c.id} style={c.width ? { minWidth: c.width } : undefined}>
-                              <Cell column={c} ctx={ctx} row={r} />
-                            </td>
-                          ),
-                        )}
-                      </tr>
+                          <DataViewRowCheck label={nameOf(r)} on={picked.has(id)} onChoose={(range) => choose(id, range)} />
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate font-medium">
+                              <Cell column={primary} ctx={ctx} row={r} value={read(primary, r)} />
+                            </div>
+                            {!dense && line.length > 0 && <div className="truncate text-muted-foreground text-xs">{line.join(" · ")}</div>}
+                          </div>
+                          {listMeta.map((c, i) => (
+                            <div className={cn("shrink-0 whitespace-nowrap", alignOf(c) === "end" && "text-right tabular-nums", i > 0 && "max-sm:hidden")} key={c.id}>
+                              <Cell column={c} ctx={ctx} row={r} value={read(c, r)} />
+                            </div>
+                          ))}
+                        </div>
                       );
                     })}
-                </tbody>
+                </div>
               );
             })}
-          </table>
+          </div>
+        ) : (
+          <table className="w-full border-separate border-spacing-0 text-sm">
+              <thead className="sticky top-0 z-10 bg-background/95 text-left text-muted-foreground text-xs backdrop-blur">
+                <tr>
+                  <th className="sticky left-0 z-1 w-10 border-b bg-background py-2 pl-4" scope="col">
+                    <Checkbox aria-label="Select all in view" checked={allIn ? true : someIn ? "indeterminate" : false} onCheckedChange={(on) => pick(flatIds, on === true || someIn)} />
+                  </th>
+                  {visible.map((c, i) => (
+                    <HeaderCell column={c} edge={edge} first={i === 0} key={c.id} onSort={(add) => sortBy(c, add)} sort={sort} />
+                  ))}
+                </tr>
+              </thead>
+              {groups.map((g) => {
+                const closed = groupCol ? folded.includes(g.key) : false;
+                return (
+                  <tbody key={g.key || "none"}>
+                    {groupCol && (
+                      <tr>
+                        <td className="border-b bg-muted/40 py-1.5" colSpan={visible.length + 1}>
+                          <GroupToggle className="sticky left-4" closed={closed} column={groupCol} count={g.rows.length} onToggle={() => fold(g.key)} summary={summary?.(g.rows)} value={g.key} />
+                        </td>
+                      </tr>
+                    )}
+                    {!closed &&
+                      g.rows.map((r) => {
+                        const id = getId(r);
+                        const on = picked.has(id);
+                        const tint = tintOf(id);
+                        return (
+                        <tr
+                          className={cn("group/row scroll-mt-9 scroll-mb-2 cursor-pointer", tint || "hover:bg-accent/50")}
+                          data-row={id}
+                          key={id}
+                          onClick={press(r)}
+                          onMouseDown={(e) => e.shiftKey && e.preventDefault()}
+                        >
+                          <td className={cn("sticky left-0 z-1 w-10 border-b bg-background pl-4", dense ? "py-1.5" : "py-2.5")}>
+                            <span aria-hidden className={cn("pointer-events-none absolute inset-0", tint || "group-hover/row:bg-accent/50")} />
+                            {id === cursor && <span aria-hidden className="absolute inset-y-1 left-0 w-0.5 rounded-full bg-primary" />}
+                            <DataViewRowCheck label={nameOf(r)} on={on} onChoose={(range) => choose(id, range)} />
+                          </td>
+                          {visible.map((c, i) =>
+                            i === 0 ? (
+                              <td className={cn("sticky left-10 z-1 border-r border-b bg-background pr-5 font-medium transition-[border-color] duration-(--duration-fast)", dense ? "py-1.5" : "py-2.5", edge ? "border-r-border" : "border-r-transparent")} key={c.id} style={c.width ? { minWidth: c.width } : undefined}>
+                                <span aria-hidden className={cn("pointer-events-none absolute inset-0", tint || "group-hover/row:bg-accent/50")} />
+                                <div className="relative max-w-80 truncate">
+                                  <Cell column={c} ctx={ctx} row={r} value={read(c, r)} />
+                                </div>
+                              </td>
+                            ) : (
+                              <td className={cn("whitespace-nowrap border-b pr-5", dense ? "py-1.5" : "py-2.5", alignOf(c) === "end" && "text-right tabular-nums")} key={c.id} style={c.width ? { minWidth: c.width } : undefined}>
+                                <Cell column={c} ctx={ctx} row={r} value={read(c, r)} />
+                              </td>
+                            ),
+                          )}
+                        </tr>
+                        );
+                      })}
+                  </tbody>
+                );
+              })}
+            </table>
+        )
         )}
         </ContentSwap>
       </div>
@@ -1027,7 +1213,7 @@ export function DataView<T>({
           >
             <div className="flex items-center gap-2 border-b px-3 py-2">
               <div className="min-w-0 flex-1 truncate font-medium text-sm">
-                <Cell column={primary} ctx={ctx} row={peeked} />
+                <Cell column={primary} ctx={ctx} row={peeked} value={read(primary, peeked)} />
               </div>
               {onOpen && (
                 <Button aria-label="Open" onClick={() => onOpen(peeked)} size="icon-xs" variant="ghost">
@@ -1106,12 +1292,24 @@ export function DataView<T>({
 /* Parts                                                               */
 /* ------------------------------------------------------------------ */
 
-function Cell<T>({ column: c, row, ctx }: { column: DataViewColumn<T>; row: T; ctx: DataViewCellContext }) {
+function Cell<T>({ column: c, row, value: v, ctx }: { column: DataViewColumn<T>; row: T; value: DataViewValue; ctx: DataViewCellContext }) {
   if (c.render) return <>{c.render(row, ctx)}</>;
-  const v = c.value(row);
   if (isBlank(v)) return <span className="text-muted-foreground">—</span>;
   const text = formatOf(c, v);
   return searchable(c) ? <DataViewHighlight query={ctx.query} text={text} /> : <>{text}</>;
+}
+
+function GroupToggle<T>({ column, value, count, summary, closed, onToggle, className }: { column: DataViewColumn<T>; value: string; count: number; summary?: React.ReactNode; closed: boolean; onToggle: () => void; className?: string }) {
+  return (
+    <button aria-expanded={!closed} className={cn("focus-ring inline-flex max-w-full items-center gap-2 rounded text-xs", className)} onClick={onToggle} type="button">
+      <ArrowRightIcon className={cn("size-3 shrink-0 text-muted-foreground transition-transform duration-(--duration-fast) ease-out", !closed && "rotate-90")} variant="stroke" />
+      <span className="min-w-0 truncate font-medium">{value ? (column.renderValue?.(value) ?? value) : "None"}</span>
+      <span className="shrink-0 text-muted-foreground tabular-nums">
+        {count}
+        {summary && <> · {summary}</>}
+      </span>
+    </button>
+  );
 }
 
 function HeaderCell<T>({ column: c, first, edge, sort, onSort }: { column: DataViewColumn<T>; first: boolean; edge: boolean; sort: DataViewSortKey[]; onSort: (add: boolean) => void }) {

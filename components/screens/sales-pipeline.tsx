@@ -11,6 +11,7 @@ import {
   AlarmClockIcon,
   ArrowDownIcon,
   ArrowRightIcon,
+  ArrowUpRightIcon,
   ArrowUpIcon,
   BanIcon,
   BuildingIcon,
@@ -101,7 +102,34 @@ export interface SalesPipelineProps {
   you: string;
   /** Today, YYYY-MM-DD. */
   today: string;
+  /** Board or table on first render. */
+  initialView?: PipelineView;
+  /** Owner, location and needs-action filters on first render. */
+  initialFilters?: Partial<PipelineFilters>;
+  /** A deal changed: a stage move, an edit in its panel, its next step or timeline. Text and number edits arrive about half a second after typing stops; an undo sends the restored fields. */
+  onDealChange?: (id: string, fields: Partial<Omit<Deal, "id">>) => void;
+  /** A deal was added from a column's quick add, or came back when its removal was undone. */
+  onDealAdd?: (deal: Deal) => void;
+  /** A deal left the pipeline, which today happens when its quick add is undone. */
+  onDealRemove?: (id: string) => void;
+  /** Shows an open button in the deal panel that hands the deal to the host's own record page. */
+  onOpenDeal?: (id: string) => void;
+  /** A tour slot was proposed from a deal's panel. */
+  onTourBook?: (tour: PipelineTour, dealId: string) => void;
+  /** The board or table was picked. */
+  onViewChange?: (view: PipelineView) => void;
+  /** An owner, location or needs-action filter changed. */
+  onFiltersChange?: (filters: PipelineFilters) => void;
   className?: string;
+}
+
+export type PipelineView = "board" | "table";
+
+export interface PipelineFilters {
+  owners: string[];
+  locations: string[];
+  /** Only deals that are late, stale or have no next step. */
+  needsAction: boolean;
 }
 
 const STAGES: { id: DealStage; label: string; p: number; tone: StatusTone }[] = [
@@ -151,6 +179,19 @@ function moveInOptions(deal: Deal, today: string) {
   return [...new Set(days)].toSorted().map((date) => ({ date, label: shortDay(date) }));
 }
 
+/** The fields that differ between two versions of a deal, or null when none do. */
+function changedFields(a: Deal, b: Deal): Partial<Deal> | null {
+  const out: Partial<Record<keyof Deal, unknown>> = {};
+  let any = false;
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof Deal>) {
+    if (k !== "id" && a[k] !== b[k]) {
+      out[k] = b[k];
+      any = true;
+    }
+  }
+  return any ? (out as Partial<Deal>) : null;
+}
+
 const needsAction = (d: Deal, today: string) => isOpen(d) && (!d.next || daysBetween(today, d.next.due) < 0 || daysBetween(d.since, today) > STALE_AFTER);
 
 /**
@@ -163,20 +204,20 @@ const needsAction = (d: Deal, today: string) => isOpen(d) && (!d.next || daysBet
  * panel: edit the numbers, set or finish the next step, propose a tour
  * slot and add to the timeline; J and K step through the deals.
  */
-export function SalesPipeline({ currency, deals: start, staff, locations, targets, tours, today, you, className }: SalesPipelineProps) {
+export function SalesPipeline({ currency, deals: start, staff, locations, targets, tours, today, you, initialView = "board", initialFilters, className, ...events }: SalesPipelineProps) {
   const reduce = useReducedMotion();
-  const [deals, setDeals] = React.useState(start);
+  const [deals, setDealsState] = React.useState(start);
   const [past, setPast] = React.useState<{ deals: Deal[]; text: string }[]>([]);
-  const [owners, setOwners] = React.useState<string[]>(NONE);
-  const [places, setPlaces] = React.useState<string[]>(NONE);
-  const [action, setAction] = React.useState(false);
+  const [owners, setOwnersState] = React.useState<string[]>(initialFilters?.owners ?? NONE);
+  const [places, setPlacesState] = React.useState<string[]>(initialFilters?.locations ?? NONE);
+  const [action, setActionState] = React.useState(initialFilters?.needsAction ?? false);
   const [query, setQuery] = React.useState("");
   const [drag, setDrag] = React.useState<{ id: string; x: number; y: number; w: number; h: number; over: DealStage | null } | null>(null);
   const [ask, setAsk] = React.useState<{ kind: "lost" | "won"; id: string; left: number; top: number } | null>(null);
   const [cheer, setCheer] = React.useState<string | null>(null);
   const [toast, setToast] = React.useState<{ id: number; text: string; undo: boolean } | null>(null);
   const [openId, setOpenId] = React.useState<string | null>(null);
-  const [view, setView] = React.useState<"board" | "table">("board");
+  const [view, setViewState] = React.useState<PipelineView>(initialView);
   const [sort, setSort] = React.useState<{ by: SortKey; dir: 1 | -1 }>({ by: "monthly", dir: -1 });
   const [adding, setAdding] = React.useState<DealStage | null>(null);
   const [fresh, setFresh] = React.useState<string | null>(null);
@@ -193,6 +234,64 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
   const grab = React.useRef<{ id: string; x: number; y: number; ox: number; oy: number; w: number; h: number; moved: boolean; over: DealStage | null } | null>(null);
   const dragged = React.useRef(false);
   const counter = React.useRef(1);
+
+  // The host's callbacks, read from timers and handlers without going stale.
+  const host = React.useRef(events);
+  React.useEffect(() => {
+    host.current = events;
+  });
+  // Typing in the panel gathers its fields here and reports them once it settles.
+  const pending = React.useRef(new Map<string, Partial<Deal>>());
+  const settle = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+  const flush = React.useCallback(() => {
+    clearTimeout(settle.current);
+    for (const [id, fields] of pending.current) host.current.onDealChange?.(id, fields);
+    pending.current.clear();
+  }, []);
+  React.useEffect(() => flush, [flush]);
+
+  /** Sets the deals and tells the host what changed. Soft changes wait for typing to settle. */
+  const setDeals = (next: Deal[], soft = false) => {
+    setDealsState(next);
+    const before = new Map(deals.map((d) => [d.id, d]));
+    if (!soft) flush();
+    for (const d of next) {
+      const was = before.get(d.id);
+      before.delete(d.id);
+      if (!was) {
+        host.current.onDealAdd?.(d);
+        continue;
+      }
+      const fields = changedFields(was, d);
+      if (!fields) continue;
+      if (soft) pending.current.set(d.id, { ...pending.current.get(d.id), ...fields });
+      else host.current.onDealChange?.(d.id, fields);
+    }
+    for (const id of before.keys()) {
+      pending.current.delete(id);
+      host.current.onDealRemove?.(id);
+    }
+    if (soft) {
+      clearTimeout(settle.current);
+      settle.current = setTimeout(flush, 500);
+    }
+  };
+  const setView = (next: PipelineView | ((v: PipelineView) => PipelineView)) => {
+    const v = typeof next === "function" ? next(view) : next;
+    if (v === view) return;
+    setViewState(v);
+    host.current.onViewChange?.(v);
+  };
+  const filtered = (patch: Partial<PipelineFilters>) => {
+    const next = { locations: places, needsAction: action, owners, ...patch };
+    setOwnersState(next.owners);
+    setPlacesState(next.locations);
+    setActionState(next.needsAction);
+    host.current.onFiltersChange?.(next);
+  };
+  const setOwners = (fn: (all: string[]) => string[]) => filtered({ owners: fn(owners) });
+  const setPlaces = (picked: string[]) => filtered({ locations: picked });
+  const setAction = (fn: (a: boolean) => boolean) => filtered({ needsAction: fn(action) });
 
   React.useEffect(() => {
     if (!toast) return;
@@ -227,9 +326,7 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
   const moving = drag ? deals.find((d) => d.id === drag.id) : undefined;
   const target = moving && drag?.over && drag.over !== moving.stage ? drag.over : null;
   const clear = () => {
-    setOwners(NONE);
-    setPlaces(NONE);
-    setAction(false);
+    if (owners.length || places.length || action) filtered({ locations: NONE, needsAction: false, owners: NONE });
     setQuery("");
   };
 
@@ -294,7 +391,7 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
     refocus();
   };
   const setMoveIn = (id: string, date: string) => {
-    setDeals((all) => all.map((x) => (x.id === id ? { ...x, activity: [log("note", `Move-in set for ${weekDay(date)}`), ...x.activity], start: date } : x)));
+    setDeals(deals.map((x) => (x.id === id ? { ...x, activity: [log("note", `Move-in set for ${weekDay(date)}`), ...x.activity], start: date } : x)));
     setAsk(null);
     refocus();
   };
@@ -367,6 +464,9 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
       refocus();
     } else if (e.key === "Escape" && openId) {
       close();
+    } else if (openId && (e.key === "o" || e.key === "O") && events.onOpenDeal) {
+      e.preventDefault();
+      host.current.onOpenDeal?.(openId);
     } else if (openId && (e.key === "j" || e.key === "k")) {
       e.preventDefault();
       const i = ordered.findIndex((d) => d.id === openId);
@@ -424,7 +524,7 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
     setOpenId(null);
     requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
   };
-  const patch = (id: string, fn: (d: Deal) => Deal) => setDeals((all) => all.map((d) => (d.id === id ? fn(d) : d)));
+  const patch = (id: string, fn: (d: Deal) => Deal) => setDeals(deals.map((d) => (d.id === id ? fn(d) : d)), true);
   const forecastDeals = target && moving ? scoped.map((d) => (d.id === moving.id ? { ...d, stage: target } : d)) : scoped;
 
   return (
@@ -668,11 +768,15 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
                 locations={locations}
                 money={money}
                 onClose={close}
+                onOpen={events.onOpenDeal && (() => host.current.onOpenDeal?.(opened.id))}
                 onCommit={(fn, text) => commit(deals.map((d) => (d.id === opened.id ? fn(d) : d)), text)}
                 onLog={log}
                 onMove={(to) => move(opened.id, to)}
                 onPatch={(fn) => patch(opened.id, fn)}
-                onTour={(t) => setBooked((all) => [...all, t])}
+                onTour={(t) => {
+                  setBooked((all) => [...all, t]);
+                  host.current.onTourBook?.(t, opened.id);
+                }}
                 staff={staff}
                 today={today}
                 tours={booked}
@@ -1171,10 +1275,12 @@ interface PanelProps {
   onLog: (kind: DealActivity["kind"], text: string) => DealActivity;
   onTour: (tour: PipelineTour) => void;
   onClose: () => void;
+  /** Opens the deal in the host's own page. */
+  onOpen?: () => void;
 }
 
 /** Everything about one deal: its numbers, its next step and what happened so far. */
-function DealPanel({ deal: d, staff, locations, tours, today, currency, money, onPatch, onCommit, onMove, onLog, onTour, onClose }: PanelProps) {
+function DealPanel({ deal: d, staff, locations, tours, today, currency, money, onPatch, onCommit, onMove, onLog, onTour, onClose, onOpen }: PanelProps) {
   const reduce = useReducedMotion();
   const [touring, setTouring] = React.useState(false);
   const days = workingDays(today, 5);
@@ -1226,6 +1332,16 @@ function DealPanel({ deal: d, staff, locations, tours, today, currency, money, o
           <Kbd>J</Kbd>
           <Kbd>K</Kbd>
         </span>
+        {onOpen && (
+          <Tooltip>
+            <TooltipTrigger render={<Button aria-label={`Open ${d.company}`} onClick={onOpen} size="icon-sm" variant="ghost" />}>
+              <ArrowUpRightIcon className="size-3.5" variant="stroke" />
+            </TooltipTrigger>
+            <TooltipContent>
+              Open <Kbd>O</Kbd>
+            </TooltipContent>
+          </Tooltip>
+        )}
         <Button aria-label="Close" onClick={onClose} size="icon-sm" variant="ghost">
           <XIcon className="size-3.5" variant="stroke" />
         </Button>

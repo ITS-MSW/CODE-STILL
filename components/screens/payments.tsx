@@ -317,7 +317,8 @@ export function Payments({
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
     <div className={cn("relative grid min-h-0 grid-rows-[minmax(0,3fr)_minmax(0,2fr)] overflow-hidden rounded-2xl border bg-background outline-none lg:grid-cols-[1fr_24rem] lg:grid-rows-1", className)} onKeyDown={onKey} tabIndex={-1}>
-      <section className="flex min-h-0 min-w-0 flex-col">
+      {/* Under 640px the figures and filters scroll away with the list, so more rows fit. */}
+      <section className="flex min-h-0 min-w-0 flex-col max-sm:overflow-y-auto">
         <header className="flex flex-col gap-4 border-b p-5">
           <div className="flex items-center gap-3">
             <h1 className="mr-auto font-semibold text-lg tracking-tight">Payments</h1>
@@ -369,7 +370,7 @@ export function Payments({
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="min-h-0 flex-1 overflow-y-auto max-sm:flex-none max-sm:overflow-visible">
           <table className="w-full text-sm">
             <thead className="sticky top-0 z-10 bg-background/95 text-left text-muted-foreground text-xs backdrop-blur">
               <tr className="border-b">
@@ -472,7 +473,7 @@ export function Payments({
         </ContentSwap>
       </aside>
 
-      <SelectionBar count={picked.length} noun="payment" onClear={() => setChosen(new Set())} summary={money(picked.reduce((n, p) => n + p.amount - refunded(p), 0))}>
+      <SelectionBar className="max-lg:absolute max-lg:inset-x-0 max-lg:bottom-3 max-lg:mx-auto max-lg:w-[min(40rem,calc(100%-2rem))]" count={picked.length} noun="payment" onClear={() => setChosen(new Set())} summary={money(picked.reduce((n, p) => n + p.amount - refunded(p), 0))}>
         <Button onClick={() => exportCsv(picked)} size="sm" variant="secondary">
           <DownloadIcon className="size-3.5" /> Export
         </Button>

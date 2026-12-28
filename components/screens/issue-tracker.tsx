@@ -69,16 +69,49 @@ export interface Issue {
   comments?: IssueComment[];
 }
 
+export type IssueGroupBy = "status" | "priority" | "assignee";
+/** The fields a person can change on an issue. */
+export type IssuePatch = Partial<Pick<Issue, "title" | "status" | "priority" | "assignee" | "location" | "description">>;
+export interface IssueFilters {
+  query: string;
+  /** Location filter, null for everywhere. */
+  location: string | null;
+  /** Only these assignees; empty for everyone. */
+  people: string[];
+}
+
 export interface IssueTrackerProps {
   project: string;
   prefix: string;
   issues: Issue[];
   people: string[];
   me: string;
+  /** Issue whose details are open on first render. */
+  initialIssueId?: string;
+  /** Grouping on first render. */
+  initialGroupBy?: IssueGroupBy;
+  /** Filters on first render. */
+  initialFilters?: Partial<IssueFilters>;
+  /** Fires when a new issue is added. */
+  onCreate?: (issue: Issue) => void;
+  /** Fires when one or many issues change, with the fields that changed. Bulk edits pass every picked id. */
+  onUpdate?: (issueIds: string[], patch: IssuePatch) => void;
+  /** Fires when a comment is added. */
+  onComment?: (issueId: string, comment: IssueComment) => void;
+  /** Fires when issues are deleted. */
+  onDelete?: (issueIds: string[]) => void;
+  /** Fires when Undo takes the last change back: `restored` are issues put back as they were, `removed` the ids of issues the undo took away. */
+  onUndo?: (restored: Issue[], removed: string[]) => void;
+  /** Fires when the details panel opens another issue or closes (null). */
+  onOpenChange?: (issueId: string | null) => void;
+  /** Fires when the grouping changes. */
+  onGroupByChange?: (groupBy: IssueGroupBy) => void;
+  /** Fires when the search, location or people filter changes. */
+  onFiltersChange?: (filters: IssueFilters) => void;
   className?: string;
 }
 
-type GroupBy = "status" | "priority" | "assignee";
+type GroupBy = IssueGroupBy;
 
 const STATUS: { id: IssueStatus; name: string; Icon: typeof CircleDotIcon; tone: string }[] = [
   { Icon: CircleDotIcon, id: "doing", name: "In progress", tone: "text-status-amber" },
@@ -113,19 +146,40 @@ function PriorityMark({ value }: { value: IssuePriority }) {
  * takes it, C adds one and ⌘Z takes back the last change. Group by status,
  * priority or person, filter by place or people, and change many at once.
  */
-export function IssueTracker({ project, prefix, issues: initial, people, me, className }: IssueTrackerProps) {
+export function IssueTracker({
+  project,
+  prefix,
+  issues: initial,
+  people,
+  me,
+  initialIssueId,
+  initialGroupBy = "status",
+  initialFilters,
+  onCreate,
+  onUpdate,
+  onComment,
+  onDelete,
+  onUndo,
+  onOpenChange,
+  onGroupByChange,
+  onFiltersChange,
+  className,
+}: IssueTrackerProps) {
   const [issues, setIssues] = React.useState(initial);
   const [past, setPast] = React.useState<{ issues: Issue[]; what: string }[]>([]);
   const [notice, setNotice] = React.useState<{ id: number; text: string; undoable: boolean } | null>(null);
-  const [focus, setFocus] = React.useState<string | undefined>(initial[0]?.id);
+  const [focus, setFocus] = React.useState<string | undefined>(initialIssueId ?? initial[0]?.id);
   const [picked, setPicked] = React.useState<string[]>([]);
   const [anchor, setAnchor] = React.useState<string | null>(null);
-  const [open, setOpen] = React.useState<string | null>(null);
-  const [query, setQuery] = React.useState("");
-  const [place, setPlace] = React.useState<string | null>(null);
-  const [who, setWho] = React.useState<string[]>([]);
-  const [groupBy, setGroupBy] = React.useState<GroupBy>("status");
-  const [folded, setFolded] = React.useState<string[]>(["done"]);
+  const [open, setOpen] = React.useState<string | null>(initialIssueId ?? null);
+  const [query, setQuery] = React.useState(initialFilters?.query ?? "");
+  const [place, setPlace] = React.useState<string | null>(initialFilters?.location ?? null);
+  const [who, setWho] = React.useState<string[]>(initialFilters?.people ?? []);
+  const [groupBy, setGroupBy] = React.useState<GroupBy>(initialGroupBy);
+  const [folded, setFolded] = React.useState<string[]>(() => {
+    const status = initial.find((i) => i.id === initialIssueId)?.status;
+    return initialGroupBy === "status" && status !== "done" ? ["done"] : [];
+  });
   const [adding, setAdding] = React.useState(false);
   const [draft, setDraft] = React.useState("");
   const list = React.useRef<HTMLDivElement>(null);
@@ -155,14 +209,36 @@ export function IssueTracker({ project, prefix, issues: initial, people, me, cla
     setPast((p) => [...p.slice(-19), { issues, what }]);
     setIssues((all) => (patch === null ? all.filter((i) => !ids.includes(i.id)) : all.map((i) => (ids.includes(i.id) ? { ...i, ...patch } : i))));
     setNotice({ id: Date.now(), text: what, undoable: true });
+    if (patch === null) onDelete?.(ids);
+    else if (!("comments" in patch)) onUpdate?.(ids, patch);
   };
   const undo = () => {
     const last = past.at(-1);
     if (!last) return;
     setIssues(last.issues);
+    // Unchanged issues keep their object, so the difference is what the undo touched.
+    onUndo?.(
+      last.issues.filter((i) => !issues.includes(i)),
+      issues.filter((i) => !last.issues.some((x) => x.id === i.id)).map((i) => i.id),
+    );
     setPast((p) => p.slice(0, -1));
     setNotice({ id: Date.now(), text: `Took back: ${last.what}`, undoable: false });
   };
+
+  // The host hears where the panel and filters went, not their first state.
+  const shownOpen = React.useRef(open);
+  React.useEffect(() => {
+    if (shownOpen.current === open) return;
+    shownOpen.current = open;
+    onOpenChange?.(open);
+  }, [open, onOpenChange]);
+  const filterKey = JSON.stringify([query, place, who]);
+  const shownFilters = React.useRef(filterKey);
+  React.useEffect(() => {
+    if (shownFilters.current === filterKey) return;
+    shownFilters.current = filterKey;
+    onFiltersChange?.({ location: place, people: who, query });
+  }, [filterKey, onFiltersChange, place, query, who]);
 
   React.useEffect(() => {
     if (!notice) return;
@@ -243,6 +319,7 @@ export function IssueTracker({ project, prefix, issues: initial, people, me, cla
     const fresh: Issue = { assignee: me, id: `new-${next}`, key: `${prefix}-${next}`, location: place ?? places[0] ?? "", opened: "now", priority: 3, status: "todo", title };
     setPast((p) => [...p.slice(-19), { issues, what: `Added ${fresh.key}` }]);
     setIssues((all) => [fresh, ...all]);
+    onCreate?.(fresh);
     setNotice({ id: Date.now(), text: `Added ${fresh.key}`, undoable: true });
     setFolded((f) => f.filter((x) => x !== "todo"));
     go(fresh.id);
@@ -330,6 +407,7 @@ export function IssueTracker({ project, prefix, issues: initial, people, me, cla
                 onValueChange={(v) => {
                   setGroupBy(v as GroupBy);
                   setFolded(v === "status" ? ["done"] : []);
+                  if (v !== groupBy) onGroupByChange?.(v as GroupBy);
                 }}
                 value={groupBy}
               >
@@ -564,7 +642,11 @@ export function IssueTracker({ project, prefix, issues: initial, people, me, cla
                   setOpen(null);
                   go(current.id);
                 }}
-                onComment={(text) => change([current.id], { comments: [...(current.comments ?? []), { at: "now", id: `c${Date.now()}`, text, who: me }] }, `Commented on ${current.key}`)}
+                onComment={(text) => {
+                  const entry: IssueComment = { at: "now", id: `c${Date.now()}`, text, who: me };
+                  change([current.id], { comments: [...(current.comments ?? []), entry] }, `Commented on ${current.key}`);
+                  onComment?.(current.id, entry);
+                }}
                 onEdit={(patch, what) => change([current.id], patch, what)}
                 onNext={() => go(flat[Math.min(flat.length - 1, flat.findIndex((i) => i.id === current.id) + 1)]?.id)}
                 onPrev={() => go(flat[Math.max(0, flat.findIndex((i) => i.id === current.id) - 1)]?.id)}
@@ -660,7 +742,7 @@ function Details({
   onStatus: (s: IssueStatus) => void;
   onPriority: (p: IssuePriority) => void;
   onAssign: (p: string) => void;
-  onEdit: (patch: Partial<Issue>, what: string) => void;
+  onEdit: (patch: IssuePatch, what: string) => void;
   onComment: (text: string) => void;
 }) {
   const [title, setTitle] = React.useState(issue.title);

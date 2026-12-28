@@ -7,6 +7,7 @@ import { Calendar } from "@/components/base/calendar";
 import { FilterChips } from "@/components/base/filter-chips";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
 import { ContentSwap } from "@/components/base/content-swap";
+import { Highlight } from "@/components/base/highlight";
 import {
   AlarmClockIcon,
   ArrowDownIcon,
@@ -1096,10 +1097,10 @@ function CardBody({ deal: d, money, q, today }: { deal: Deal; money: (n: number)
         <GradientAvatar name={d.company} shape="square" size="lg" variant="initials" />
         <div className="min-w-0 flex-1">
           <p className={cn("truncate font-medium text-sm leading-tight", d.stage === "lost" && "text-muted-foreground")}>
-            <Highlight q={q} text={d.company} />
+            <Highlight query={q} text={d.company} />
           </p>
           <p className="mt-0.5 truncate text-muted-foreground text-xs">
-            <Highlight q={q} text={d.contact || "No contact yet"} />
+            <Highlight query={q} text={d.contact || "No contact yet"} />
           </p>
         </div>
         <GradientAvatar name={d.owner} size="sm" />
@@ -1212,17 +1213,6 @@ function Forecast({ currency, deals, money, preview, targets, today }: { currenc
   );
 }
 
-function Highlight({ text, q }: { text: string; q: string }) {
-  const i = q ? text.toLowerCase().indexOf(q) : -1;
-  if (i < 0) return <>{text}</>;
-  return (
-    <>
-      {text.slice(0, i)}
-      <mark className="rounded-sm bg-primary/20 text-foreground">{text.slice(i, i + q.length)}</mark>
-      {text.slice(i + q.length)}
-    </>
-  );
-}
 
 const KIND: Record<DealActivity["kind"], { icon: React.ComponentType<{ className?: string }>; label: string }> = {
   call: { icon: MessageCircleIcon, label: "Call" },
@@ -1664,7 +1654,7 @@ function DealTable({ rows, sort, onSort, active, onOpen, money, q, today }: { ro
                     <GradientAvatar name={d.company} shape="square" size="md" variant="initials" />
                     <span className="min-w-0">
                       <span className="block truncate font-medium">
-                        <Highlight q={q} text={d.company} />
+                        <Highlight query={q} text={d.company} />
                       </span>
                       <span className="block truncate text-muted-foreground text-xs">{d.contact || "No contact yet"}</span>
                     </span>

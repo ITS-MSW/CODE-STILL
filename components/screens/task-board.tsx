@@ -8,6 +8,7 @@ import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, 
 import { ContentSwap } from "@/components/base/content-swap";
 import { DatePicker, parseRelativeDate } from "@/components/base/date-picker";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
+import { Highlight } from "@/components/base/highlight";
 import {
   ArrowRightIcon,
   Building2Icon,
@@ -965,7 +966,7 @@ function TaskCard({
     >
       <RecordIcon className="size-3.5 shrink-0" />
       <span className="truncate" title={t.record.name}>
-        <Highlight q={q} text={t.record.name} />
+        <Highlight query={q} text={t.record.name} />
       </span>
     </button>
   );
@@ -1089,7 +1090,7 @@ function TaskCard({
           <div className="flex items-start gap-2">
             {check}
             <p className={cn("min-w-0 flex-1 text-pretty font-medium text-sm leading-snug", t.done && "text-muted-foreground line-through decoration-muted-foreground/50")}>
-              <Highlight q={q} text={t.title} />
+              <Highlight query={q} text={t.title} />
             </p>
             {pill}
             <span className="-my-0.5 -mr-1">{menu}</span>
@@ -1108,7 +1109,7 @@ function TaskCard({
         <>
           {check}
           <p className={cn("min-w-0 flex-1 truncate text-sm", t.done && "text-muted-foreground line-through decoration-muted-foreground/50")}>
-            <Highlight q={q} text={t.title} />
+            <Highlight query={q} text={t.title} />
           </p>
           <span className="hidden max-w-44 min-w-0 md:flex">{recordChip}</span>
           <span className="hidden items-center gap-3 lg:flex">{counts}</span>
@@ -1404,15 +1405,4 @@ function Token({ children, reduce }: { children: React.ReactNode; reduce: boolea
   );
 }
 
-function Highlight({ text, q }: { text: string; q: string }) {
-  const i = q ? text.toLowerCase().indexOf(q) : -1;
-  if (i < 0) return <>{text}</>;
-  return (
-    <>
-      {text.slice(0, i)}
-      <mark className="rounded-sm bg-primary/20 text-foreground">{text.slice(i, i + q.length)}</mark>
-      {text.slice(i + q.length)}
-    </>
-  );
-}
 

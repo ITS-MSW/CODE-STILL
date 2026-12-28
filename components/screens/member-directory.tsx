@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/base/checkbox";
 import { ContentSwap } from "@/components/base/content-swap";
 import { FacetList } from "@/components/base/facet-list";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
+import { Highlight } from "@/components/base/highlight";
 import {
   ArrowDownIcon,
   ArrowRightIcon,
@@ -511,7 +512,7 @@ export function MemberDirectory({
                             <span className="flex items-center gap-2">
                               {!dense && <span className="grid size-7 shrink-0 place-items-center rounded-md bg-muted font-medium text-xs">{m.name[0]}</span>}
                               <span className="truncate font-medium">
-                                <Highlight q={q} text={m.name} />
+                                <Highlight query={q} text={m.name} />
                               </span>
                             </span>
                           </td>
@@ -743,17 +744,6 @@ function Seats({ seats: [used, paid], big }: { seats: [number, number]; big?: bo
   );
 }
 
-function Highlight({ text, q }: { text: string; q: string }) {
-  const i = q ? text.toLowerCase().indexOf(q) : -1;
-  if (i < 0) return <>{text}</>;
-  return (
-    <>
-      {text.slice(0, i)}
-      <mark className="rounded-sm bg-primary/20 text-foreground">{text.slice(i, i + q.length)}</mark>
-      {text.slice(i + q.length)}
-    </>
-  );
-}
 
 /** Moves focus into the peek so J, K and Escape reach it. */
 function focusPanel(el: HTMLElement | null) {

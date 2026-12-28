@@ -7,6 +7,7 @@ import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, 
 import { ContentSwap } from "@/components/base/content-swap";
 import { FilterChips } from "@/components/base/filter-chips";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
+import { Highlight } from "@/components/base/highlight";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -468,7 +469,7 @@ export function NotesHub({
       >
         <GradientAvatar name={r.name} shape="square" size="xs" />
         <span className="truncate">
-          <Highlight q={q} text={r.name} />
+          <Highlight query={q} text={r.name} />
         </span>
       </button>
     );
@@ -630,11 +631,11 @@ export function NotesHub({
                           <KindIcon className="size-4 shrink-0 text-muted-foreground" />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate font-medium">
-                              <Highlight q={q} text={n.title} />
+                              <Highlight query={q} text={n.title} />
                             </span>
                             {hit && (
                               <span className="block truncate text-muted-foreground text-xs">
-                                <Highlight q={q} text={hit} />
+                                <Highlight query={q} text={hit} />
                               </span>
                             )}
                           </span>
@@ -685,12 +686,12 @@ export function NotesHub({
                       <span className="ml-auto">{pinButton(n, true)}</span>
                     </header>
                     <h3 className="line-clamp-2 text-balance font-semibold text-sm leading-snug">
-                      <Highlight q={q} text={n.title} />
+                      <Highlight query={q} text={n.title} />
                     </h3>
                     <div className="min-h-0 flex-1 overflow-hidden text-muted-foreground text-xs leading-relaxed mask-b-from-70%">
                       {hit ? (
                         <p className="line-clamp-5">
-                          <Highlight q={q} text={hit} />
+                          <Highlight query={q} text={hit} />
                         </p>
                       ) : (
                         <NoteBody body={n.body} />
@@ -1182,15 +1183,3 @@ function SortHead({ children, active, dir, onSort, align, className }: { childre
   );
 }
 
-function Highlight({ text, q }: { text: string; q: string }) {
-  if (!q) return <>{text}</>;
-  const parts: React.ReactNode[] = [];
-  const lower = text.toLowerCase();
-  let from = 0;
-  for (let i = lower.indexOf(q); i >= 0; i = lower.indexOf(q, i + q.length)) {
-    parts.push(text.slice(from, i), <mark className="rounded-sm bg-primary/20 text-foreground" key={i}>{text.slice(i, i + q.length)}</mark>);
-    from = i + q.length;
-  }
-  parts.push(text.slice(from));
-  return <>{parts}</>;
-}

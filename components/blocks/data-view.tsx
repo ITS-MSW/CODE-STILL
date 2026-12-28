@@ -6,6 +6,7 @@ import { Button } from "@/components/base/button";
 import { Checkbox } from "@/components/base/checkbox";
 import { DatePicker } from "@/components/base/date-picker";
 import { FilterChips } from "@/components/base/filter-chips";
+import { Highlight } from "@/components/base/highlight";
 import {
   ArrowDownIcon,
   ArrowRightIcon,
@@ -295,15 +296,7 @@ function passes(f: DataViewFilter, v: DataViewValue, type: DataViewType) {
 
 /** Text in a value, with the part that matches the search marked. */
 export function DataViewHighlight({ text, query }: { text: string; query: string }) {
-  const i = query ? text.toLowerCase().indexOf(query) : -1;
-  if (i < 0) return <>{text}</>;
-  return (
-    <>
-      {text.slice(0, i)}
-      <mark className="rounded-sm bg-primary/20 text-foreground">{text.slice(i, i + query.length)}</mark>
-      {text.slice(i + query.length)}
-    </>
-  );
+  return <Highlight query={query} text={text} />;
 }
 
 /* ------------------------------------------------------------------ */

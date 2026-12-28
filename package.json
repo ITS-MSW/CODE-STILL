@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "bun run registry && next build",
     "start": "next start",
-    "lint": "oxlint",
+    "lint": "oxlint && bun scripts/check-controls.ts",
     "typecheck": "tsc --noEmit",
     "registry": "bun scripts/registry.ts && shadcn build"
   },

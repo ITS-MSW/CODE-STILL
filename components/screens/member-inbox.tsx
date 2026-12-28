@@ -17,7 +17,8 @@ import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export type InboxTopic = "access" | "billing" | "space" | "guests";
-type Folder = "open" | "snoozed" | "done";
+export type InboxFolder = "open" | "snoozed" | "done";
+type Folder = InboxFolder;
 
 export interface InboxEntry {
   id: string;
@@ -53,6 +54,10 @@ export interface InboxMessage {
   member?: InboxMember;
   assignee?: string;
   starred?: boolean;
+  /** Which folder it sits in. Defaults to the inbox. */
+  folder?: InboxFolder;
+  /** Replies and notes written after the newest message, oldest first. */
+  followUps?: InboxEntry[];
 }
 
 export interface MemberInboxProps {
@@ -61,6 +66,30 @@ export interface MemberInboxProps {
   replies: Record<InboxTopic, string[]>;
   team: string[];
   me: string;
+  /** Folder showing on first render. */
+  initialFolder?: InboxFolder;
+  /** Request open on first render. */
+  initialMessageId?: string;
+  /** Fires when the folder tab changes. */
+  onFolderChange?: (folder: InboxFolder) => void;
+  /** Fires when a request is picked. */
+  onSelect?: (messageId: string) => void;
+  /** Fires when a reply is sent; the request then moves to Done (onMove fires too) and its wait resets to 0. */
+  onReply?: (messageId: string, entry: InboxEntry) => void;
+  /** Fires when an internal note is added. */
+  onNote?: (messageId: string, entry: InboxEntry) => void;
+  /** Fires when a request closes, reopens, snoozes or wakes. `until` is set for a snooze. */
+  onMove?: (messageId: string, folder: InboxFolder, until?: InboxSnooze) => void;
+  /** Fires when Undo puts a request back, with the request exactly as restored. */
+  onUndo?: (message: InboxMessage) => void;
+  /** Fires when a request is starred or unstarred. */
+  onStar?: (messageId: string, starred: boolean) => void;
+  /** Fires when a request is assigned. */
+  onAssign?: (messageId: string, assignee: string) => void;
+  /** Fires when a request's topic changes. */
+  onTopicChange?: (messageId: string, topic: InboxTopic) => void;
+  /** Opens the member's page in the host. When set, the company in the side panel becomes a link. */
+  onOpenMember?: (message: InboxMessage) => void;
   className?: string;
 }
 
@@ -71,6 +100,15 @@ const TOPIC: Record<InboxTopic, { label: string; tone: StatusTone }> = {
   space: { label: "Space", tone: "blue" },
 };
 const LATER = ["In 3 hours", "Tomorrow", "Next week"] as const;
+export type InboxSnooze = (typeof LATER)[number];
+
+type Item = InboxMessage & { folder: Folder; thread: InboxEntry[] };
+const toItem = (m: InboxMessage): Item => ({ ...m, folder: m.folder ?? "open", thread: [...(m.earlier ?? []), { at: m.at, id: `${m.id}-in`, kind: "in", text: m.body, who: m.from }, ...(m.followUps ?? [])] });
+/** The request back in the shape a host keeps it. */
+const toMessage = ({ thread, ...m }: Item): InboxMessage => {
+  const at = thread.findIndex((e) => e.id === `${m.id}-in`);
+  return { ...m, followUps: thread.slice(at + 1) };
+};
 const waited = (m: number) => (m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`);
 const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName));
 
@@ -88,10 +126,28 @@ export function MemberInbox(props: MemberInboxProps) {
   );
 }
 
-function Inbox({ messages, replies, team, me, className }: MemberInboxProps) {
-  const [items, setItems] = React.useState(messages.map((m) => ({ ...m, folder: "open" as Folder, thread: [...(m.earlier ?? []), { at: m.at, id: `${m.id}-in`, kind: "in" as const, text: m.body, who: m.from }] })));
-  const [folder, setFolder] = React.useState<Folder>("open");
-  const [active, setActive] = React.useState<string | null>(messages[0]?.id ?? null);
+function Inbox({
+  messages,
+  replies,
+  team,
+  me,
+  initialFolder,
+  initialMessageId,
+  onFolderChange,
+  onSelect,
+  onReply,
+  onNote,
+  onMove,
+  onUndo,
+  onStar,
+  onAssign,
+  onTopicChange,
+  onOpenMember,
+  className,
+}: MemberInboxProps) {
+  const [items, setItems] = React.useState(() => messages.map(toItem));
+  const [folder, setFolderState] = React.useState<Folder>(() => initialFolder ?? messages.find((m) => m.id === initialMessageId)?.folder ?? "open");
+  const [active, setActive] = React.useState<string | null>(initialMessageId ?? messages[0]?.id ?? null);
   const [topic, setTopic] = React.useState<InboxTopic | null>(null);
   const [mine, setMine] = React.useState(false);
   const [query, setQuery] = React.useState("");
@@ -117,30 +173,59 @@ function Inbox({ messages, replies, team, me, className }: MemberInboxProps) {
   const index = shown.findIndex((m) => m.id === open?.id);
   const first = open?.from.split(" ")[0] ?? "";
 
+  // Undo runs from the Notch later, when the folder showing may have changed.
+  const folderNow = React.useRef(folder);
+  React.useEffect(() => {
+    folderNow.current = folder;
+  }, [folder]);
+
+  const setFolder = (to: Folder) => {
+    if (to === folder) return;
+    setFolderState(to);
+    onFolderChange?.(to);
+  };
+
   const select = (id: string | undefined, focus = true) => {
     if (!id) return;
+    if (id !== open?.id) onSelect?.(id);
     setActive(id);
     setComposer(null);
     setSnoozing(false);
     if (focus) requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(`[data-id="${id}"]`)?.focus());
   };
 
-  const update = (id: string, patch: Partial<(typeof items)[number]>) => setItems((all) => all.map((m) => (m.id === id ? { ...m, ...patch } : m)));
+  const update = (id: string, patch: Partial<Item>) => setItems((all) => all.map((m) => (m.id === id ? { ...m, ...patch } : m)));
+  const star = (id: string, starred: boolean) => {
+    update(id, { starred });
+    onStar?.(id, starred);
+  };
+  const assign = (id: string, assignee: string) => {
+    update(id, { assignee });
+    onAssign?.(id, assignee);
+  };
+  const retopic = (id: string, next: InboxTopic) => {
+    update(id, { topic: next });
+    onTopicChange?.(id, next);
+  };
 
-  const moveTo = (id: string, to: Folder, title: string, extra: Partial<(typeof items)[number]> = {}) => {
+  const moveTo = (id: string, to: Folder, title: string, extra: Partial<Item> = {}, until?: InboxSnooze) => {
     const before = items.find((m) => m.id === id);
     if (!before) return;
     const rest = shown.filter((m) => m.id !== id);
     const next = rest[Math.min(index, rest.length - 1)];
     update(id, { folder: to, ...extra });
+    onMove?.(id, to, until);
     select(next?.id);
     notch.show({
       action: {
         label: "Undo",
         onAction: () => {
           setItems((all) => all.map((m) => (m.id === id ? before : m)));
-          setFolder(before.folder);
+          onUndo?.(toMessage(before));
+          setFolderState(before.folder);
+          if (before.folder !== folderNow.current) onFolderChange?.(before.folder);
           setActive(id);
+          onSelect?.(id);
         },
       },
       kind: "message",
@@ -153,9 +238,13 @@ function Inbox({ messages, replies, team, me, className }: MemberInboxProps) {
     const entry: InboxEntry = { at: "Now", id: `${open.id}-${open.thread.length}`, kind: composer.mode === "note" ? "note" : "out", text: composer.text.trim(), who: me };
     if (composer.mode === "note") {
       update(open.id, { thread: [...open.thread, entry] });
+      onNote?.(open.id, entry);
       setComposer(null);
       notch.show({ kind: "message", title: "Note added for the team" });
-    } else moveTo(open.id, "done", `Replied to ${open.from}`, { thread: [...open.thread, entry], waiting: 0 });
+    } else {
+      onReply?.(open.id, entry);
+      moveTo(open.id, "done", `Replied to ${open.from}`, { thread: [...open.thread, entry], waiting: 0 });
+    }
   };
 
   const startReply = (mode: "reply" | "note") => setComposer({ mode, text: mode === "reply" ? (replies[open?.topic ?? "space"][0] ?? "").replaceAll("{first}", first) : "" });
@@ -168,15 +257,18 @@ function Inbox({ messages, replies, team, me, className }: MemberInboxProps) {
     else if (k === "j" || event.key === "ArrowDown") select(shown[Math.min(shown.length - 1, index + 1)]?.id);
     else if (k === "k" || event.key === "ArrowUp") select(shown[Math.max(0, index - 1)]?.id);
     else if (k === "i") setContext((c) => !c);
-    else if (k === "g") setFolder((f) => (f === "open" ? "snoozed" : f === "snoozed" ? "done" : "open"));
+    else if (k === "g") setFolder(folder === "open" ? "snoozed" : folder === "snoozed" ? "done" : "open");
     else if (!open) return;
     else if (k === "e") moveTo(open.id, folder === "done" ? "open" : "done", folder === "done" ? `Reopened: ${open.subject}` : `Closed: ${open.subject}`);
     else if (k === "s") setSnoozing((s) => !s);
-    else if (snoozing && ["1", "2", "3"].includes(k)) moveTo(open.id, "snoozed", `Snoozed: ${LATER[Number(k) - 1]?.toLowerCase()}`);
+    else if (snoozing && ["1", "2", "3"].includes(k)) {
+      const until = LATER[Number(k) - 1] ?? LATER[0];
+      moveTo(open.id, "snoozed", `Snoozed: ${until.toLowerCase()}`, {}, until);
+    }
     else if (k === "r") startReply("reply");
     else if (k === "n") startReply("note");
-    else if (k === "f") update(open.id, { starred: !open.starred });
-    else if (k === "a") update(open.id, { assignee: me });
+    else if (k === "f") star(open.id, !open.starred);
+    else if (k === "a") assign(open.id, me);
     else return;
     event.preventDefault();
   };
@@ -337,7 +429,7 @@ function Inbox({ messages, replies, team, me, className }: MemberInboxProps) {
                     {open.from} · {open.company} · {open.location}
                   </p>
                 </div>
-                <Button aria-label={open.starred ? "Unstar" : "Star"} aria-pressed={open.starred} onClick={() => update(open.id, { starred: !open.starred })} size="icon-sm" title="Star (F)" variant="ghost">
+                <Button aria-label={open.starred ? "Unstar" : "Star"} aria-pressed={open.starred} onClick={() => star(open.id, !open.starred)} size="icon-sm" title="Star (F)" variant="ghost">
                   <StarIcon className={cn(open.starred && "text-status-amber")} variant={open.starred ? "fill" : "duotone"} />
                 </Button>
                 <Menu>
@@ -347,7 +439,7 @@ function Inbox({ messages, replies, team, me, className }: MemberInboxProps) {
                   </MenuTrigger>
                   <MenuContent align="end" className="w-48">
                     {team.map((p) => (
-                      <MenuItem key={p} onSelect={() => update(open.id, { assignee: p })} value={p}>
+                      <MenuItem key={p} onSelect={() => assign(open.id, p)} value={p}>
                         <MenuItemIcon>
                           <GradientAvatar name={p} size="xs" />
                         </MenuItemIcon>
@@ -362,7 +454,7 @@ function Inbox({ messages, replies, team, me, className }: MemberInboxProps) {
                   </MenuTrigger>
                   <MenuContent align="end" className="w-40">
                     {(Object.keys(TOPIC) as InboxTopic[]).map((t) => (
-                      <MenuItem key={t} onSelect={() => update(open.id, { topic: t })} value={t}>
+                      <MenuItem key={t} onSelect={() => retopic(open.id, t)} value={t}>
                         <MenuItemIcon>
                           <StatusDot tone={TOPIC[t].tone} />
                         </MenuItemIcon>
@@ -469,7 +561,7 @@ function Inbox({ messages, replies, team, me, className }: MemberInboxProps) {
                       <ClockIcon className="size-4 text-muted-foreground" />
                       Snooze until
                       {LATER.map((when, i) => (
-                        <Button key={when} onClick={() => moveTo(open.id, "snoozed", `Snoozed: ${when.toLowerCase()}`)} size="sm" variant="outline">
+                        <Button key={when} onClick={() => moveTo(open.id, "snoozed", `Snoozed: ${when.toLowerCase()}`, {}, when)} size="sm" variant="outline">
                           {when} <Kbd>{i + 1}</Kbd>
                         </Button>
                       ))}
@@ -519,13 +611,23 @@ function Inbox({ messages, replies, team, me, className }: MemberInboxProps) {
           <aside aria-label="Member" className="flex min-h-0 flex-col gap-4 overflow-y-auto border-l bg-sunken p-4 max-lg:hidden">
             {open ? (
               <>
-                <div className="flex items-center gap-2.5">
-                  <GradientAvatar name={open.company} size="lg" />
-                  <div className="min-w-0">
-                    <p className="truncate font-medium text-sm">{open.company}</p>
-                    <p className="truncate text-muted-foreground text-xs">{open.location}</p>
+                {onOpenMember ? (
+                  <button className="focus-ring -m-1.5 flex items-center gap-2.5 rounded-lg p-1.5 text-left transition-colors hover:bg-background/70" onClick={() => onOpenMember(toMessage(open))} title={`Open ${open.company}`} type="button">
+                    <GradientAvatar className="shrink-0" name={open.company} size="lg" />
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-sm">{open.company}</p>
+                      <p className="truncate text-muted-foreground text-xs">{open.location}</p>
+                    </div>
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-2.5">
+                    <GradientAvatar className="shrink-0" name={open.company} size="lg" />
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-sm">{open.company}</p>
+                      <p className="truncate text-muted-foreground text-xs">{open.location}</p>
+                    </div>
                   </div>
-                </div>
+                )}
                 {open.member && (
                   <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs">
                     <dt className="text-muted-foreground">Plan</dt>
@@ -551,6 +653,7 @@ function Inbox({ messages, replies, team, me, className }: MemberInboxProps) {
                         onClick={() => {
                           setFolder(m.folder);
                           setActive(m.id);
+                          onSelect?.(m.id);
                         }}
                         type="button"
                       >

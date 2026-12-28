@@ -29,6 +29,8 @@ export interface CalendarBooking {
   time?: string;
   /** Repeats every week until this day. */
   repeat?: { until: string };
+  /** Days of a repeating booking that left the series, by original date: the day it moved to, or "skip". Matches onOccurrenceChange. */
+  overrides?: Record<string, string | "skip">;
   tentative?: boolean;
   cancelled?: boolean;
 }
@@ -99,6 +101,14 @@ const emit = <A extends unknown[]>(callback: ((...args: A) => void | Promise<voi
   const result = callback?.(...args);
   if (result instanceof Promise) result.catch(() => {});
 };
+/** Overrides live in the screen's own map, keyed booking@date, so they can't travel with a copy. */
+const withoutOverrides = (b: CalendarBooking): CalendarBooking => {
+  const copy = { ...b };
+  delete copy.overrides;
+  return copy;
+};
+const overridesOf = (bookings: CalendarBooking[]) =>
+  Object.fromEntries(bookings.flatMap((b) => (b.repeat ? Object.entries(b.overrides ?? {}).map(([date, to]) => [`${b.id}@${date}`, to] as const) : [])));
 const toneOf = (k: BookingKind) => statusTone[KINDS.find((x) => x.value === k)?.tone ?? "gray"];
 
 function monthWeeks(y: number, m: number) {
@@ -138,8 +148,8 @@ export function BookingsCalendar({
   className,
 }: BookingsCalendarProps) {
   const reduce = useReducedMotion();
-  const [list, setList] = React.useState(start);
-  const [skips, setSkips] = React.useState<Record<string, string>>({});
+  const [list, setList] = React.useState(() => start.map(withoutOverrides));
+  const [skips, setSkips] = React.useState<Record<string, string>>(() => overridesOf(start));
   const [month, setMonthState] = React.useState(() => {
     const from = /^\d{4}-(0[1-9]|1[0-2])$/.test(initialMonth ?? "") ? `${initialMonth}-01` : today;
     return { m: Number(from.slice(5, 7)) - 1, y: Number(from.slice(0, 4)) };
@@ -302,6 +312,15 @@ export function BookingsCalendar({
     const dates = { end: b.end && add(b.end, delta), repeat: b.repeat && { until: add(b.repeat.until, delta) }, start: add(b.start, delta) };
     setList((all) => all.map((x) => (x.id === id ? { ...x, ...dates } : x)));
     emit(onMove, id, dates);
+    // A day that left the series moves with it, so it stays moved or skipped.
+    const own = Object.entries(skips).filter(([key]) => key.startsWith(`${id}@`));
+    if (!b.repeat || !own.length) return;
+    const next = { ...skips };
+    for (const [key] of own) delete next[key];
+    for (const [key, to] of own) next[`${id}@${add(key.slice(id.length + 1), delta)}`] = to === "skip" ? to : add(to, delta);
+    for (const [key] of own) if (!(key in next)) emit(onOccurrenceChange, id, key.slice(id.length + 1), null);
+    for (const [key, to] of own) emit(onOccurrenceChange, id, add(key.slice(id.length + 1), delta), to === "skip" ? to : add(to, delta));
+    setSkips(next);
   };
 
   const down = (e: React.PointerEvent, o: Occ) => {
@@ -664,7 +683,7 @@ function EventPanel({ occ, onClose, onCancel, onConfirm, onDuplicate, onRename }
           <XIcon className="size-3.5" variant="stroke" />
         </button>
       </div>
-      <input aria-label="Title" className="-mx-1 rounded-md bg-transparent px-1 font-semibold text-lg tracking-tight outline-none hover:bg-accent focus-visible:bg-accent" onChange={(e) => onRename(e.target.value)} value={b.title} />
+      <input aria-label="Title" className="-mx-1 rounded-md bg-transparent px-1 font-semibold text-lg tracking-tight outline-none hover:bg-accent focus-visible:bg-accent" maxLength={60} onChange={(e) => onRename(e.target.value)} value={b.title} />
       <dl className="flex flex-col gap-2.5 text-sm">
         <Line label="When">
           {span}
@@ -746,7 +765,7 @@ function NewBooking({ date, locations, bookings, onSave, onCancel }: NewBookingP
           <XIcon className="size-3.5" variant="stroke" />
         </button>
       </div>
-      <Input aria-label="What is it" onChange={(e) => setTitle(e.target.value)} placeholder="What is it?" ref={focusOnMount} value={title} />
+      <Input aria-label="What is it" maxLength={60} onChange={(e) => setTitle(e.target.value)} placeholder="What is it?" ref={focusOnMount} value={title} />
       <SegmentedControl aria-label="Location" onValueChange={(v) => v && setPlace(v)} value={place}>
         {locations.map((l) => (
           <SegmentedControlItem key={l} size="sm" value={l}>

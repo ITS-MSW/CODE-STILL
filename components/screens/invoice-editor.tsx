@@ -662,14 +662,14 @@ export function InvoiceEditor({
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
-      className={cn("relative grid min-h-0 grid-rows-[minmax(0,3fr)_minmax(0,2fr)] overflow-hidden rounded-2xl border bg-background outline-none lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-1", className)}
+      className={cn("relative grid min-h-0 grid-rows-[minmax(0,3fr)_minmax(0,2fr)] overflow-hidden rounded-2xl border bg-background outline-none max-sm:grid-rows-[minmax(0,2fr)_minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:grid-rows-1", className)}
       onKeyDown={onKey}
       ref={root}
       tabIndex={-1}
     >
       <section aria-label="Invoice" className="flex min-h-0 min-w-0 flex-col">
-        <header className="flex items-center gap-3 border-b px-5 py-3.5">
-          <ReceiptIcon className="size-4 text-muted-foreground" />
+        <header className="flex items-center gap-3 border-b px-5 py-3.5 max-sm:gap-2">
+          <ReceiptIcon className="size-4 text-muted-foreground max-sm:hidden" />
           <h1 className="truncate font-semibold text-base tracking-tight">{version > 1 ? `Correcting ${number}` : credit ? "New credit note" : "New invoice"}</h1>
           <StatusPill className="mr-auto" live={status.kind === "sent" && !status.viewed} tone={status.kind === "sent" ? (status.viewed ? "green" : "blue") : status.kind === "scheduled" ? "amber" : "gray"}>
             {status.kind === "sent" ? (status.viewed ? "Viewed" : "Sent") : status.kind === "scheduled" ? "Scheduled" : version > 1 ? `Draft, version ${version}` : "Draft"}
@@ -1517,7 +1517,7 @@ function LineRow({ line: l, drag, usage, rowRef, money, vatRates, hot, onPatch, 
           </output>
         </div>
         <Menu>
-          <MenuTrigger render={<Button aria-label="Line actions" className="row-start-1 sm:row-auto" size="icon" variant="ghost" />}>
+          <MenuTrigger render={<Button aria-label="Line actions" className="col-start-3 row-start-1 sm:col-auto sm:row-auto" size="icon" variant="ghost" />}>
             <EllipsisIcon className="size-3.5" />
           </MenuTrigger>
           <MenuContent align="end">

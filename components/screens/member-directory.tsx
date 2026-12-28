@@ -398,9 +398,9 @@ export function MemberDirectory({
             <ListFilterIcon className="size-3.5" /> Filters
             {anyFilter && <span className="rounded-full bg-primary px-1.5 text-2xs text-primary-foreground tabular-nums">{FACETS.reduce((n, f) => n + filters[f.id].length, 0)}</span>}
           </Button>
-          <div className="relative">
+          <div className="relative max-sm:w-full">
             <SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input aria-label="Search members" className="w-48 pl-7" onChange={(e) => setQuery(e.target.value)} placeholder="Search" ref={search} size="sm" value={query} />
+            <Input aria-label="Search members" className="w-48 pl-7 max-sm:w-full" onChange={(e) => setQuery(e.target.value)} placeholder="Search" ref={search} size="sm" value={query} />
             {!query && <Kbd className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2">/</Kbd>}
           </div>
           <div className="ml-auto flex items-center gap-1.5">
@@ -586,7 +586,7 @@ export function MemberDirectory({
           <motion.aside
             animate={{ opacity: 1, x: 0 }}
             aria-label={`${peeked.name} at a glance`}
-            className="absolute inset-y-2 right-2 z-20 flex w-80 outline-none flex-col gap-4 overflow-y-auto rounded-xl border bg-popover p-4 shadow-lg"
+            className="absolute inset-y-2 right-2 z-20 flex w-80 outline-none flex-col max-sm:left-2 max-sm:w-auto gap-4 overflow-y-auto rounded-xl border bg-popover p-4 shadow-lg"
             exit={{ opacity: 0, transition: { duration: duration.fast }, x: 16 }}
             initial={reduce ? false : { opacity: 0, x: 16 }}
             ref={focusPanel}
@@ -687,7 +687,7 @@ export function MemberDirectory({
         {toast && (
           <motion.div
             animate={{ opacity: 1, y: 0 }}
-            className={cn("absolute top-2 z-40 flex items-center gap-3 rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md transition-[right] duration-(--duration-slow) ease-out", peek ? "right-[21.5rem]" : "right-3")} 
+            className={cn("absolute top-2 z-40 flex items-center gap-3 rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md transition-[right] duration-(--duration-slow) ease-out", peek ? "right-[21.5rem] max-sm:top-auto max-sm:right-auto max-sm:bottom-16 max-sm:left-1/2 max-sm:-translate-x-1/2" : "right-3")} 
             exit={{ opacity: 0, transition: { duration: duration.fast }, y: -6 }}
             initial={reduce ? false : { opacity: 0, y: -6 }}
             key={toast.id}

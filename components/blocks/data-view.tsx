@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Button } from "@/components/base/button";
 import { Checkbox } from "@/components/base/checkbox";
+import { DatePicker } from "@/components/base/date-picker";
 import { FilterChips } from "@/components/base/filter-chips";
 import {
   ArrowDownIcon,
@@ -28,6 +29,7 @@ import {
 } from "@/components/base/icons";
 import { Input } from "@/components/base/input";
 import { Kbd } from "@/components/base/kbd";
+import { NumberInput } from "@/components/base/number-input";
 import { DataViewBoard, type DataViewLane, DataViewRowCheck } from "@/components/blocks/data-view-board";
 import { SelectionBar } from "@/components/blocks/selection-bar";
 import { Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from "@/components/base/menu";
@@ -245,7 +247,6 @@ const sortable = <T,>(c: DataViewColumn<T>) => c.sort !== false;
 const searchable = <T,>(c: DataViewColumn<T>) => c.search ?? typeOf(c) === "text";
 const formatOf = <T,>(c: DataViewColumn<T>, v: DataViewValue) => (c.format ? c.format(v) : dataViewText(v));
 
-const bound = (v: number | string | null) => (v == null ? "" : String(v));
 
 const isActive = (f: DataViewFilter | undefined) => {
   if (!f) return false;
@@ -1412,8 +1413,6 @@ function FilterToken<T>({
   else if (filter.from != null) said = `≥ ${fmt(filter.from)}`;
   else if (filter.to != null) said = `≤ ${fmt(filter.to)}`;
 
-  const read = (s: string) => (s === "" ? null : type === "number" ? Number(s) : s);
-
   return (
     <motion.span
       animate={{ opacity: 1, scale: 1 }}
@@ -1433,27 +1432,39 @@ function FilterToken<T>({
           {filter.type === "text" && (
             <Input aria-label={`${c.label} contains`} onChange={(e) => onChange({ text: e.target.value, type: "text" })} placeholder="Contains" size="sm" value={filter.text} />
           )}
-          {filter.type === "range" && (
+          {filter.type === "range" && type === "date" && (
             <div className="flex items-center gap-2">
-              <Input
+              <DatePicker
                 aria-label={`${c.label} from`}
-               
-                inputMode={type === "number" ? "decimal" : undefined}
-                onChange={(e) => onChange({ ...filter, from: read(e.target.value) })}
-                placeholder="Min"
-                size="sm"
-                type={type === "date" ? "date" : "number"}
-                value={bound(filter.from)}
+                max={typeof filter.to === "string" ? filter.to : undefined}
+                onValueChange={(from) => onChange({ ...filter, from })}
+                quickPicks={false}
+                value={typeof filter.from === "string" ? filter.from : null}
               />
               <span className="text-muted-foreground">–</span>
-              <Input
+              <DatePicker
                 aria-label={`${c.label} to`}
-                inputMode={type === "number" ? "decimal" : undefined}
-                onChange={(e) => onChange({ ...filter, to: read(e.target.value) })}
-                placeholder="Max"
-                size="sm"
-                type={type === "date" ? "date" : "number"}
-                value={bound(filter.to)}
+                min={typeof filter.from === "string" ? filter.from : undefined}
+                onValueChange={(to) => onChange({ ...filter, to })}
+                quickPicks={false}
+                value={typeof filter.to === "string" ? filter.to : null}
+              />
+            </div>
+          )}
+          {filter.type === "range" && type !== "date" && (
+            <div className="flex items-center gap-2">
+              <NumberInput
+                aria-label={`${c.label} from`}
+                max={typeof filter.to === "number" ? filter.to : undefined}
+                onValueChange={(from) => onChange({ ...filter, from })}
+                value={typeof filter.from === "number" ? filter.from : null}
+              />
+              <span className="text-muted-foreground">–</span>
+              <NumberInput
+                aria-label={`${c.label} to`}
+                min={typeof filter.from === "number" ? filter.from : undefined}
+                onValueChange={(to) => onChange({ ...filter, to })}
+                value={typeof filter.to === "number" ? filter.to : null}
               />
             </div>
           )}

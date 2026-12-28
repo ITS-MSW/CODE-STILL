@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const NAMESPACE = "@code-still";
-const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { dependencies: Record<string, string> };
+const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { dependencies: Record<string, string>; devDependencies: Record<string, string> };
 
 type ItemType = "registry:ui" | "registry:component" | "registry:block" | "registry:lib" | "registry:hook" | "registry:file";
 interface RegistryFile {
@@ -30,6 +30,7 @@ interface Item {
   description?: string;
   files: RegistryFile[];
   dependencies?: string[];
+  devDependencies?: string[];
   registryDependencies?: string[];
   categories?: string[];
 }
@@ -115,9 +116,12 @@ for (const [name, g] of [...groups].toSorted(([a], [b]) => a.localeCompare(b))) 
       deps.add(version ? `${p}@${version}` : p);
     }
   }
+  // Type packages this repo installs for a dependency travel with it.
+  const types = [...deps].map((d) => `@types/${d.replace(/@[^@]*$/, "")}`).filter((t) => pkg.devDependencies[t]).map((t) => `${t}@${pkg.devDependencies[t]}`);
   items.push({
     categories: [g.category],
     ...(deps.size ? { dependencies: [...deps].toSorted() } : {}),
+    ...(types.length ? { devDependencies: types.toSorted() } : {}),
     files: g.files.toSorted().map((path) => ({ path, type: g.type, ...(g.type === "registry:block" || name === "bklit" || g.category === "demo" ? { target: path } : {}) })),
     name,
     registryDependencies: [...local].toSorted().map((n) => `${NAMESPACE}/${n}`),

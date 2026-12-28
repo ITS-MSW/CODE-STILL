@@ -645,6 +645,12 @@
         "d3-shape@^3.2.1",
         "motion@^15.0.3"
       ],
+      "devDependencies": [
+        "@types/d3-array@^3.2.2",
+        "@types/d3-sankey@^0.12.5",
+        "@types/d3-scale@^4.0.9",
+        "@types/d3-shape@^3.2.0"
+      ],
       "files": [
         {
           "path": "components/charts/bklit/animation.ts",
@@ -3461,6 +3467,9 @@
         "d3-scale@^4.0.3",
         "motion@^15.0.3"
       ],
+      "devDependencies": [
+        "@types/d3-scale@^4.0.9"
+      ],
       "files": [
         {
           "path": "components/charts/lasso-scatter.tsx",
@@ -4229,6 +4238,9 @@
         "d3-shape@^3.2.1",
         "motion@^15.0.3"
       ],
+      "devDependencies": [
+        "@types/d3-shape@^3.2.0"
+      ],
       "files": [
         {
           "path": "components/screens/ops-dashboard.tsx",
@@ -4824,6 +4836,9 @@
       ],
       "dependencies": [
         "d3-shape@^3.2.1"
+      ],
+      "devDependencies": [
+        "@types/d3-shape@^3.2.0"
       ],
       "files": [
         {
@@ -6018,6 +6033,9 @@
       "dependencies": [
         "d3-shape@^3.2.1",
         "motion@^15.0.3"
+      ],
+      "devDependencies": [
+        "@types/d3-shape@^3.2.0"
       ],
       "files": [
         {

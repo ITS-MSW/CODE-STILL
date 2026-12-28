@@ -4,8 +4,9 @@ import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/r
 import * as React from "react";
 import { Button } from "@/components/base/button";
 import { Checkbox } from "@/components/base/checkbox";
+import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/base/combobox";
 import { ContentSwap } from "@/components/base/content-swap";
-import { parseRelativeDate } from "@/components/base/date-picker";
+import { DatePicker, parseRelativeDate } from "@/components/base/date-picker";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
 import {
   ArrowRightIcon,
@@ -24,6 +25,8 @@ import {
   PlusIcon,
   ScrollTextIcon,
   SearchIcon,
+  SendIcon,
+  Trash2Icon,
   UserIcon,
   XIcon,
 } from "@/components/base/icons";
@@ -32,6 +35,7 @@ import { Kbd } from "@/components/base/kbd";
 import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger } from "@/components/base/menu";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import { StatusPill, type StatusTone } from "@/components/base/status-pill";
+import { Textarea } from "@/components/base/textarea";
 import { addDays, daysBetween, endOfWeek, formatDate, startOfWeek } from "@ui-sdk/react/date";
 import { duration, ease, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -106,6 +110,14 @@ export interface TaskBoardProps {
   onCreate?: (task: BoardTask) => void | Promise<void>;
   /** A task was removed, or an added one was taken back with Undo. */
   onDelete?: (id: string) => void | Promise<void>;
+  /** A removed task came back with Undo, as it was. */
+  onRestore?: (task: BoardTask) => void | Promise<void>;
+  /** A comment was posted on a task. */
+  onComment?: (id: string, comment: TaskComment) => void | Promise<void>;
+  /** The task open in the side panel at first. */
+  initialTaskId?: string;
+  /** The side panel opened on a task, moved to another, or closed (null). */
+  onOpenTask?: (id: string | null) => void;
   /** The record chip on a task was pressed. */
   onOpenRecord?: (record: TaskRecord) => void;
   className?: string;
@@ -231,9 +243,12 @@ const isTyping = (el: EventTarget | null) => el instanceof HTMLElement && (el.is
  * The team's to-dos about members and deals: follow up a lead, renew a
  * contract, fix a door. Grouped by when they're due (late, today, this
  * week, later, done) as columns or as a list, by owner, record or
- * priority. Tick one off and it lands in Done with an undo. From the
- * keyboard: J and K move, H and L change column, X marks done, V
- * switches layout, M toggles Mine, / searches.
+ * priority. Drag a card to change its due day, owner, priority or record;
+ * quick add reads "Call Halcyon fri !high @noah #halcyon". A side panel
+ * edits everything, with steps and comments. From the keyboard: J and K
+ * move, H and L change column, [ and ] move the task, Enter opens it, X
+ * marks done, S snoozes (Shift: next week), Backspace deletes, N adds,
+ * V switches layout, M toggles Mine, / searches.
  */
 export function TaskBoard({
   tasks: start,
@@ -250,6 +265,10 @@ export function TaskBoard({
   onUpdate,
   onCreate,
   onDelete,
+  onRestore,
+  onComment,
+  initialTaskId,
+  onOpenTask,
   onOpenRecord,
   className,
 }: TaskBoardProps) {
@@ -259,7 +278,8 @@ export function TaskBoard({
   const [group, setGroup] = React.useState(initialGroup);
   const [scope, setScope] = React.useState(initialScope);
   const [query, setQuery] = React.useState("");
-  const [cursor, setCursor] = React.useState<string | null>(null);
+  const [cursor, setCursor] = React.useState<string | null>(() => (start.some((t) => t.id === initialTaskId) ? (initialTaskId as string) : null));
+  const [open, setOpen] = React.useState(() => start.some((t) => t.id === initialTaskId));
   const [folded, setFolded] = React.useState<string[]>(["done"]);
   const [toast, setToast] = React.useState<{ id: number; text: string; undo?: () => void } | null>(null);
   const [draft, setDraft] = React.useState("");
@@ -283,6 +303,21 @@ export function TaskBoard({
     root.current?.querySelector(`[data-task="${CSS.escape(cursor)}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [cursor]);
 
+  /** Points the cursor, and the panel when it's open, at a task. */
+  const point = (id: string | null, show = open) => {
+    if (id !== cursor || show !== open) {
+      const was = open ? cursor : null;
+      const now = show ? id : null;
+      if (was !== now) onOpenTask?.(now);
+    }
+    setCursor(id);
+    setOpen(show && id !== null);
+  };
+  const closePanel = () => {
+    point(cursor, false);
+    requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
+  };
+
   const say = (text: string, undo?: () => void) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo }));
 
   /** Applies a change to tasks and tells the host; returns the old values for undo. */
@@ -304,6 +339,28 @@ export function TaskBoard({
   const change = (t: BoardTask, next: TaskPatch, text: string) => {
     const old = patch(t.id, next);
     say(text, () => patch(t.id, old));
+  };
+
+  const remove = (t: BoardTask) => {
+    const at = tasks.findIndex((x) => x.id === t.id);
+    setTasks((all) => all.filter((x) => x.id !== t.id));
+    emit(onDelete, t.id);
+    if (cursor === t.id) {
+      if (open) onOpenTask?.(null);
+      setOpen(false);
+      setCursor(null);
+      requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
+    }
+    say("Deleted", () => {
+      setTasks((all) => [...all.slice(0, at), t, ...all.slice(at)]);
+      emit(onRestore, t);
+    });
+  };
+  const comment = (t: BoardTask, text: string) => {
+    const now = new Date();
+    const c: TaskComment = { at: `${today}T${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`, author: you, id: `cm-${crypto.randomUUID().slice(0, 8)}`, text };
+    setTasks((all) => all.map((x) => (x.id === t.id ? { ...x, comments: [...(x.comments ?? []), c] } : x)));
+    emit(onComment, t.id, c);
   };
 
   const nextWeek = addDays(startOfWeek(today, 1), 7);
@@ -337,7 +394,7 @@ export function TaskBoard({
     setTasks((all) => [...all, task]);
     emit(onCreate, task);
     setDraft("");
-    setCursor(task.id);
+    point(task.id);
     if (scope === "mine" && task.owner !== you) pickScope("everyone");
     say(task.due ? `Added · ${dueLabel(task.due, today)}` : "Added", () => {
       setTasks((all) => all.filter((x) => x.id !== task.id));
@@ -357,11 +414,11 @@ export function TaskBoard({
         tone: b.key === "late" ? ("late" as const) : b.key === "today" ? ("today" as const) : undefined,
       })).filter((l) => l.key !== "late" || l.tasks.length > 0);
     }
-    const open = visible.filter((t) => !t.done).toSorted(byUrgency);
-    if (group === "owner") return [you, ...staff.filter((s) => s !== you)].map((s) => ({ key: s, label: s === you ? `${s} (you)` : s, tasks: open.filter((t) => t.owner === s) }));
-    if (group === "priority") return PRIORITIES.map((p) => ({ key: p.id, label: p.label, tasks: open.filter((t) => t.priority === p.id) }));
-    const keys = [...new Map(open.filter((t) => t.record).map((t) => [t.record?.id ?? "", t.record?.name ?? ""])).entries()].toSorted((a, b) => a[1].localeCompare(b[1]));
-    return [...keys.map(([key, label]) => ({ key, label, tasks: open.filter((t) => t.record?.id === key) })), { key: "", label: "No record", tasks: open.filter((t) => !t.record) }];
+    const pending = visible.filter((t) => !t.done).toSorted(byUrgency);
+    if (group === "owner") return [you, ...staff.filter((s) => s !== you)].map((s) => ({ key: s, label: s === you ? `${s} (you)` : s, tasks: pending.filter((t) => t.owner === s) }));
+    if (group === "priority") return PRIORITIES.map((p) => ({ key: p.id, label: p.label, tasks: pending.filter((t) => t.priority === p.id) }));
+    const keys = [...new Map(pending.filter((t) => t.record).map((t) => [t.record?.id ?? "", t.record?.name ?? ""])).entries()].toSorted((a, b) => a[1].localeCompare(b[1]));
+    return [...keys.map(([key, label]) => ({ key, label, tasks: pending.filter((t) => t.record?.id === key) })), { key: "", label: "No record", tasks: pending.filter((t) => !t.record) }];
   })();
 
   const order = lanes.flatMap((l) => (layout === "list" && folded.includes(l.key) ? [] : l.tasks.map((t) => t.id)));
@@ -386,10 +443,16 @@ export function TaskBoard({
   };
 
   const onKey = (e: React.KeyboardEvent) => {
+    // Menus and pickers open in a portal; their keys are theirs.
+    if (!(e.target instanceof Node) || !root.current?.contains(e.target)) return;
     if (e.key === "Escape") {
-      if (isTyping(e.target)) return (e.target as HTMLElement).blur();
+      if (isTyping(e.target)) {
+        const panel = (e.target as HTMLElement).closest<HTMLElement>("[data-panel]");
+        return panel ? panel.focus({ preventScroll: true }) : (e.target as HTMLElement).blur();
+      }
+      if (open) return closePanel();
       if (query) return setQuery("");
-      return setCursor(null);
+      return point(null);
     }
     if (isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
     const k = e.key;
@@ -401,17 +464,22 @@ export function TaskBoard({
       if (!order.length) return;
       const i = cursor ? order.indexOf(cursor) : -1;
       const down = k === "j" || k === "ArrowDown";
-      setCursor(order[i < 0 ? 0 : down ? Math.min(order.length - 1, i + 1) : Math.max(0, i - 1)] ?? null);
+      point(order[i < 0 ? 0 : down ? Math.min(order.length - 1, i + 1) : Math.max(0, i - 1)] ?? null);
     } else if ((k === "h" || k === "l" || k === "ArrowLeft" || k === "ArrowRight") && layout === "board") {
       e.preventDefault();
       const from = cursor ? laneOf(cursor) : -1;
       const step = k === "l" || k === "ArrowRight" ? 1 : -1;
       for (let i = from + step; i >= 0 && i < lanes.length; i += step) {
         const first = lanes[i]?.tasks[0];
-        if (first) return setCursor(first.id);
+        if (first) return point(first.id);
       }
     } else if (k === "x" && cursorTask) {
       setDone(cursorTask, !cursorTask.done);
+    } else if ((k === "Enter" || k === "o" || k === "e") && cursorTask && !open) {
+      e.preventDefault();
+      point(cursorTask.id, true);
+    } else if ((k === "Backspace" || k === "Delete") && cursorTask) {
+      remove(cursorTask);
     } else if (k === "n") {
       e.preventDefault();
       adder.current?.focus();
@@ -501,8 +569,9 @@ export function TaskBoard({
       nextWeek={nextWeek}
       onChange={(next, text) => change(t, next, text)}
       onCursor={() => {
-        if (!dragged.current) setCursor(t.id);
+        if (!dragged.current) point(t.id, true);
       }}
+      onDelete={() => remove(t)}
       onSnooze={(to) => snooze(t, to)}
       staff={staff}
       onDone={(done) => setDone(t, done)}
@@ -715,16 +784,50 @@ export function TaskBoard({
         </span>
         <span className="ml-auto hidden items-center gap-1 sm:flex">
           <Kbd>J</Kbd>
-          <Kbd>K</Kbd> move <Kbd>[</Kbd>
-          <Kbd>]</Kbd> shift <Kbd>S</Kbd> snooze <Kbd>X</Kbd> done
+          <Kbd>K</Kbd> move <Kbd>↵</Kbd> open <Kbd>S</Kbd> snooze <Kbd>X</Kbd> done
         </span>
       </footer>
+
+      {/* Side panel */}
+      <AnimatePresence>
+        {open && cursorTask && (
+          <motion.aside
+            animate={{ opacity: 1, x: 0 }}
+            aria-label={cursorTask.title}
+            className="absolute inset-y-2 right-2 z-20 flex w-96 flex-col overflow-hidden rounded-xl border bg-popover shadow-lg outline-none max-sm:left-2 max-sm:w-auto"
+            data-panel=""
+            exit={{ opacity: 0, transition: { duration: duration.fast }, x: 16 }}
+            initial={reduce ? false : { opacity: 0, x: 16 }}
+            ref={focusPanel}
+            tabIndex={-1}
+            transition={{ duration: duration.slow, ease: ease.out }}
+          >
+            <TaskPanel
+              onChange={(next) => patch(cursorTask.id, next)}
+              onClose={closePanel}
+              onComment={(text) => comment(cursorTask, text)}
+              onDelete={() => remove(cursorTask)}
+              onDone={(done) => setDone(cursorTask, done)}
+              onOpenRecord={onOpenRecord}
+              records={records}
+              reduce={!!reduce}
+              staff={staff}
+              task={cursorTask}
+              today={today}
+              you={you}
+            />
+          </motion.aside>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {toast && (
           <motion.div
             animate={{ opacity: 1, y: 0 }}
-            className="absolute right-3 bottom-12 z-40 flex items-center gap-3 rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md"
+            className={cn(
+              "absolute bottom-12 z-40 flex items-center gap-3 rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md transition-[right] duration-(--duration-slow) ease-out",
+              open && cursorTask ? "right-[25rem] max-sm:right-auto max-sm:left-1/2 max-sm:-translate-x-1/2" : "right-3",
+            )}
             exit={{ opacity: 0, transition: { duration: duration.fast }, y: 6 }}
             initial={reduce ? false : { opacity: 0, y: 6 }}
             key={toast.id}
@@ -797,6 +900,7 @@ function TaskCard({
   onDone,
   onChange,
   onSnooze,
+  onDelete,
   onOpenRecord,
 }: {
   task: BoardTask;
@@ -813,6 +917,7 @@ function TaskCard({
   onDone: (done: boolean) => void;
   onChange: (patch: TaskPatch, text: string) => void;
   onSnooze: (to: string) => void;
+  onDelete: () => void;
   onOpenRecord?: (record: TaskRecord) => void;
 }) {
   const late = !t.done && !!t.due && t.due < today;
@@ -925,6 +1030,10 @@ function TaskCard({
               </MenuRadioGroup>
             </MenuSubContent>
           </MenuSub>
+          <MenuSeparator />
+          <MenuItem destructive onSelect={onDelete} shortcut="backspace">
+            <Trash2Icon /> Delete
+          </MenuItem>
         </MenuContent>
       </Menu>
     </span>
@@ -989,6 +1098,273 @@ function TaskCard({
         </>
       )}
     </motion.div>
+  );
+}
+
+function focusPanel(el: HTMLElement | null) {
+  el?.focus({ preventScroll: true });
+}
+
+/** "Today, 14:05" or "27 Dec, 14:05". */
+const stamp = (at: string, today: string) => `${at.slice(0, 10) === today ? "Today" : formatDate(at.slice(0, 10), "en-GB", { day: "numeric", month: "short" })}, ${at.slice(11, 16)}`;
+
+/** Text that commits when it loses focus or on Enter, not on every key. */
+function useDraft(value: string, commit: (next: string) => void) {
+  const [text, setText] = React.useState(value);
+  const [was, setWas] = React.useState(value);
+  if (value !== was) {
+    setWas(value);
+    setText(value);
+  }
+  const done = () => {
+    if (text !== value) commit(text);
+  };
+  return { done, setText, text };
+}
+
+/**
+ * Everything about one task: title, owner, due day, priority, record,
+ * notes, steps and comments. Each change reaches the host on its own.
+ */
+function TaskPanel({
+  task: t,
+  today,
+  staff,
+  records,
+  you,
+  reduce,
+  onChange,
+  onDone,
+  onDelete,
+  onComment,
+  onClose,
+  onOpenRecord,
+}: {
+  task: BoardTask;
+  today: string;
+  staff: string[];
+  records: TaskRecord[];
+  you: string;
+  reduce: boolean;
+  onChange: (patch: TaskPatch) => void;
+  onDone: (done: boolean) => void;
+  onDelete: () => void;
+  onComment: (text: string) => void;
+  onClose: () => void;
+  onOpenRecord?: (record: TaskRecord) => void;
+}) {
+  const title = useDraft(t.title, (next) => next.trim() && onChange({ title: next.trim() }));
+  const notes = useDraft(t.notes ?? "", (next) => onChange({ notes: next }));
+  const [step, setStep] = React.useState("");
+  const [reply, setReply] = React.useState("");
+  const steps = t.subtasks ?? [];
+  const ticked = steps.filter((s) => s.done).length;
+  const options = records.some((r) => r.id === t.record?.id) || !t.record ? records : [t.record, ...records];
+  const RecordIcon = t.record ? TASK_RECORD_ICON[t.record.kind] : null;
+  const comments = t.comments ?? [];
+
+  const addStep = () => {
+    const text = step.trim();
+    if (!text) return;
+    onChange({ subtasks: [...steps, { done: false, id: `s-${crypto.randomUUID().slice(0, 8)}`, title: text }] });
+    setStep("");
+  };
+
+  return (
+    <>
+      <header className="flex items-center gap-2 border-b px-3 py-2">
+        <label className="flex cursor-pointer items-center gap-2 text-sm" htmlFor={`done-${t.id}`}>
+          <Checkbox checked={!!t.done} className="rounded-full" id={`done-${t.id}`} onCheckedChange={(on) => onDone(on === true)} />
+          <span className={cn(t.done ? "text-success" : "text-muted-foreground")}>{t.done ? "Done" : "Mark done"}</span>
+        </label>
+        <span className="ml-auto flex items-center gap-1 text-muted-foreground text-xs max-sm:hidden">
+          <Kbd>J</Kbd>
+          <Kbd>K</Kbd>
+        </span>
+        <Button aria-label="Delete task" className="text-muted-foreground" onClick={onDelete} size="icon-xs" variant="ghost">
+          <Trash2Icon />
+        </Button>
+        <Button aria-label="Close" className="text-muted-foreground" onClick={onClose} size="icon-xs" variant="ghost">
+          <XIcon variant="stroke" />
+        </Button>
+      </header>
+
+      <ContentSwap className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4" id={t.id}>
+        <textarea
+          aria-label="Title"
+          className="field-sizing-content -mx-1 shrink-0 resize-none rounded-md bg-transparent px-1 font-semibold text-base leading-snug outline-none transition-colors duration-(--duration-fast) hover:bg-accent/40 focus:bg-accent/40"
+          onBlur={title.done}
+          onChange={(e) => title.setText(e.target.value.replace(/\n/g, " "))}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              e.currentTarget.blur();
+            }
+          }}
+          rows={1}
+          value={title.text}
+        />
+
+        <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-sm">
+          <dt className="text-muted-foreground text-xs">Owner</dt>
+          <dd>
+            <Combobox onValueChange={(v) => typeof v === "string" && v !== t.owner && onChange({ owner: v })} value={t.owner}>
+              <ComboboxInput aria-label="Owner" />
+              <ComboboxContent>
+                <ComboboxEmpty>No one matches.</ComboboxEmpty>
+                <ComboboxList>
+                  {staff.map((s) => (
+                    <ComboboxItem key={s} label={s} value={s}>
+                      <GradientAvatar name={s} size="xs" />
+                      <span className="truncate">{s === you ? `${s} (you)` : s}</span>
+                    </ComboboxItem>
+                  ))}
+                </ComboboxList>
+              </ComboboxContent>
+            </Combobox>
+          </dd>
+          <dt className="text-muted-foreground text-xs">Due</dt>
+          <dd>
+            <DatePicker aria-label="Due" onValueChange={(v) => v !== t.due && onChange({ due: v })} placeholder="No date" today={today} value={t.due} weekStartsOn={1} />
+          </dd>
+          <dt className="text-muted-foreground text-xs">Priority</dt>
+          <dd>
+            <SegmentedControl aria-label="Priority" className="w-full" onValueChange={(v) => v && v !== t.priority && onChange({ priority: v as TaskPriority })} value={t.priority}>
+              {PRIORITIES.map((p) => (
+                <SegmentedControlItem className="flex-1" key={p.id} size="sm" value={p.id}>
+                  {p.label}
+                </SegmentedControlItem>
+              ))}
+            </SegmentedControl>
+          </dd>
+          <dt className="text-muted-foreground text-xs">Record</dt>
+          <dd className="flex items-center gap-1">
+            <Combobox onValueChange={(v) => onChange({ record: typeof v === "string" ? (options.find((r) => r.id === v) ?? null) : null })} value={t.record?.id ?? null}>
+              <ComboboxInput aria-label="Record" className="min-w-0 flex-1" placeholder="None" showClear />
+              <ComboboxContent>
+                <ComboboxEmpty>No record matches.</ComboboxEmpty>
+                <ComboboxList>
+                  {options.map((r) => {
+                    const Icon = TASK_RECORD_ICON[r.kind];
+                    return (
+                      <ComboboxItem key={r.id} label={r.name} value={r.id}>
+                        <Icon className="size-3.5 text-muted-foreground" />
+                        <span className="truncate">{r.name}</span>
+                      </ComboboxItem>
+                    );
+                  })}
+                </ComboboxList>
+              </ComboboxContent>
+            </Combobox>
+            {t.record && RecordIcon && onOpenRecord && (
+              <Button aria-label={`Open ${t.record.name}`} className="text-muted-foreground" onClick={() => t.record && onOpenRecord(t.record)} size="icon-sm" variant="ghost">
+                <ArrowRightIcon />
+              </Button>
+            )}
+          </dd>
+        </dl>
+
+        <Textarea aria-label="Notes" onBlur={notes.done} onChange={(e) => notes.setText(e.target.value)} placeholder="Notes" value={notes.text} />
+
+        <section aria-label="Steps" className="flex flex-col gap-1.5">
+          <div className="flex items-center gap-2 text-xs">
+            <span className="font-medium">Steps</span>
+            {steps.length > 0 && (
+              <>
+                <span className="text-muted-foreground tabular-nums">
+                  {ticked}/{steps.length}
+                </span>
+                <span className="relative h-1 flex-1 overflow-hidden rounded-full bg-muted">
+                  <span className={cn("absolute inset-y-0 left-0 w-full origin-left rounded-full transition-transform duration-(--duration-slow) ease-out", ticked === steps.length ? "bg-success" : "bg-foreground/60")} style={{ transform: `scaleX(${ticked / steps.length})` }} />
+                </span>
+              </>
+            )}
+          </div>
+          <ul className="flex flex-col">
+            <AnimatePresence initial={false}>
+              {steps.map((s) => (
+                <motion.li
+                  animate={{ height: "auto", opacity: 1 }}
+                  className="group/step overflow-hidden"
+                  exit={{ height: 0, opacity: 0 }}
+                  initial={reduce ? false : { height: 0, opacity: 0 }}
+                  key={s.id}
+                  transition={{ duration: duration.base, ease: ease.out }}
+                >
+                  <div className="flex items-center gap-2 rounded-md px-1 py-1 hover:bg-accent/50">
+                    <Checkbox aria-label={s.title} checked={s.done} onCheckedChange={(on) => onChange({ subtasks: steps.map((x) => (x.id === s.id ? { ...x, done: on === true } : x)) })} />
+                    <span className={cn("min-w-0 flex-1 truncate text-sm", s.done && "text-muted-foreground line-through decoration-muted-foreground/50")} title={s.title}>
+                      {s.title}
+                    </span>
+                    <Button
+                      aria-label={`Remove ${s.title}`}
+                      className="text-muted-foreground opacity-0 group-hover/step:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+                      onClick={() => onChange({ subtasks: steps.filter((x) => x.id !== s.id) })}
+                      size="icon-xs"
+                      variant="ghost"
+                    >
+                      <XIcon variant="stroke" />
+                    </Button>
+                  </div>
+                </motion.li>
+              ))}
+            </AnimatePresence>
+          </ul>
+          <InputGroup>
+            <PlusIcon variant="stroke" />
+            <Input
+              aria-label="Add a step"
+              onChange={(e) => setStep(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addStep();
+                }
+              }}
+              placeholder="Add a step"
+              value={step}
+            />
+          </InputGroup>
+        </section>
+
+        <section aria-label="Comments" className="flex flex-col gap-2">
+          <span className="font-medium text-xs">
+            Comments {comments.length > 0 && <span className="font-normal text-muted-foreground tabular-nums">{comments.length}</span>}
+          </span>
+          <ul className="flex flex-col gap-3">
+            {comments.map((c) => (
+              <li className="flex gap-2" key={c.id}>
+                <GradientAvatar className="mt-0.5" name={c.author} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-baseline gap-2 text-xs">
+                    <span className="truncate font-medium">{c.author}</span>
+                    <span className="shrink-0 text-muted-foreground tabular-nums">{stamp(c.at, today)}</span>
+                  </p>
+                  <p className="text-pretty break-words text-sm">{c.text}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <form
+            className="flex items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!reply.trim()) return;
+              onComment(reply.trim());
+              setReply("");
+            }}
+          >
+            <GradientAvatar name={you} size="sm" />
+            <InputGroup className="flex-1">
+              <Input aria-label="Comment" onChange={(e) => setReply(e.target.value)} placeholder="Comment" value={reply} />
+              <Button aria-label="Post comment" className="-me-1.5" disabled={!reply.trim()} size="icon-xs" type="submit" variant="ghost">
+                <SendIcon />
+              </Button>
+            </InputGroup>
+          </form>
+        </section>
+      </ContentSwap>
+    </>
   );
 }
 

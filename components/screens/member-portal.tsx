@@ -174,10 +174,49 @@ export interface MemberPortalProps {
   today: string;
   /** HH:MM. */
   now: string;
+  /** Section showing on first render. */
+  initialSection?: PortalSection;
+  /** Events you said you're going to, by id. */
+  initialGoing?: string[];
+  /** Fires when another section opens. */
+  onSectionChange?: (section: PortalSection) => void;
+  /** Fires when a room is booked, and when Undo puts a cancelled booking back as it was (save by id). */
+  onBook?: (booking: PortalBooking) => void;
+  /** Fires when a booking is cancelled: a late one stays with `late: true`, any other is gone. Also fires (late false) when Undo takes back a new booking. */
+  onCancelBooking?: (booking: PortalBooking, late: boolean) => void;
+  /** Fires when a guest is added, and when Undo takes back a cancelled visit (the guest as restored; save by id). */
+  onAddGuest?: (guest: PortalGuest) => void;
+  /** Fires when a guest's visit is cancelled. */
+  onCancelGuest?: (guestId: string) => void;
+  /** Fires when Undo takes back a guest just added. */
+  onRemoveGuest?: (guestId: string) => void;
+  /** Fires when the arrival note is sent again. */
+  onResendGuest?: (guest: PortalGuest) => void;
+  /** Fires when the front desk checks a guest in. */
+  onGuestArrived?: (guestId: string, at: string) => void;
+  /** Fires with the whole team after an invite, a role, desk or card change, a removal, or their undo. */
+  onTeamChange?: (team: PortalPerson[]) => void;
+  /** Fires when an invite is sent again. */
+  onResendInvite?: (personId: string) => void;
+  /** Fires when a desk is added to the plan. */
+  onAddDesk?: (label: string) => void;
+  /** Fires when Undo takes back a desk just added. */
+  onRemoveDesk?: (label: string) => void;
+  /** Fires when you say you're going to an event, or not. */
+  onGoing?: (eventId: string, going: boolean) => void;
+  /** Fires when a building notice is dismissed. */
+  onDismissNotice?: (noticeId: string) => void;
+  /** Fires when Undo brings a dismissed notice back. */
+  onRestoreNotice?: (notice: PortalNotice) => void;
+  /** Fires when a new card is saved: brand, last four digits, name and expiry only. */
+  onCardChange?: (card: MemberPortalProps["card"]) => void;
+  /** Fires when an invoice PDF is downloaded. */
+  onDownloadInvoice?: (invoice: PortalInvoice) => void;
   className?: string;
 }
 
-type SectionId = "home" | "book" | "guests" | "team" | "billing";
+export type PortalSection = "home" | "book" | "guests" | "team" | "billing";
+type SectionId = PortalSection;
 const SECTIONS: { id: SectionId; label: string; icon: typeof HouseIcon }[] = [
   { icon: HouseIcon, id: "home", label: "Home" },
   { icon: CalendarClockIcon, id: "book", label: "Book a room" },
@@ -265,10 +304,48 @@ function monthHours(m: string, allowance: number, spent: Record<string, number>,
  * with desks, access cards and roles; and billing in plain words.
  * Keys: 1 to 5 switch sections, B books a room, G adds a guest.
  */
-export function MemberPortal({ company: plan, you, team: startTeam, locations, rooms, bookings: startBookings, busy, spent, guests: startGuests, checkIns = NO_CHECK_INS, events, notices: startNotices, invoices, card: startCard, currency, today, now, className }: MemberPortalProps) {
+export function MemberPortal({
+  company: plan,
+  you,
+  team: startTeam,
+  locations,
+  rooms,
+  bookings: startBookings,
+  busy,
+  spent,
+  guests: startGuests,
+  checkIns = NO_CHECK_INS,
+  events,
+  notices: startNotices,
+  invoices,
+  card: startCard,
+  currency,
+  today,
+  now,
+  initialSection = "home",
+  initialGoing,
+  onSectionChange,
+  onBook,
+  onCancelBooking,
+  onAddGuest,
+  onCancelGuest,
+  onRemoveGuest,
+  onResendGuest,
+  onGuestArrived,
+  onTeamChange,
+  onResendInvite,
+  onAddDesk,
+  onRemoveDesk,
+  onGoing,
+  onDismissNotice,
+  onRestoreNotice,
+  onCardChange,
+  onDownloadInvoice,
+  className,
+}: MemberPortalProps) {
   const reduce = useReducedMotion();
   const root = React.useRef<HTMLDivElement>(null);
-  const [section, setSection] = React.useState<SectionId>("home");
+  const [section, setSectionState] = React.useState<SectionId>(initialSection);
   const [bookings, setBookings] = React.useState(startBookings);
   const [notices, setNotices] = React.useState(startNotices);
   const [guests, setGuests] = React.useState(startGuests);
@@ -277,7 +354,7 @@ export function MemberPortal({ company: plan, you, team: startTeam, locations, r
   const [desks, setDesks] = React.useState(plan.desks);
   const [card, setCard] = React.useState(startCard);
   const company = { ...plan, desks, monthly: plan.monthly + (desks.length - plan.desks.length) * plan.deskPrice };
-  const [going, setGoing] = React.useState<Set<string>>(new Set());
+  const [going, setGoing] = React.useState<Set<string>>(() => new Set(initialGoing));
   const [toast, setToast] = React.useState<Toast | null>(null);
   React.useEffect(() => {
     if (!toast) return;
@@ -285,17 +362,27 @@ export function MemberPortal({ company: plan, you, team: startTeam, locations, r
     return () => clearTimeout(t);
   }, [toast]);
 
+  // Check-ins land on a timer, so they reach the host through the latest callback.
+  const arrived = React.useRef(onGuestArrived);
+  const guestsNow = React.useRef(guests);
+  React.useEffect(() => {
+    arrived.current = onGuestArrived;
+    guestsNow.current = guests;
+  });
   // Front-desk check-ins arrive while the portal is open.
   React.useEffect(() => {
     const timers = checkIns.map((c) =>
       setTimeout(() => {
-        setGuests((all) => all.map((g) => (g.id === c.guestId && g.status === "expected" ? { ...g, arrivedAt: c.at, status: "arrived" } : g)));
-        const g = startGuests.find((x) => x.id === c.guestId);
-        if (g) setToast((t) => ({ id: (t?.id ?? 0) + 1, text: `${g.name} arrived at ${g.location}` }));
+        const g = guestsNow.current.find((x) => x.id === c.guestId);
+        // A visit cancelled or already checked in before the timer stays as it is.
+        if (!g || g.status !== "expected") return;
+        setGuests((all) => all.map((x) => (x.id === c.guestId && x.status === "expected" ? { ...x, arrivedAt: c.at, status: "arrived" } : x)));
+        arrived.current?.(c.guestId, c.at);
+        setToast((t) => ({ id: (t?.id ?? 0) + 1, text: `${g.name} arrived at ${g.location}` }));
       }, c.after),
     );
     return () => timers.forEach(clearTimeout);
-  }, [checkIns, startGuests]);
+  }, [checkIns]);
 
   const me = team.find((p) => p.id === you) ?? team[0];
   const money = (n: number, cents = false) => new Intl.NumberFormat("en-IE", { currency, maximumFractionDigits: cents ? 2 : 0, minimumFractionDigits: cents ? 2 : 0, style: "currency" }).format(n);
@@ -304,6 +391,11 @@ export function MemberPortal({ company: plan, you, team: startTeam, locations, r
   const roomOf = (id: string) => rooms.find((r) => r.id === id);
   const personOf = (id: string) => team.find((p) => p.id === id);
 
+  const setSection = (id: SectionId) => {
+    if (id === section) return;
+    setSectionState(id);
+    onSectionChange?.(id);
+  };
   const go = (id: SectionId) => {
     setSection(id);
     requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
@@ -328,9 +420,13 @@ export function MemberPortal({ company: plan, you, team: startTeam, locations, r
   };
 
   const dismissNotice = (n: PortalNotice) => {
-    const before = notices;
+    const at = notices.findIndex((x) => x.id === n.id);
     setNotices((all) => all.filter((x) => x.id !== n.id));
-    say("Notice dismissed", () => setNotices(before));
+    onDismissNotice?.(n.id);
+    say("Notice dismissed", () => {
+      setNotices((all) => (all.some((x) => x.id === n.id) ? all : all.toSpliced(Math.max(0, Math.min(at, all.length)), 0, n)));
+      onRestoreNotice?.(n);
+    });
   };
 
   const hoursFor = (m: string, list = bookings) => monthHours(m, company.roomHours, spent, list, rooms, today, now);
@@ -431,6 +527,7 @@ export function MemberPortal({ company: plan, you, team: startTeam, locations, r
                     else next.delete(ev.id);
                     return next;
                   });
+                  onGoing?.(ev.id, on);
                   if (on) say(`You're going to ${ev.title}`);
                 }}
                 personOf={personOf}
@@ -449,16 +546,26 @@ export function MemberPortal({ company: plan, you, team: startTeam, locations, r
                 now={now}
                 onBook={(b) => {
                   setBookings((all) => [...all, b]);
-                  say(`${roomOf(b.roomId)?.name} booked ${dayPhrase(today, b.date)} at ${b.start}`, () => setBookings((all) => all.filter((x) => x.id !== b.id)));
+                  onBook?.(b);
+                  say(`${roomOf(b.roomId)?.name} booked ${dayPhrase(today, b.date)} at ${b.start}`, () => {
+                    setBookings((all) => all.filter((x) => x.id !== b.id));
+                    onCancelBooking?.(b, false);
+                  });
                 }}
                 onCancel={(b, late) => {
-                  const before = bookings;
+                  // Undo puts back just this booking, so one made since stays.
+                  const restore = () => {
+                    setBookings((all) => (all.some((x) => x.id === b.id) ? all.map((x) => (x.id === b.id ? b : x)) : [...all, b]));
+                    onBook?.(b);
+                  };
                   if (late) {
                     setBookings((all) => all.map((x) => (x.id === b.id ? { ...x, late: true } : x)));
-                    say(`Cancelled. ${fmtHours(hoursOf(b))} still count`, () => setBookings(before));
+                    onCancelBooking?.({ ...b, late: true }, true);
+                    say(`Cancelled. ${fmtHours(hoursOf(b))} still count`, restore);
                   } else {
                     setBookings((all) => all.filter((x) => x.id !== b.id));
-                    say("Booking cancelled", () => setBookings(before));
+                    onCancelBooking?.(b, false);
+                    say("Booking cancelled", restore);
                   }
                 }}
                 roomAllowance={company.roomHours}
@@ -477,18 +584,28 @@ export function MemberPortal({ company: plan, you, team: startTeam, locations, r
                 now={now}
                 onAdd={(g) => {
                   setGuests((all) => [...all, g]);
-                  say(`Arrival note sent to ${g.email}`, () => setGuests((all) => all.filter((x) => x.id !== g.id)));
+                  onAddGuest?.(g);
+                  say(`Arrival note sent to ${g.email}`, () => {
+                    setGuests((all) => all.filter((x) => x.id !== g.id));
+                    onRemoveGuest?.(g.id);
+                  });
                 }}
                 onCancel={(g) => {
-                  const before = guests;
                   setGuests((all) => all.map((x) => (x.id === g.id ? { ...x, status: "cancelled" } : x)));
-                  say(`${g.name}'s visit cancelled`, () => setGuests(before));
+                  onCancelGuest?.(g.id);
+                  say(`${g.name}'s visit cancelled`, () => {
+                    setGuests((all) => all.map((x) => (x.id === g.id ? g : x)));
+                    onAddGuest?.(g);
+                  });
                 }}
                 onInviting={(on) => {
                   setInviting(on);
                   if (!on) requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
                 }}
-                onResend={(g) => say(`Arrival note sent again to ${g.email}`)}
+                onResend={(g) => {
+                  onResendGuest?.(g);
+                  say(`Arrival note sent again to ${g.email}`);
+                }}
                 personOf={personOf}
                 team={team}
                 today={today}
@@ -502,16 +619,35 @@ export function MemberPortal({ company: plan, you, team: startTeam, locations, r
                 onAddDesk={() => {
                   const label = `${desks[0]?.split("-")[0] ?? "D"}-${String(desks.length + 1).padStart(2, "0")}`;
                   setDesks((all) => [...all, label]);
+                  onAddDesk?.(label);
                   say(`Desk ${label} added · ${money(plan.deskPrice)} a month from your next invoice`, () => {
                     setDesks((all) => all.filter((d) => d !== label));
-                    setTeam((all) => all.map((p) => (p.desk === label ? { ...p, desk: undefined } : p)));
+                    onRemoveDesk?.(label);
+                    if (team.some((p) => p.desk === label)) {
+                      const freed = team.map((p) => (p.desk === label ? { ...p, desk: undefined } : p));
+                      setTeam(freed);
+                      onTeamChange?.(freed);
+                    }
                   });
                   return label;
+                }}
+                onResend={(p) => {
+                  onResendInvite?.(p.id);
+                  say(`Invite sent again to ${p.email}`);
                 }}
                 onTeam={(next, text, undoable = true) => {
                   const before = team;
                   setTeam(next);
-                  say(text, undoable ? () => setTeam(before) : undefined);
+                  if (next !== team) onTeamChange?.(next);
+                  say(
+                    text,
+                    undoable
+                      ? () => {
+                          setTeam(before);
+                          onTeamChange?.(before);
+                        }
+                      : undefined,
+                  );
                 }}
                 team={team}
               />
@@ -526,8 +662,10 @@ export function MemberPortal({ company: plan, you, team: startTeam, locations, r
                 nextAmount={nextAmount}
                 onCard={(c) => {
                   setCard(c);
+                  onCardChange?.(c);
                   say(`${c.brand} ending ${c.last4} is now on file`);
                 }}
+                onDownload={onDownloadInvoice}
                 onSay={say}
                 team={team}
                 today={today}
@@ -838,7 +976,6 @@ function BookView({
   const [chosen, setPick] = React.useState<Pick | null>(null);
   const [title, setTitle] = React.useState("");
   const [asking, setAsking] = React.useState<string | null>(null);
-  const counter = React.useRef(1);
   const days = Array.from({ length: 14 }, (_, i) => addDays(today, i));
   const [open, close] = openHours(date);
   const earliest = date === today ? Math.ceil((nowMin + 1) / 30) * 30 : open;
@@ -862,7 +999,7 @@ function BookView({
 
   const confirm = () => {
     if (!draft) return;
-    onBook({ ...draft, id: `nb${counter.current++}` });
+    onBook({ ...draft, id: `nb${Date.now()}` });
     setPick(null);
     setTitle("");
   };
@@ -1235,7 +1372,6 @@ function GuestsView({
   const [tried, setTried] = React.useState(false);
   const [sent, setSent] = React.useState<string | null>(null);
   const [showPast, setShowPast] = React.useState(false);
-  const counter = React.useRef(1);
   React.useEffect(() => {
     if (!sent) return;
     const t = setTimeout(() => setSent(null), 2000);
@@ -1255,7 +1391,7 @@ function GuestsView({
     e.preventDefault();
     setTried(true);
     if (!valid) return;
-    onAdd({ company: draft.company.trim() || undefined, date: draft.date, email: draft.email.trim(), host: draft.host, id: `ng${counter.current++}`, location: draft.location, name: draft.name.trim(), status: "expected", time: draft.time });
+    onAdd({ company: draft.company.trim() || undefined, date: draft.date, email: draft.email.trim(), host: draft.host, id: `ng${Date.now()}`, location: draft.location, name: draft.name.trim(), status: "expected", time: draft.time });
     setDraft(blank);
     setTried(false);
     onInviting(false);
@@ -1487,6 +1623,7 @@ function TeamView({
   money,
   onTeam,
   onAddDesk,
+  onResend,
 }: {
   team: PortalPerson[];
   me: PortalPerson;
@@ -1494,13 +1631,13 @@ function TeamView({
   money: Money;
   onTeam: (next: PortalPerson[], text: string, undoable?: boolean) => void;
   onAddDesk: () => string;
+  onResend: (p: PortalPerson) => void;
 }) {
   const still = useReducedMotion();
   const tween = useTween();
   const [draft, setDraft] = React.useState<PersonDraft>({ desk: true, email: "", role: "member" });
   const [tried, setTried] = React.useState(false);
   const [hot, setHot] = React.useState<string | null>(null);
-  const counter = React.useRef(1);
   const taken = new Map(team.filter((p) => p.desk).map((p) => [p.desk as string, p]));
   const free = company.desks.filter((d) => !taken.has(d));
   const admins = team.filter((p) => p.role === "admin" && !p.invited).length;
@@ -1520,7 +1657,7 @@ function TeamView({
       .filter(Boolean)
       .map((w) => w[0].toUpperCase() + w.slice(1))
       .join(" ");
-    onTeam([...team, { card: "none", desk: draft.desk ? free[0] : undefined, email, id: `np${counter.current++}`, invited: true, name, role: draft.role }], `Invite sent to ${email}`);
+    onTeam([...team, { card: "none", desk: draft.desk ? free[0] : undefined, email, id: `np${Date.now()}`, invited: true, name, role: draft.role }], `Invite sent to ${email}`);
     setDraft({ desk: true, email: "", role: "member" });
     setTried(false);
   };
@@ -1703,7 +1840,7 @@ function TeamView({
                         </MenuGroup>
                         <MenuSeparator />
                         {p.invited && (
-                          <MenuItem onSelect={() => onTeam(team, `Invite sent again to ${p.email}`, false)} value="resend">
+                          <MenuItem onSelect={() => onResend(p)} value="resend">
                             <SendIcon className="size-3.5" /> Resend invite
                           </MenuItem>
                         )}
@@ -1840,6 +1977,7 @@ function BillingView({
   today,
   onSay,
   onCard,
+  onDownload,
 }: {
   company: PortalCompany;
   team: PortalPerson[];
@@ -1851,6 +1989,7 @@ function BillingView({
   nextAmount: number;
   today: string;
   onSay: (t: string) => void;
+  onDownload?: (i: PortalInvoice) => void;
 }) {
   const tween = useTween();
   const [open, setOpen] = React.useState<string | null>(null);
@@ -1872,6 +2011,7 @@ function BillingView({
     new Promise<void>((done) =>
       setTimeout(() => {
         setGot((s) => new Set(s).add(i.id));
+        onDownload?.(i);
         onSay(`${i.number}.pdf downloaded`);
         done();
       }, 900),

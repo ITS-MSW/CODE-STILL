@@ -51,6 +51,8 @@ export interface HelpArticle {
   /** Why the article may be out of date. */
   stale?: string;
   comments?: { by: string; text: string; when: string }[];
+  /** What members see, when a live article has edits not yet published. */
+  live?: { title: string; blocks: HelpBlock[] };
 }
 
 export interface HelpCenterProps {
@@ -62,11 +64,43 @@ export interface HelpCenterProps {
   today: string;
   /** Who is signed in. */
   you: string;
+  /** Article open on first render. */
+  initialArticleId?: string;
+  /** Read, Edit or Insights on first render. */
+  initialMode?: HelpMode;
+  /** Collection on first render, null for all. */
+  initialCollection?: string | null;
+  /** Status filter on first render. */
+  initialFilter?: HelpFilter | null;
+  /** Fires when another article is opened. */
+  onSelect?: (articleId: string) => void;
+  /** Fires when Read, Edit or Insights changes. */
+  onModeChange?: (mode: HelpMode) => void;
+  /** Fires when the collection changes (null for all). */
+  onCollectionChange?: (collection: string | null) => void;
+  /** Fires when the status filter changes (null for none). */
+  onFilterChange?: (filter: HelpFilter | null) => void;
+  /** Autosave: fires once typing pauses, and on unmount, with the article as edited. A live article carries `live` while its edits wait. */
+  onSave?: (article: HelpArticle) => void;
+  /** Fires when an article, or its waiting edits, go live. */
+  onPublish?: (article: HelpArticle) => void;
+  /** Fires when an article is scheduled to go live on `publishAt` (YYYY-MM-DD). */
+  onSchedule?: (articleId: string, publishAt: string) => void;
+  /** Fires when an article goes back to a draft. */
+  onUnpublish?: (articleId: string) => void;
+  /** Fires when a new draft is started; `fromSearch` is the failed search it came from, which leaves the gaps list. */
+  onCreate?: (article: HelpArticle, fromSearch?: string) => void;
+  /** Fires when a reader comment is resolved, by its index in the article's comments. */
+  onResolveComment?: (articleId: string, index: number) => void;
+  /** Fires when Undo takes back a publish, schedule or unpublish, with the article exactly as restored. */
+  onUndo?: (article: HelpArticle) => void;
   className?: string;
 }
 
-type Filter = "published" | "draft" | "scheduled" | "stale";
-type Mode = "read" | "edit" | "insights";
+export type HelpFilter = "published" | "draft" | "scheduled" | "stale";
+export type HelpMode = "read" | "edit" | "insights";
+type Filter = HelpFilter;
+type Mode = HelpMode;
 
 const LOOK: Record<HelpArticle["status"], { label: string; tone: StatusTone }> = {
   draft: { label: "Draft", tone: "gray" },
@@ -76,6 +110,12 @@ const LOOK: Record<HelpArticle["status"], { label: string; tone: StatusTone }> =
 const fmt = (d: string, o: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" }) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { ...o, timeZone: "UTC" });
 const content = (a: HelpArticle) => JSON.stringify([a.title, a.blocks]);
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+/** The article as a host keeps it: `seen` is what members see, kept on it only when that differs. */
+function withLive(a: HelpArticle, seen: string | undefined): HelpArticle {
+  if (!seen || seen === content(a)) return { ...a, live: undefined };
+  const [title, blocks] = JSON.parse(seen) as [string, HelpBlock[]];
+  return { ...a, live: { blocks, title } };
+}
 const rate = (a: HelpArticle) => (a.helpful[0] + a.helpful[1] ? a.helpful[0] / (a.helpful[0] + a.helpful[1]) : null);
 
 /**
@@ -89,21 +129,44 @@ const rate = (a: HelpArticle) => (a.helpful[0] + a.helpful[1] ? a.helpful[0] / (
  * searches that found nothing become drafts in one click. E edits, I
  * opens insights, C starts a new article.
  */
-export function HelpCenter({ articles: start, collections, gaps: startGaps, today, className }: HelpCenterProps) {
+export function HelpCenter({
+  articles: start,
+  collections,
+  gaps: startGaps,
+  today,
+  initialArticleId,
+  initialMode = "read",
+  initialCollection = null,
+  initialFilter = null,
+  onSelect,
+  onModeChange,
+  onCollectionChange,
+  onFilterChange,
+  onSave,
+  onPublish,
+  onSchedule,
+  onUnpublish,
+  onCreate,
+  onResolveComment,
+  onUndo,
+  className,
+}: HelpCenterProps) {
   const reduce = useReducedMotion();
-  const [list, setList] = React.useState(start);
-  const [mode, setMode] = React.useState<Mode>("read");
+  // The screen keeps what members see in `live` below, not on each article.
+  const [list, setList] = React.useState<HelpArticle[]>(() => start.map((a) => ({ ...a, live: undefined })));
+  const [mode, setMode] = React.useState<Mode>(initialMode);
   // What members see now, to tell edits that aren't live yet.
-  const [live, setLive] = React.useState<Record<string, string>>(() => Object.fromEntries(start.filter((a) => a.status === "published").map((a) => [a.id, content(a)])));
+  const [live, setLive] = React.useState<Record<string, string>>(() =>
+    Object.fromEntries(start.filter((a) => a.status === "published").map((a) => [a.id, a.live ? content({ ...a, ...a.live }) : content(a)])),
+  );
   const [saving, setSaving] = React.useState(false);
-  const [toast, setToast] = React.useState<{ id: number; text: string; undo?: [HelpArticle[], Record<string, string>] } | null>(null);
-  const counter = React.useRef(1);
+  const [toast, setToast] = React.useState<{ id: number; text: string; undo?: { article: HelpArticle; live?: string } } | null>(null);
   const [gaps, setGaps] = React.useState(startGaps);
   const saveTimer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
-  const [collection, setCollection] = React.useState<string | null>(null);
-  const [filter, setFilter] = React.useState<Filter | null>(null);
+  const [collection, setCollection] = React.useState<string | null>(initialCollection);
+  const [filter, setFilter] = React.useState<Filter | null>(initialFilter);
   const [query, setQuery] = React.useState("");
-  const [openId, setOpenId] = React.useState(start[0]?.id ?? "");
+  const [openId, setOpenId] = React.useState(initialArticleId ?? start[0]?.id ?? "");
   const search = React.useRef<HTMLInputElement>(null);
 
   const q = query.trim().toLowerCase();
@@ -117,33 +180,83 @@ export function HelpCenter({ articles: start, collections, gaps: startGaps, toda
     const t = setTimeout(() => setToast(null), 6000);
     return () => clearTimeout(t);
   }, [toast]);
-  React.useEffect(() => () => clearTimeout(saveTimer.current), []);
+  // Autosave reads the latest articles when the timer fires, and once more on unmount.
+  const latest = React.useRef({ list, live, onSave });
+  const unsaved = React.useRef(new Set<string>());
+  React.useEffect(() => {
+    latest.current = { list, live, onSave };
+  });
+  const flush = React.useCallback(() => {
+    const { list: all, live: seen, onSave: save } = latest.current;
+    for (const id of unsaved.current) {
+      const a = all.find((x) => x.id === id);
+      if (a && save) save(withLive(a, seen[a.id]));
+    }
+    unsaved.current.clear();
+  }, []);
+  React.useEffect(
+    () => () => {
+      clearTimeout(saveTimer.current);
+      flush();
+    },
+    [flush],
+  );
 
-  const say = (text: string, undoable = false) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo: undoable ? [list, live] : undefined }));
+  // The host hears where the view went, not its first state.
+  const view = JSON.stringify([openId, mode, collection, filter]);
+  const reported = React.useRef(view);
+  const viewHooks = React.useRef({ onCollectionChange, onFilterChange, onModeChange, onSelect });
+  React.useEffect(() => {
+    viewHooks.current = { onCollectionChange, onFilterChange, onModeChange, onSelect };
+  });
+  React.useEffect(() => {
+    const [was, now] = [JSON.parse(reported.current), JSON.parse(view)] as (string | null)[][];
+    reported.current = view;
+    const h = viewHooks.current;
+    if (was[0] !== now[0] && now[0]) h.onSelect?.(now[0]);
+    if (was[1] !== now[1]) h.onModeChange?.(now[1] as Mode);
+    if (was[2] !== now[2]) h.onCollectionChange?.(now[2]);
+    if (was[3] !== now[3]) h.onFilterChange?.(now[3] as Filter | null);
+  }, [view]);
+
+  /** Shows a toast; an undoable one keeps this article as it is now, so Undo puts back only it. */
+  const say = (text: string, undoOf?: HelpArticle) => {
+    const before = undoOf ? (list.find((x) => x.id === undoOf.id) ?? undoOf) : undefined;
+    setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo: before ? { article: before, live: live[before.id] } : undefined }));
+  };
   const edit = (id: string, fn: (a: HelpArticle) => HelpArticle) => {
     setList((all) => all.map((a) => (a.id === id ? { ...fn(a), updated: today } : a)));
+    unsaved.current.add(id);
     setSaving(true);
     clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => setSaving(false), 700);
+    saveTimer.current = setTimeout(() => {
+      setSaving(false);
+      flush();
+    }, 700);
   };
   const publish = (a: HelpArticle) => {
-    say(a.status === "published" ? `Changes to ${a.title} are live` : `${a.title} is live`, true);
-    setList((all) => all.map((x) => (x.id === a.id ? { ...x, publishAt: undefined, status: "published" } : x)));
+    say(a.status === "published" ? `Changes to ${a.title} are live` : `${a.title} is live`, a);
+    const next: HelpArticle = { ...a, publishAt: undefined, status: "published" };
+    setList((all) => all.map((x) => (x.id === a.id ? next : x)));
     setLive((l) => ({ ...l, [a.id]: content(a) }));
+    onPublish?.({ ...next, live: undefined });
   };
   const schedule = (a: HelpArticle, day: string) => {
-    say(`${a.title} goes live ${fmt(day, { day: "numeric", month: "short", weekday: "short" })}`, true);
+    say(`${a.title} goes live ${fmt(day, { day: "numeric", month: "short", weekday: "short" })}`, a);
     setList((all) => all.map((x) => (x.id === a.id ? { ...x, publishAt: day, status: "scheduled" } : x)));
+    onSchedule?.(a.id, day);
   };
   const unpublish = (a: HelpArticle) => {
-    say(`${a.title} is back to a draft`, true);
+    say(`${a.title} is back to a draft`, a);
     setList((all) => all.map((x) => (x.id === a.id ? { ...x, publishAt: undefined, status: "draft" } : x)));
     setLive((l) => Object.fromEntries(Object.entries(l).filter(([k]) => k !== a.id)));
+    onUnpublish?.(a.id);
   };
-  const create = (title = "", searches: string[] = []) => {
-    const id = `new${counter.current++}`;
+  const create = (title = "", searches: string[] = [], fromSearch?: string) => {
+    const id = `new${Date.now()}`;
     const fresh: HelpArticle = { blocks: [{ text: "", type: "text" }], collection: collection ?? collections[0]?.id ?? "", helpful: [0, 0], id, searches, status: "draft", title, updated: today, views: [0, 0, 0, 0, 0, 0, 0] };
     setList((all) => [fresh, ...all]);
+    onCreate?.(fresh, fromSearch);
     setFilter(null);
     setQuery("");
     setOpenId(id);
@@ -202,7 +315,7 @@ export function HelpCenter({ articles: start, collections, gaps: startGaps, toda
                     className="focus-ring hidden rounded text-primary text-xs group-hover:block focus-visible:block"
                     onClick={() => {
                       setGaps((all) => all.filter((x) => x.term !== g.term));
-                      create(g.term[0]?.toUpperCase() + g.term.slice(1), [g.term]);
+                      create(g.term[0]?.toUpperCase() + g.term.slice(1), [g.term], g.term);
                     }}
                     type="button"
                   >
@@ -313,7 +426,10 @@ export function HelpCenter({ articles: start, collections, gaps: startGaps, toda
               <Insights
                 article={open}
                 onEdit={() => setMode("edit")}
-                onResolve={(i) => setList((all) => all.map((a) => (a.id === open.id ? { ...a, comments: a.comments?.filter((_, n) => n !== i) } : a)))}
+                onResolve={(i) => {
+                  setList((all) => all.map((a) => (a.id === open.id ? { ...a, comments: a.comments?.filter((_, n) => n !== i) } : a)));
+                  onResolveComment?.(open.id, i);
+                }}
                 today={today}
               />
             ) : (
@@ -339,9 +455,14 @@ export function HelpCenter({ articles: start, collections, gaps: startGaps, toda
               <button
                 className="font-medium text-primary hover:underline"
                 onClick={() => {
-                  if (toast.undo) {
-                    setList(toast.undo[0]);
-                    setLive(toast.undo[1]);
+                  const back = toast.undo;
+                  if (back) {
+                    const nextLive = { ...live };
+                    if (back.live === undefined) delete nextLive[back.article.id];
+                    else nextLive[back.article.id] = back.live;
+                    setList((all) => all.map((x) => (x.id === back.article.id ? back.article : x)));
+                    setLive(nextLive);
+                    onUndo?.(withLive(back.article, nextLive[back.article.id]));
                   }
                   setToast(null);
                 }}

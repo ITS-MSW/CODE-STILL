@@ -42,6 +42,7 @@ import { StatusPill, type StatusTone } from "@/components/base/status-pill";
 import { Switch } from "@/components/base/switch";
 import { Tabs, TabsList, TabsTab } from "@/components/base/tabs";
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from "@/components/base/tooltip";
+import { lastPaid, MonthBars } from "@/components/charts/month-bars";
 import { duration, ease, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -1074,7 +1075,7 @@ export function ContractRecord(props: ContractRecordProps) {
                         <span className="font-semibold text-xl tabular-nums">{money.format(payments[shownMonth]?.amount ?? 0)}</span>
                         <span className="text-muted-foreground text-xs">{payments[shownMonth]?.month}</span>
                       </div>
-                      <MonthBars active={hoverMonth} aria-label={`${name} payments by month`} data={payments} format={money.format} onActive={setHoverMonth} />
+                      <MonthBars active={hoverMonth} aria-label={`${name} payments by month`} className="h-24" data={payments} format={money.format} onActive={setHoverMonth} />
                       <div className="flex justify-between text-2xs text-muted-foreground">
                         <span>{payments[0]?.month}</span>
                         <span>{payments.at(-1)?.month}</span>
@@ -1838,79 +1839,6 @@ function Action({ icon, label, keys, onClick, disabled, tip }: { icon: React.Rea
         <TooltipShortcut>{keys}</TooltipShortcut>
       </TooltipContent>
     </Tooltip>
-  );
-}
-
-/** How far the bars beside the one in focus step aside, in px: a small pause around it. */
-const BAR_GAP = 2;
-
-/** The latest month with a payment, so a quiet current month doesn't open the chart on nothing. */
-const lastPaid = (data: readonly { amount: number }[]) => {
-  for (let i = data.length - 1; i >= 0; i -= 1) if (data[i].amount > 0) return i;
-  return data.length - 1;
-};
-
-/**
- * Money per month as ink bars with one in violet: the latest, or the one
- * under the pointer or the arrow keys, while the others step aside from it.
- */
-function MonthBars({
-  data,
-  active,
-  onActive,
-  format,
-  "aria-label": label,
-}: {
-  data: { month: string; amount: number }[];
-  active: number | null;
-  onActive: (index: number | null) => void;
-  format: (n: number) => string;
-  "aria-label": string;
-}) {
-  const reduce = useReducedMotion();
-  const top = Math.max(1, ...data.map((d) => d.amount));
-  const last = data.length - 1;
-  const focus = active ?? lastPaid(data);
-  const move = (event: React.KeyboardEvent) => {
-    const to = { ArrowLeft: focus - 1, ArrowRight: focus + 1, End: last, Home: 0 }[event.key];
-    if (to === undefined) return;
-    event.preventDefault();
-    onActive(Math.max(0, Math.min(last, to)));
-  };
-  return (
-    <div
-      aria-label={label}
-      aria-valuemax={last}
-      aria-valuemin={0}
-      aria-valuenow={focus}
-      aria-valuetext={data[focus] ? `${data[focus].month}: ${format(data[focus].amount)}` : undefined}
-      className="focus-ring flex h-24 cursor-default items-end gap-1 rounded-md"
-      onBlur={() => onActive(null)}
-      onKeyDown={move}
-      onPointerLeave={() => onActive(null)}
-      role="slider"
-      tabIndex={0}
-    >
-      {data.map((p, i) => (
-        <div
-          className="flex h-full min-w-0 flex-1 flex-col justify-end"
-          key={p.month}
-          onPointerEnter={() => onActive(i)}
-          style={{
-            transform: active !== null && active !== i && !reduce ? `translateX(${Math.sign(i - active) * BAR_GAP}px)` : undefined,
-            transition: "transform var(--duration-fast) var(--ease-out)",
-          }}
-        >
-          <motion.div
-            animate={{ scaleY: 1 }}
-            className={cn("origin-bottom rounded-t-[3px] transition-colors duration-(--duration-fast)", i === focus ? "bg-(--chart-focus)" : "bg-(--chart-ink-1)")}
-            initial={reduce ? false : { scaleY: 0 }}
-            style={{ height: `${Math.max(3, (p.amount / top) * 100)}%` }}
-            transition={{ delay: reduce ? 0 : i * 0.025, duration: duration.slow, ease: ease.out }}
-          />
-        </div>
-      ))}
-    </div>
   );
 }
 

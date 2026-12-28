@@ -20,8 +20,10 @@ import {
   FileTextIcon,
   MailIcon,
   PencilIcon,
+  PlusIcon,
   ReceiptIcon,
   Repeat2Icon,
+  Trash2Icon,
   Undo2Icon,
   UsersIcon,
   XIcon,
@@ -42,7 +44,7 @@ import { duration, ease, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export type ContractStatus = "draft" | "awaiting" | "active" | "expiring" | "ended";
-export type ContractRecordTab = "overview" | "invoices" | "activity";
+export type ContractRecordTab = "overview" | "items" | "invoices" | "activity";
 export type ContractBilling = "monthly" | "quarterly" | "yearly";
 export type ContractInvoiceStatus = "draft" | "open" | "late" | "paid";
 export type ContractActivityKind = "change" | "invoice" | "email" | "signature";
@@ -88,6 +90,24 @@ export interface ContractActivity {
 export interface ContractContact {
   name: string;
   email: string;
+}
+
+/** An add-on the contract can take on, for amendments. */
+export interface ContractAddonOption {
+  id: string;
+  name: string;
+  /** One unit a month. */
+  price: number;
+  unit: string;
+}
+
+/** A change to the line items that takes effect on a later day. */
+export interface ContractAmendment {
+  id: string;
+  /** ISO date the new lines apply from. */
+  effective: string;
+  /** Every line as it will be from that day. */
+  items: ContractLineItem[];
 }
 
 /** What `onUpdate` reports: only the fields that changed. Undo reports the old values the same way. */
@@ -176,6 +196,14 @@ export interface ContractRecordProps {
   onOpenInvoice?: (id: string) => void;
   /** A reminder for a late invoice went to the signer. */
   onRemindInvoice?: (id: string, email: string) => void | Promise<void>;
+  /** Add-ons an amendment can add. */
+  addons?: ContractAddonOption[];
+  /** Amendments waiting for their day. */
+  pending?: ContractAmendment[];
+  /** An amendment was scheduled; effective today, the screen applies it at once. Undo calls onAmendCancel. */
+  onAmend?: (amendment: ContractAmendment) => void | Promise<void>;
+  /** A pending amendment was called off. Undo calls onAmend with it again. */
+  onAmendCancel?: (id: string) => void | Promise<void>;
   /** Seats were added or removed; the plan line's quantity follows. */
   onSeatsChange?: (change: ContractSeatChange) => void | Promise<void>;
   className?: string;
@@ -204,12 +232,15 @@ const KIND_LABEL: Record<ContractActivityKind, string> = { change: "Changes", em
 const KIND_ICON: Record<ContractActivityKind, typeof MailIcon> = { change: PencilIcon, email: MailIcon, invoice: ReceiptIcon, signature: FileTextIcon };
 const TABS: { id: ContractRecordTab; label: string; key: string }[] = [
   { id: "overview", key: "1", label: "Overview" },
-  { id: "invoices", key: "2", label: "Invoices" },
-  { id: "activity", key: "3", label: "Activity" },
+  { id: "items", key: "2", label: "Line items" },
+  { id: "invoices", key: "3", label: "Invoices" },
+  { id: "activity", key: "4", label: "Activity" },
 ];
 /** Within this many days of renewal without auto-renew, the countdown warns. */
 const RENEWAL_SOON = 60;
 const NO_CONTACTS: ContractContact[] = [];
+const NO_ADDONS: ContractAddonOption[] = [];
+const NO_PENDING: ContractAmendment[] = [];
 const TERMS = [12, 24, 36];
 const END_REASONS: Record<ContractEndReason, string> = { downsizing: "Downsizing", moving: "Moving out", other: "Other", price: "Price" };
 
@@ -228,6 +259,27 @@ const monthly = (items: ContractLineItem[]) => items.reduce((n, i) => n + i.qty 
 const inDays = (days: number) => (days === 0 ? "today" : days > 0 ? `in ${plural(days, "day")}` : `${plural(-days, "day")} ago`);
 
 type Toast = { id: number; text: string; undo?: () => void };
+
+type DraftItem = ContractLineItem & { removed?: boolean; added?: boolean };
+type Amend = { items: DraftItem[]; effective: string | null };
+
+/** What an amendment changes, line by line, as shown. */
+function diffItems(from: ContractLineItem[], to: ContractLineItem[], money: Intl.NumberFormat) {
+  const lines: { id: string; name: string; text: string; tone: "add" | "remove" | "change" }[] = [];
+  for (const next of to) {
+    const was = from.find((i) => i.id === next.id);
+    if (!was) {
+      lines.push({ id: next.id, name: next.name, text: `${plural(next.qty, next.unit)} at ${money.format(next.price)}`, tone: "add" });
+      continue;
+    }
+    const parts = [];
+    if (was.qty !== next.qty) parts.push(`${was.qty} → ${plural(next.qty, next.unit)}`);
+    if (was.price !== next.price) parts.push(`${money.format(was.price)} → ${money.format(next.price)}`);
+    if (parts.length) lines.push({ id: next.id, name: next.name, text: parts.join(" · "), tone: "change" });
+  }
+  for (const was of from) if (!to.some((i) => i.id === was.id)) lines.push({ id: was.id, name: was.name, text: "Removed", tone: "remove" });
+  return lines;
+}
 
 /** The billing period today falls in: from the start, one cycle at a time. */
 function currentPeriod(start: string, months: number, today: string) {
@@ -280,6 +332,9 @@ export function ContractRecord(props: ContractRecordProps) {
   const [hoverMonth, setHoverMonth] = React.useState<number | null>(null);
   const [hoverStatus, setHoverStatus] = React.useState<ContractInvoiceStatus | null>(null);
   const [toast, setToast] = React.useState<Toast | null>(null);
+  const [pending, setPending] = React.useState(props.pending ?? NO_PENDING);
+  const [amend, setAmend] = React.useState<Amend | null>(null);
+  const addons = props.addons ?? NO_ADDONS;
 
   React.useEffect(() => {
     if (!toast) return;
@@ -404,6 +459,53 @@ export function ContractRecord(props: ContractRecordProps) {
     </>
   );
 
+  /* ----- amendments ----- */
+  const canAmend = status !== "ended";
+  const startAmend = () => {
+    if (!canAmend) return;
+    setTab("items");
+    setAmend((a) => a ?? { effective: period.to, items: items.map((i) => ({ ...i })) });
+  };
+  const cancelAmend = () => {
+    setAmend(null);
+    refocus();
+  };
+  const draftItems = amend ? amend.items.filter((i) => !i.removed).map(({ removed: _r, added: _a, ...i }) => i) : items;
+  const draftChanges = amend ? diffItems(items, draftItems, money) : [];
+  const draftMonthly = monthly(draftItems);
+  const editDraft = (id: string, patch: Partial<DraftItem>) => setAmend((a) => a && { ...a, items: a.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) });
+  const addAddon = (o: ContractAddonOption) =>
+    setAmend((a) => a && { ...a, items: [...a.items, { added: true, id: `${o.id}-${counter.current++}`, kind: "addon", name: o.name, price: o.price, qty: 1, unit: o.unit }] });
+  const dropDraft = (i: DraftItem) => setAmend((a) => a && { ...a, items: i.added ? a.items.filter((x) => x.id !== i.id) : a.items.map((x) => (x.id === i.id ? { ...x, removed: !x.removed } : x)) });
+  const amendReady = !!amend?.effective && amend.effective >= today && draftChanges.length > 0 && draftItems.some((i) => i.kind === "plan" && i.qty > 0);
+  const schedule = () => {
+    if (!amend?.effective || !amendReady) return;
+    const amendment: ContractAmendment = { effective: amend.effective, id: freshId("am"), items: draftItems };
+    const before = items;
+    setAmend(null);
+    refocus();
+    emit(props.onAmend, amendment);
+    const now = amendment.effective <= today;
+    if (now) setItems(amendment.items);
+    else setPending((all) => [...all, amendment].toSorted((a, b) => a.effective.localeCompare(b.effective)));
+    const text = now ? "Line items amended" : `Amendment from ${longDate(amendment.effective)}`;
+    log("change", `${text}: ${draftChanges.map((c) => `${c.name} ${c.text.toLowerCase()}`).join("; ")}`);
+    say(text, () => {
+      if (now) setItems(before);
+      else setPending((all) => all.filter((a) => a.id !== amendment.id));
+      emit(props.onAmendCancel, amendment.id);
+    });
+  };
+  const callOff = (a: ContractAmendment) => {
+    setPending((all) => all.filter((x) => x.id !== a.id));
+    emit(props.onAmendCancel, a.id);
+    log("change", `Amendment from ${longDate(a.effective)} called off`);
+    say("Amendment called off", () => {
+      setPending((all) => [...all, a].toSorted((x, y) => x.effective.localeCompare(y.effective)));
+      emit(props.onAmend, a);
+    });
+  };
+
   const canRenew = status !== "draft" && status !== "awaiting";
   const renewFrom = endsOn && endsOn <= today ? today : renews;
   const openRenew = () => {
@@ -485,9 +587,20 @@ export function ContractRecord(props: ContractRecordProps) {
 
   /* ----- keys ----- */
   const onKeyDown = (event: React.KeyboardEvent) => {
-    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.defaultPrevented || event.altKey) return;
+    if (amend && event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      schedule();
+      return;
+    }
+    if (event.metaKey || event.ctrlKey) return;
     if (typing(event.target)) {
       if (event.key === "Escape") (event.target as HTMLElement).blur();
+      return;
+    }
+    if (event.key === "Escape" && amend) {
+      event.preventDefault();
+      cancelAmend();
       return;
     }
     const byKey = TABS.find((t) => t.key === event.key);
@@ -500,6 +613,9 @@ export function ContractRecord(props: ContractRecordProps) {
     } else if (event.key === "p" && onDownload) {
       event.preventDefault();
       onDownload();
+    } else if (event.key === "a" && canAmend) {
+      event.preventDefault();
+      startAmend();
     } else if (event.key === "r" && canRenew) {
       event.preventDefault();
       openRenew();
@@ -548,6 +664,12 @@ export function ContractRecord(props: ContractRecordProps) {
                   <EllipsisIcon />
                 </MenuTrigger>
                 <MenuContent align="start" className="w-48">
+                  {canAmend && (
+                    <MenuItem onSelect={startAmend}>
+                      <PencilIcon />
+                      Amend
+                    </MenuItem>
+                  )}
                   <MenuItem onSelect={copyNumber}>
                     <CopyIcon />
                     Copy number
@@ -646,6 +768,7 @@ export function ContractRecord(props: ContractRecordProps) {
               {TABS.map((t) => (
                 <TabsTab key={t.id} value={t.id}>
                   {t.label}
+                  {t.id === "items" && pending.length > 0 && <span aria-label={`${pending.length} pending`} className="size-1.5 rounded-full bg-primary" />}
                   {t.id === "invoices" && <span className="font-mono text-muted-foreground text-xs tabular-nums">{invoices.length}</span>}
                   {t.id === "invoices" && late.length > 0 && <span aria-label={`${late.length} late`} className="size-1.5 rounded-full bg-destructive" />}
                 </TabsTab>
@@ -863,6 +986,218 @@ export function ContractRecord(props: ContractRecordProps) {
                   )}
                 </Card>
               </div>
+            )}
+
+            {tab === "items" && (
+              <section aria-label="Line items" className="flex flex-col gap-3">
+                <AnimatePresence initial={false}>
+                  {!amend &&
+                    pending.map((a) => {
+                      const lines = diffItems(items, a.items, money);
+                      const delta = monthly(a.items) - perMonth;
+                      return (
+                        <motion.div
+                          animate={{ height: "auto", opacity: 1 }}
+                          className="overflow-hidden"
+                          exit={{ height: 0, opacity: 0 }}
+                          initial={reduce ? false : { height: 0, opacity: 0 }}
+                          key={a.id}
+                          transition={{ duration: duration.base, ease: ease.out }}
+                        >
+                          <div className="flex flex-col gap-2 rounded-xl border border-primary/25 bg-primary/4 p-3">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <StatusPill tone="violet">Pending</StatusPill>
+                              <span className="font-medium text-sm tabular-nums">From {longDate(a.effective)}</span>
+                              <span className="text-muted-foreground text-xs tabular-nums">{inDays(daysBetween(today, a.effective))}</span>
+                              <span className={cn("ms-auto text-xs tabular-nums", delta > 0 ? "text-foreground" : "text-success")}>
+                                {delta >= 0 ? "+" : "−"}
+                                {money.format(Math.abs(delta))} a month
+                              </span>
+                              <Button onClick={() => callOff(a)} size="xs" variant="ghost">
+                                Call off
+                              </Button>
+                            </div>
+                            <ul className="flex flex-col gap-0.5 text-sm">
+                              {lines.map((l) => (
+                                <li className="flex min-w-0 items-baseline gap-2" key={l.id}>
+                                  <span className={cn("size-1.5 shrink-0 -translate-y-px rounded-full", l.tone === "add" ? "bg-success" : l.tone === "remove" ? "bg-destructive" : "bg-primary")} />
+                                  <span className="truncate">{l.name}</span>
+                                  <span className="truncate text-muted-foreground text-xs tabular-nums">{l.text}</span>
+                                </li>
+                              ))}
+                              {lines.length === 0 && <li className="text-muted-foreground text-xs">No changes</li>}
+                            </ul>
+                          </div>
+                        </motion.div>
+                      );
+                    })}
+                </AnimatePresence>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {amend ? (
+                    <>
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="shrink-0 text-muted-foreground text-xs" id="contract-amend-from">
+                          From
+                        </span>
+                        <DatePicker
+                          aria-labelledby="contract-amend-from"
+                          className="w-44"
+                          clearable={false}
+                          invalid={!!amend.effective && amend.effective < today}
+                          min={today}
+                          onValueChange={(effective) => setAmend((a) => a && { ...a, effective })}
+                          quickPicks={[
+                            { label: "Today", shortcut: "t", value: today },
+                            { label: "Next period", value: period.to },
+                            { label: "Renewal", value: renews },
+                          ]}
+                          today={today}
+                          value={amend.effective}
+                        />
+                      </div>
+                      <Menu>
+                        <MenuTrigger disabled={addons.length === 0} render={<Button size="sm" variant="outline" />}>
+                          <PlusIcon />
+                          Add-on
+                        </MenuTrigger>
+                        <MenuContent align="start" className="w-60">
+                          {addons.map((o) => (
+                            <MenuItem key={o.id} onSelect={() => addAddon(o)}>
+                              <span className="flex-1 truncate">{o.name}</span>
+                              <span className="text-muted-foreground text-xs tabular-nums">
+                                {money.format(o.price)}/{o.unit}
+                              </span>
+                            </MenuItem>
+                          ))}
+                        </MenuContent>
+                      </Menu>
+                      <span className="ms-auto flex items-center gap-1.5">
+                        <Button onClick={cancelAmend} size="sm" variant="ghost">
+                          Cancel
+                        </Button>
+                        <Tooltip>
+                          <TooltipTrigger render={<Button disabled={!amendReady} onClick={schedule} size="sm" />}>
+                            {amend.effective && amend.effective <= today ? "Apply now" : "Schedule"}
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            {draftChanges.length === 0 ? "Nothing changed yet" : "Schedule"}
+                            <TooltipShortcut>⌘↵</TooltipShortcut>
+                          </TooltipContent>
+                        </Tooltip>
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-muted-foreground text-xs tabular-nums">{plural(items.length, "line")}</span>
+                      {canAmend && (
+                        <Tooltip>
+                          <TooltipTrigger render={<Button className="ms-auto" onClick={startAmend} size="sm" variant="outline" />}>
+                            <PencilIcon />
+                            Amend
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            Amend
+                            <TooltipShortcut>A</TooltipShortcut>
+                          </TooltipContent>
+                        </Tooltip>
+                      )}
+                    </>
+                  )}
+                </div>
+
+                <div className={cn("overflow-x-auto overflow-y-hidden rounded-xl border bg-card transition-colors duration-(--duration-base) scrollbar-none", amend && "border-primary/30")}>
+                  <table className="w-full min-w-[34rem] text-sm">
+                    <thead>
+                      <tr className="border-b text-left text-muted-foreground text-xs">
+                        <th className="px-3 py-2 font-normal">Item</th>
+                        <th className="px-3 py-2 font-normal">Qty</th>
+                        <th className="px-3 py-2 text-right font-normal">Unit price</th>
+                        <th className="px-3 py-2 text-right font-normal">A month</th>
+                        {amend && <th className="w-10 px-2 py-2" />}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(amend ? amend.items : items).map((line) => {
+                        const draft = line as DraftItem;
+                        const was = items.find((i) => i.id === line.id);
+                        const changed = !!amend && (draft.added || draft.removed || was?.qty !== line.qty || was?.price !== line.price);
+                        return (
+                          <tr className={cn("border-b transition-colors duration-(--duration-fast) last:border-b-0", changed && "bg-primary/4", draft.removed && "text-muted-foreground")} key={line.id}>
+                            <td className="px-3 py-2">
+                              <span className="flex min-w-0 items-center gap-2">
+                                <span className={cn("truncate", draft.removed && "line-through")}>{line.name}</span>
+                                {line.kind === "plan" && <span className="shrink-0 rounded-full border px-1.5 text-2xs text-muted-foreground">Plan</span>}
+                                {draft.added && <StatusPill tone="green">New</StatusPill>}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2 tabular-nums">
+                              {amend && !draft.removed ? (
+                                <NumberInput aria-label={`${line.name} quantity`} className="w-28" max={999} min={1} onValueChange={(qty) => qty !== null && editDraft(line.id, { qty })} value={line.qty} />
+                              ) : (
+                                <span className="whitespace-nowrap">{plural(line.qty, line.unit)}</span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2 text-right tabular-nums">
+                              {amend && !draft.removed ? (
+                                <NumberInput
+                                  aria-label={`${line.name} unit price`}
+                                  className="ms-auto w-32"
+                                  format={currencyFormat}
+                                  max={100000}
+                                  min={0}
+                                  onValueChange={(price) => price !== null && editDraft(line.id, { price })}
+                                  value={line.price}
+                                />
+                              ) : (
+                                <span className="whitespace-nowrap">
+                                  {line.list && line.list > line.price && <span className="me-1.5 text-muted-foreground text-xs line-through">{money.format(line.list)}</span>}
+                                  {money.format(line.price)}
+                                </span>
+                              )}
+                            </td>
+                            <td className={cn("whitespace-nowrap px-3 py-2 text-right tabular-nums", draft.removed && "line-through")}>{money.format(line.qty * line.price)}</td>
+                            {amend && (
+                              <td className="px-2 py-2 text-right">
+                                {line.kind === "addon" && (
+                                  <Button aria-label={draft.removed ? `Keep ${line.name}` : `Remove ${line.name}`} onClick={() => dropDraft(draft)} size="icon-xs" variant="ghost">
+                                    {draft.removed ? <Undo2Icon /> : <Trash2Icon />}
+                                  </Button>
+                                )}
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                    <tfoot>
+                      <tr className="border-t text-sm">
+                        <td className="px-3 py-2.5 text-muted-foreground" colSpan={3}>
+                          A month
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-right font-medium tabular-nums">
+                          {amend && draftMonthly !== perMonth ? (
+                            <span className="flex items-baseline justify-end gap-1.5">
+                              <span className="text-muted-foreground text-xs line-through">{money.format(perMonth)}</span>
+                              <ContentSwap id={String(draftMonthly)}>{money.format(draftMonthly)}</ContentSwap>
+                            </span>
+                          ) : (
+                            money.format(perMonth)
+                          )}
+                        </td>
+                        {amend && <td />}
+                      </tr>
+                      <tr className="text-muted-foreground text-xs">
+                        <td className="px-3 pb-2.5" colSpan={3}>
+                          A year
+                        </td>
+                        <td className="whitespace-nowrap px-3 pb-2.5 text-right tabular-nums">{money.format((amend ? draftMonthly : perMonth) * 12)}</td>
+                        {amend && <td />}
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </section>
             )}
 
             {tab === "invoices" && (

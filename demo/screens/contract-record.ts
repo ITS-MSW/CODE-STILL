@@ -13,6 +13,13 @@ export const contractRecord: Omit<ContractRecordProps, "className"> = {
     { day: "Feb 20", id: "a7", kind: "signature", text: "Signed by Veronica Han", time: "18:31" },
     { day: "Feb 19", id: "a8", kind: "signature", text: "Signed by Salma Idrissi for Meridian Works", time: "10:12" },
   ],
+  addons: [
+    { id: "parking", name: "Parking space", price: 120, unit: "space" },
+    { id: "booth", name: "Phone booth hours", price: 12, unit: "hour" },
+    { id: "storage", name: "Storage cage", price: 90, unit: "cage" },
+    { id: "lockers", name: "Lockers", price: 20, unit: "locker" },
+    { id: "events", name: "Event space evenings", price: 450, unit: "evening" },
+  ],
   autoRenew: false,
   billing: "quarterly",
   client: { name: "Northwind Analytics" },
@@ -44,6 +51,19 @@ export const contractRecord: Omit<ContractRecordProps, "className"> = {
   owner: "Salma Idrissi",
   owners: team.map((p) => p.name),
   plan: "Private office",
+  pending: [
+    {
+      effective: "2027-01-04",
+      id: "am1",
+      items: [
+        { id: "l1", kind: "plan", list: 450, name: "Private office", price: 380, qty: 24, unit: "seat" },
+        { id: "l2", kind: "addon", list: 20, name: "Lockers", price: 20, qty: 8, unit: "locker" },
+        { id: "l3", kind: "addon", list: 40, name: "Mail handling", price: 40, qty: 1, unit: "mailbox" },
+        { id: "l4", kind: "addon", list: 38, name: "Meeting room hours", price: 32, qty: 10, unit: "hour" },
+        { id: "l5", kind: "addon", name: "Parking space", price: 120, qty: 2, unit: "space" },
+      ],
+    },
+  ],
   payments: [
     { amount: 0, month: "Jan" },
     { amount: 0, month: "Feb" },

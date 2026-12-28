@@ -18,6 +18,7 @@ import CapacityGaugePreview from "../previews/charts/capacity-gauge";
 import RetentionGridPreview from "../previews/charts/retention-grid";
 import LiveTrafficPreview from "../previews/charts/live-traffic";
 import JourneyFlowPreview from "../previews/charts/journey-flow";
+import MonthBarsPreview from "../previews/charts/month-bars";
 import type { Entry } from "../types";
 
 const chart = (...names: string[]) => names.map((n) => `components/charts/bklit/${n}.tsx`);
@@ -44,4 +45,5 @@ export const charts: Entry[] = [
   { Preview: RetentionGridPreview, aka: ["cohort", "retention", "churn"], category: "Over time", dependencies: [], description: "Cohorts by month joined. Hover a cell to light every cohort in that same calendar month.", files: ["components/charts/retention-grid.tsx"], name: "Retention Grid", noWorstCase: true, section: "charts", size: "lg", slug: "retention-grid" },
   { Preview: LiveTrafficPreview, aka: ["live", "realtime", "stream"], category: "Status", dependencies: ["motion"], description: "A bar a minute, sliding in. Point at it to hold it still; let go and it catches up in one slide.", files: ["components/charts/live-traffic.tsx"], name: "Live Traffic", noWorstCase: true, section: "charts", size: "md", slug: "live-traffic" },
   { Preview: JourneyFlowPreview, aka: ["sankey", "funnel", "conversion", "flow"], category: "Amounts and shares", dependencies: [], description: "From tour to member, with each loss peeling off with its reason. Point at a step to trace who got there.", files: ["components/charts/journey-flow.tsx"], name: "Journey Flow", noWorstCase: true, section: "charts", size: "lg", slug: "journey-flow" },
+  { Preview: MonthBarsPreview, aka: ["payments", "monthly", "bar", "revenue", "billing history"], category: "Over time", dependencies: ["motion"], description: "Money per month as ink bars. The latest paid month leads in violet; point or arrow along and the rest step aside.", files: ["components/charts/month-bars.tsx"], name: "Month Bars", noWorstCase: true, section: "charts", size: "sm", slug: "month-bars" },
 ];

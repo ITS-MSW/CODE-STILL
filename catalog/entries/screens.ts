@@ -36,6 +36,8 @@ import ClientRecordPreview from "../previews/screens/client-record";
 import PriceListPreview from "../previews/screens/price-list";
 import LeadRecordPreview from "../previews/screens/lead-record";
 import ContractRecordPreview from "../previews/screens/contract-record";
+import TaskBoardPreview from "../previews/screens/task-board";
+import NotesHubPreview from "../previews/screens/notes-hub";
 import type { Entry } from "../types";
 
 const screen = (n: string) => [`components/screens/${n}.tsx`, `demo/screens/${n}.ts`];
@@ -79,4 +81,6 @@ export const screens: Entry[] = [
   { Preview: PriceListPreview, aka: ["products", "pricing", "rate card", "catalog", "price book", "plans and add-ons"], category: "Finance", dependencies: ["motion"], description: "Products and prices by kind, with volume tiers, location prices, scheduled price changes and a client price preview.", files: screen("price-list"), layout: "fill", name: "Price List", noWorstCase: true, section: "screens", size: "full", slug: "price-list" },
   { Preview: LeadRecordPreview, aka: ["lead", "prospect", "crm", "deal", "opportunity", "sales record"], category: "Sales", dependencies: ["motion"], description: "A sales lead with a live score, stage stepper, tour booking, convert and lost flows, calls, quotes and follow-up tasks.", files: screen("lead-record"), layout: "fill", name: "Lead Record", noWorstCase: true, section: "screens", size: "full", slug: "lead-record" },
   { Preview: ContractRecordPreview, aka: ["contract", "membership contract", "agreement", "renewal", "amendment", "seats", "signers", "subscription"], category: "Finance", dependencies: ["motion"], description: "A membership contract: details, value and renewal at a glance, seats with pro-rating, amendments, invoices and signers.", files: screen("contract-record"), layout: "fill", name: "Contract Record", noWorstCase: true, section: "screens", size: "full", slug: "contract-record" },
+  { Preview: TaskBoardPreview, aka: ["tasks", "to-do", "kanban", "follow-ups", "reminders", "assignments"], category: "Work", dependencies: ["motion"], description: "Team tasks about members and deals by due date, owner or record, with drag, quick add, snooze and a side panel.", files: screen("task-board"), layout: "fill", name: "Task Board", noWorstCase: true, section: "screens", size: "full", slug: "task-board" },
+  { Preview: NotesHubPreview, aka: ["notes", "meeting notes", "call notes", "crm notes", "journal"], category: "Work", dependencies: ["motion"], description: "Notes about clients and leads as a table or cards, with filters, search in context and a floating editor that saves itself.", files: screen("notes-hub"), layout: "fill", name: "Notes Hub", noWorstCase: true, section: "screens", size: "full", slug: "notes-hub" },
 ];

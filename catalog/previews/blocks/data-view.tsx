@@ -2,7 +2,7 @@
 
 import { GradientAvatar } from "@/components/base/gradient-avatar";
 import { StatusPill, type StatusTone } from "@/components/base/status-pill";
-import { DataView, type DataViewColumn, DataViewHighlight } from "@/components/blocks/data-view";
+import { DataView, type DataViewColumn, DataViewHighlight, type DataViewSavedView, type DataViewState } from "@/components/blocks/data-view";
 import type { PreviewProps } from "@/catalog/types";
 import { type CompanyHealth, type CompanyStatus, companyHealth, companyStatuses, dataViewToday, type MemberCompany, memberCompanies, worstMemberCompanies } from "@/demo/data-view";
 import { cn } from "@/lib/utils";
@@ -103,6 +103,12 @@ const columns: DataViewColumn<MemberCompany>[] = [
   { filter: "select", hidden: true, id: "tags", label: "Tags", render: (c) => <span className="text-muted-foreground text-xs">{c.tags.join(", ")}</span>, value: (c) => c.tags },
 ];
 
+const look: DataViewState = { density: "roomy", filters: {}, group: null, hidden: ["tags"], order: columns.slice(1).map((c) => c.id), sort: [] };
+const views: DataViewSavedView[] = [
+  { id: "renewing", name: "Renewing by Jan 31", state: { ...look, filters: { renews: { from: null, to: "2027-01-31", type: "range" } }, group: "owner", sort: [{ dir: "asc", id: "renews" }] } },
+  { id: "key", name: "Key accounts", state: { ...look, density: "dense", filters: { tags: { type: "select", values: ["Key account"] } }, hidden: ["health"], sort: [{ dir: "desc", id: "mrr" }] } },
+];
+
 export default function DataViewPreview({ data }: PreviewProps) {
   const rows = data === "worst" ? worstMemberCompanies : memberCompanies;
   return (
@@ -111,6 +117,7 @@ export default function DataViewPreview({ data }: PreviewProps) {
       columns={columns}
       defaultSort={[{ dir: "desc", id: "mrr" }]}
       getId={(c) => c.id}
+      initialViews={views}
       noun={{ one: "member", other: "members" }}
       quickFilter="status"
       rows={rows}

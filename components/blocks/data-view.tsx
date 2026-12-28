@@ -9,20 +9,25 @@ import {
   ArrowDownIcon,
   ArrowRightIcon,
   ArrowUpIcon,
+  BookmarkIcon,
+  EllipsisIcon,
   GripVerticalIcon,
   LayersIcon,
   ListFilterIcon,
   PanelsTopLeftIcon,
   PlusIcon,
+  RotateCcwIcon,
   SearchIcon,
   SearchXIcon,
   XIcon,
 } from "@/components/base/icons";
 import { Input } from "@/components/base/input";
 import { Kbd } from "@/components/base/kbd";
-import { Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/base/menu";
+import { Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from "@/components/base/menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/base/popover";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
+import { ContentSwap } from "@/components/base/content-swap";
+import { useControllableState } from "@/hooks/use-controllable-state";
 import { duration, ease, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -50,6 +55,25 @@ export type DataViewDensity = "roomy" | "dense";
 export interface DataViewSortKey {
   id: string;
   dir: "asc" | "desc";
+}
+
+/** Everything a saved view remembers. Search is left out: it is a moment, not a view. */
+export interface DataViewState {
+  filters: DataViewFilters;
+  sort: DataViewSortKey[];
+  /** The column rows are grouped by. */
+  group: string | null;
+  /** Column ids in order, the first column left out. */
+  order: string[];
+  /** Hidden column ids. */
+  hidden: string[];
+  density: DataViewDensity;
+}
+
+export interface DataViewSavedView {
+  id: string;
+  name: string;
+  state: DataViewState;
 }
 
 export interface DataViewCellContext {
@@ -101,8 +125,24 @@ export interface DataViewProps<T> {
   quickFilter?: string;
   /** Sort at first, until a header is clicked. */
   defaultSort?: DataViewSortKey[];
-  /** A groupable column to group by at first. */
+  /** A groupable column to group by in the All view. */
   defaultGroup?: string;
+  /** State to restore over the opening view, like the last session's filters. */
+  initialState?: Partial<DataViewState>;
+  /** Filters, sort, grouping, columns or density changed. */
+  onStateChange?: (state: DataViewState) => void;
+  /** Saved views, controlled. */
+  views?: DataViewSavedView[];
+  /** Saved views at first, when not controlled. */
+  initialViews?: DataViewSavedView[];
+  /** A view was saved, updated, renamed, duplicated, deleted or restored: the full new list. */
+  onViewsChange?: (views: DataViewSavedView[]) => void;
+  /** The open view, controlled: "all" or a saved view's id. */
+  viewId?: string;
+  /** The view open at first, when not controlled. Unknown ids open All. */
+  initialViewId?: string;
+  /** Another view was opened (picked, saved or its view deleted). */
+  onViewChange?: (viewId: string) => void;
   /** A row was clicked or Enter was pressed on it. */
   onOpen?: (row: T) => void;
   /** A line under the rows about the rows in view, like their total. */
@@ -118,6 +158,9 @@ export interface DataViewProps<T> {
 
 const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 const NO_SORT: DataViewSortKey[] = [];
+const NO_VIEWS: DataViewSavedView[] = [];
+/** The id of the built-in view that shows every row. */
+export const DATA_VIEW_ALL = "all";
 const DEFAULT_NOUN = { one: "row", other: "rows" };
 
 const isBlank = (v: DataViewValue) => v == null || v === "" || (Array.isArray(v) && v.length === 0);
@@ -154,6 +197,29 @@ const isActive = (f: DataViewFilter | undefined) => {
   if (f.type === "text") return f.text.trim() !== "";
   return f.from != null || f.to != null;
 };
+
+/** Saved order resolved against today's columns: unknown ids dropped, new columns at the end. */
+const arrange = <T,>(columns: readonly DataViewColumn<T>[], order: string[]) => {
+  const rest = columns.slice(1);
+  return [...order.flatMap((id) => rest.filter((c) => c.id === id)), ...rest.filter((c) => !order.includes(c.id))];
+};
+
+/** One string per meaningful state, so two states compare equal when they show the same thing. */
+const fingerprint = <T,>(s: DataViewState, columns: readonly DataViewColumn<T>[]) =>
+  JSON.stringify([
+    Object.keys(s.filters)
+      .filter((k) => isActive(s.filters[k]))
+      .toSorted()
+      .map((k) => {
+        const f = s.filters[k];
+        return [k, f.type === "select" ? f.values.toSorted() : f.type === "text" ? f.text.trim() : [f.from, f.to]];
+      }),
+    s.sort,
+    s.group,
+    arrange(columns, s.order).map((c) => c.id),
+    s.hidden.toSorted(),
+    s.density,
+  ]);
 
 const emptyFilter = (kind: NonNullable<DataViewColumn<unknown>["filter"]>): DataViewFilter =>
   kind === "select" ? { type: "select", values: [] } : kind === "text" ? { text: "", type: "text" } : { from: null, to: null, type: "range" };
@@ -199,22 +265,72 @@ export function DataView<T>({
   quickFilter,
   defaultSort = NO_SORT,
   defaultGroup,
+  initialState,
+  onStateChange,
+  views: viewsProp,
+  initialViews = NO_VIEWS,
+  onViewsChange,
+  viewId: viewIdProp,
+  initialViewId = DATA_VIEW_ALL,
+  onViewChange,
   onOpen,
   summary,
   empty,
   className,
 }: DataViewProps<T>) {
   const [query, setQuery] = React.useState("");
-  const [filters, setFilters] = React.useState<DataViewFilters>({});
-  const [sort, setSort] = React.useState<DataViewSortKey[]>(defaultSort);
-  const [group, setGroup] = React.useState<string | null>(defaultGroup ?? null);
-  const [order, setOrder] = React.useState<string[]>(() => columns.map((c) => c.id));
-  const [hidden, setHidden] = React.useState<string[]>(() => columns.filter((c) => c.hidden).map((c) => c.id));
-  const [density, setDensity] = React.useState<DataViewDensity>("roomy");
+  const base = React.useMemo<DataViewState>(
+    () => ({ density: "roomy", filters: {}, group: defaultGroup ?? null, hidden: columns.filter((c) => c.hidden).map((c) => c.id), order: columns.slice(1).map((c) => c.id), sort: defaultSort }),
+    [columns, defaultGroup, defaultSort],
+  );
+
+  /* Views: All plus the saved ones. Opening one loads its state; changing anything after that makes it dirty. */
+  const [views, setViews] = useControllableState({ defaultValue: initialViews, onChange: onViewsChange, value: viewsProp });
+  const [viewId, setViewId] = useControllableState({ defaultValue: initialViewId, onChange: onViewChange, value: viewIdProp });
+  const active = views.find((v) => v.id === viewId);
+  const activeId = active ? active.id : DATA_VIEW_ALL;
+  const [state, setState] = React.useState<DataViewState>(() => ({ ...(active?.state ?? base), ...initialState }));
+  const [applied, setApplied] = React.useState(activeId);
   const [folded, setFolded] = React.useState<string[]>([]);
+  if (applied !== activeId) {
+    setApplied(activeId);
+    setState(active?.state ?? base);
+    setFolded([]);
+  }
+  const { filters, sort, group, order, hidden, density } = state;
+  const update = (fn: (s: DataViewState) => Partial<DataViewState>) => setState((s) => ({ ...s, ...fn(s) }));
+  const setFilters = (fn: (f: DataViewFilters) => DataViewFilters) => update((s) => ({ filters: fn(s.filters) }));
+  const setSort = (fn: (k: DataViewSortKey[]) => DataViewSortKey[]) => update((s) => ({ sort: fn(s.sort) }));
+  const print = fingerprint(state, columns);
+  const dirty = print !== fingerprint(active?.state ?? base, columns);
+
+  const [naming, setNaming] = React.useState(false);
+  const [draft, setDraft] = React.useState("");
+  const [renaming, setRenaming] = React.useState<string | null>(null);
+  const [toast, setToast] = React.useState<{ id: number; text: string; undo?: () => void } | null>(null);
+  const latestViews = React.useRef(views);
+  const reported = React.useRef(print);
+  const stateListener = React.useRef(onStateChange);
+  React.useEffect(() => {
+    latestViews.current = views;
+    stateListener.current = onStateChange;
+  });
+  React.useEffect(() => {
+    if (reported.current === print) return;
+    reported.current = print;
+    stateListener.current?.(state);
+  }, [print, state]);
+  React.useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(t);
+  }, [toast]);
+  const say = (text: string, undo?: () => void) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo }));
   const [editing, setEditing] = React.useState<string | null>(null);
   const [edge, setEdge] = React.useState(false);
   const search = React.useRef<HTMLInputElement>(null);
+  const uid = React.useId();
+  const reduce = useReducedMotion();
 
   const byId = React.useMemo(() => new Map(columns.map((c) => [c.id, c])), [columns]);
   const q = query.trim().toLowerCase();
@@ -223,11 +339,7 @@ export function DataView<T>({
 
   /* Columns: the first is pinned; the rest follow the saved order, new ones at the end. */
   const primary = columns[0];
-  const arranged = React.useMemo(() => {
-    const rest = columns.slice(1);
-    const known = order.flatMap((id) => rest.filter((c) => c.id === id));
-    return [...known, ...rest.filter((c) => !order.includes(c.id))];
-  }, [columns, order]);
+  const arranged = React.useMemo(() => arrange(columns, order), [columns, order]);
   const visible = [primary, ...arranged.filter((c) => !hidden.includes(c.id))];
 
   /** Rows that pass every filter but `skip`, so a filter's counts show what each choice would leave. */
@@ -269,9 +381,9 @@ export function DataView<T>({
 
   /** The choices for a select filter, each with how many rows it would leave. */
   const choices = (c: DataViewColumn<T>) => {
-    const base = filtered(c.id);
+    const pool = filtered(c.id);
     const known = c.options ?? [...new Set(rows.flatMap((r) => keysOf(c.value(r))))].toSorted(collator.compare);
-    return known.map((value) => ({ count: base.filter((r) => keysOf(c.value(r)).includes(value)).length, label: value || "None", value }));
+    return known.map((value) => ({ count: pool.filter((r) => keysOf(c.value(r)).includes(value)).length, label: value || "None", value }));
   };
 
   /* Groups: in the column's own order, or sorted; empty values last. Sorting by the column flips them. */
@@ -300,9 +412,46 @@ export function DataView<T>({
   const addable = columns.filter((c) => c.filter && c.id !== quickFilter && !(c.id in filters));
   const quick = quickFilter ? byId.get(quickFilter) : undefined;
   const clearAll = () => {
-    setFilters({});
+    setFilters(() => ({}));
     setQuery("");
   };
+
+  /* View actions. Deleting can be undone; the rest are one step from their own undo. */
+  const saveNew = () => {
+    const name = draft.trim() || `View ${views.length + 1}`;
+    const made: DataViewSavedView = { id: `view-${Math.random().toString(36).slice(2, 8)}`, name, state };
+    setViews([...views, made]);
+    setViewId(made.id);
+    setNaming(false);
+    setDraft("");
+  };
+  const overwrite = () => {
+    if (!active) return;
+    const before = active.state;
+    setViews(views.map((v) => (v.id === active.id ? { ...v, state } : v)));
+    say(`${active.name} updated`, () => setViews(latestViews.current.map((v) => (v.id === active.id ? { ...v, state: before } : v))));
+  };
+  const rename = (id: string, name: string) => {
+    setRenaming(null);
+    if (name.trim() && views.some((v) => v.id === id && v.name !== name.trim())) setViews(views.map((v) => (v.id === id ? { ...v, name: name.trim() } : v)));
+  };
+  const duplicate = (v: DataViewSavedView) => {
+    const made = { ...v, id: `view-${Math.random().toString(36).slice(2, 8)}`, name: `${v.name} copy`, state };
+    setViews([...views, made]);
+    setViewId(made.id);
+  };
+  const remove = (v: DataViewSavedView) => {
+    const at = views.findIndex((x) => x.id === v.id);
+    const wasOpen = activeId === v.id;
+    setViews(views.filter((x) => x.id !== v.id));
+    if (wasOpen) setViewId(DATA_VIEW_ALL);
+    say(`${v.name} deleted`, () => {
+      const now = latestViews.current.filter((x) => x.id !== v.id);
+      setViews([...now.slice(0, at), v, ...now.slice(at)]);
+      if (wasOpen) setViewId(v.id);
+    });
+  };
+  const reset = () => setState(active?.state ?? base);
 
   /** Plain click: this column only, asc → desc → off. Shift: add or cycle it as another key. */
   const sortBy = (c: DataViewColumn<T>, add: boolean) =>
@@ -326,7 +475,14 @@ export function DataView<T>({
       else (e.target as HTMLElement).blur();
       return;
     }
-    if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (typing) return;
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && toast?.undo) {
+      e.preventDefault();
+      toast.undo();
+      setToast(null);
+      return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === "/") {
       e.preventDefault();
       search.current?.focus();
@@ -336,6 +492,134 @@ export function DataView<T>({
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
     <div className={cn("relative flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-background outline-none", className)} onKeyDown={onKey} tabIndex={-1}>
+      {/* Views */}
+      <div className="flex items-end gap-2 border-b px-3 sm:px-4">
+        <div className="scrollbar-none -mb-px flex min-w-0 flex-1 items-end gap-0.5 overflow-x-auto overflow-y-hidden pt-2">
+          {[{ id: DATA_VIEW_ALL, name: `All ${noun.other}`, state: base }, ...views].map((v) => {
+            const on = v.id === activeId;
+            const saved = v.id !== DATA_VIEW_ALL;
+            if (renaming === v.id)
+              return (
+                <form
+                  className="pb-1.5"
+                  key={v.id}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    rename(v.id, new FormData(e.currentTarget).get("name") as string);
+                  }}
+                >
+                  <Input aria-label="View name" className="w-36" defaultValue={v.name} name="name" onBlur={(e) => rename(v.id, e.currentTarget.value)} onKeyDown={(e) => {
+                      if (e.key !== "Escape") return;
+                      e.stopPropagation();
+                      e.currentTarget.value = v.name;
+                      setRenaming(null);
+                    }} ref={focusSelect} size="sm" />
+                </form>
+              );
+            return (
+              <div className="relative flex shrink-0 items-center" key={v.id}>
+                <button
+                  aria-pressed={on}
+                  className={cn("focus-ring relative flex items-center gap-1.5 rounded-t-md px-2.5 pt-1 pb-2.5 text-sm whitespace-nowrap transition-colors duration-(--duration-fast)", on ? "text-foreground" : "text-muted-foreground hover:text-foreground")}
+                  onClick={() => setViewId(v.id)}
+                  onDoubleClick={() => saved && setRenaming(v.id)}
+                  type="button"
+                >
+                  <span className="max-w-48 truncate">{v.name}</span>
+                  <AnimatePresence initial={false}>
+                    {on && dirty && (
+                      <motion.span
+                        animate={{ opacity: 1, scale: 1 }}
+                        aria-label="Changed"
+                        className="size-1.5 rounded-full bg-primary"
+                        exit={{ opacity: 0, scale: 0.8 }}
+                        initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.8 }}
+                        role="img"
+                        transition={{ duration: duration.fast, ease: ease.out }}
+                      />
+                    )}
+                  </AnimatePresence>
+                  {on && <motion.span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-foreground" layoutId={`${uid}-view`} transition={reduce ? { duration: 0 } : spring.snappy} />}
+                </button>
+                {on && saved && (
+                  <Menu>
+                    <MenuTrigger render={<Button aria-label={`${v.name} options`} className="-ml-1.5 mb-1.5" size="icon-xs" variant="ghost" />}>
+                      <EllipsisIcon className="size-3.5" />
+                    </MenuTrigger>
+                    <MenuContent>
+                      <MenuItem onSelect={() => setRenaming(v.id)}>Rename</MenuItem>
+                      <MenuItem onSelect={() => duplicate(v)}>Duplicate</MenuItem>
+                      <MenuSeparator />
+                      <MenuItem destructive onSelect={() => remove(v)}>
+                        Delete
+                      </MenuItem>
+                    </MenuContent>
+                  </Menu>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <div className="flex shrink-0 items-center gap-1 pb-1.5">
+          <AnimatePresence initial={false} mode="popLayout">
+            {naming ? (
+              <motion.form
+                animate={{ opacity: 1, x: 0 }}
+                className="flex items-center gap-1"
+                exit={{ opacity: 0, transition: { duration: duration.instant } }}
+                initial={{ opacity: 0, x: 6 }}
+                key="naming"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  saveNew();
+                }}
+                transition={{ duration: duration.fast, ease: ease.out }}
+              >
+                <Input
+                  aria-label="View name"
+                  className="w-36"
+                  onBlur={() => !draft.trim() && setNaming(false)}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setNaming(false), setDraft(""))}
+                  placeholder="View name"
+                  ref={focusSelect}
+                  size="sm"
+                  value={draft}
+                />
+                <Button size="xs" type="submit">
+                  Save
+                </Button>
+              </motion.form>
+            ) : (
+              dirty && (
+                <motion.div
+                  animate={{ opacity: 1, x: 0 }}
+                  className="flex items-center gap-1"
+                  exit={{ opacity: 0, transition: { duration: duration.instant } }}
+                  initial={{ opacity: 0, x: 6 }}
+                  key="dirty"
+                  transition={{ duration: duration.fast, ease: ease.out }}
+                >
+                  <Button aria-label="Reset view" onClick={reset} size="xs" variant="ghost">
+                    <RotateCcwIcon className="size-3" />
+                    <span className="max-sm:hidden">Reset</span>
+                  </Button>
+                  {active && (
+                    <Button onClick={overwrite} size="xs" variant="secondary">
+                      Save
+                    </Button>
+                  )}
+                  <Button onClick={() => setNaming(true)} size="xs" variant={active ? "ghost" : "secondary"}>
+                    <BookmarkIcon className="size-3" />
+                    {active ? "Save as" : "Save view"}
+                  </Button>
+                </motion.div>
+              )
+            )}
+          </AnimatePresence>
+        </div>
+      </div>
+
       {/* Tools */}
       <div className="flex flex-wrap items-center gap-1.5 border-b px-3 py-2 sm:px-4">
         <div className="relative max-sm:w-full">
@@ -386,7 +670,7 @@ export function DataView<T>({
               <MenuContent align="end">
                 <MenuRadioGroup
                   onValueChange={(v) => {
-                    setGroup(v === "none" ? null : String(v));
+                    update(() => ({ group: v === "none" ? null : String(v) }));
                     setFolded([]);
                   }}
                   value={group ?? "none"}
@@ -411,13 +695,10 @@ export function DataView<T>({
                 arranged={arranged}
                 density={density}
                 hidden={hidden}
-                onDensity={setDensity}
-                onHidden={setHidden}
-                onOrder={setOrder}
-                onReset={() => {
-                  setOrder(columns.map((c) => c.id));
-                  setHidden(columns.filter((c) => c.hidden).map((c) => c.id));
-                }}
+                onDensity={(d) => update(() => ({ density: d }))}
+                onHidden={(ids) => update(() => ({ hidden: ids }))}
+                onOrder={(ids) => update(() => ({ order: ids }))}
+                onReset={() => update(() => ({ hidden: base.hidden, order: base.order }))}
                 primary={primary}
                 touched={arranged.some((c, i) => c.id !== columns[i + 1]?.id) || hidden.join() !== columns.filter((c) => c.hidden).map((c) => c.id).join()}
               />
@@ -456,7 +737,7 @@ export function DataView<T>({
                 );
               })}
               {activeCount > 1 && (
-                <button className="focus-ring rounded px-1 text-muted-foreground text-xs hover:text-foreground" onClick={() => setFilters({})} type="button">
+                <button className="focus-ring rounded px-1 text-muted-foreground text-xs hover:text-foreground" onClick={() => setFilters(() => ({}))} type="button">
                   Clear
                 </button>
               )}
@@ -473,6 +754,7 @@ export function DataView<T>({
           if (past !== edge) setEdge(past);
         }}
       >
+        <ContentSwap className="h-full" id={activeId}>
         {rows.length === 0 ? (
           (empty ?? <Blank icon={<SearchXIcon className="size-5" />} title={`No ${noun.other} yet`} />)
         ) : shown.length === 0 ? (
@@ -536,6 +818,7 @@ export function DataView<T>({
             })}
           </table>
         )}
+        </ContentSwap>
       </div>
 
       <footer className="flex items-center gap-2 border-t px-3 py-2 text-muted-foreground text-xs sm:px-4">
@@ -544,6 +827,37 @@ export function DataView<T>({
         </span>
         {summary && shown.length > 0 && <span className="tabular-nums">· {summary(shown)}</span>}
       </footer>
+
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            animate={{ opacity: 1, y: 0 }}
+            className="absolute right-3 bottom-12 z-40 flex max-w-[calc(100%-1.5rem)] items-center gap-3 rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md"
+            exit={{ opacity: 0, transition: { duration: duration.fast }, y: 6 }}
+            initial={{ opacity: 0, y: 6 }}
+            key={toast.id}
+            role="status"
+            transition={{ duration: duration.base, ease: ease.out }}
+          >
+            <span className="max-w-64 truncate">{toast.text}</span>
+            {toast.undo && (
+              <button
+                className="focus-ring flex items-center gap-1.5 rounded font-medium text-primary hover:underline"
+                onClick={() => {
+                  toast.undo?.();
+                  setToast(null);
+                }}
+                type="button"
+              >
+                Undo <Kbd className="max-sm:hidden">⌘Z</Kbd>
+              </button>
+            )}
+            <button aria-label="Dismiss" className="focus-ring rounded text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
+              <XIcon className="size-3" variant="stroke" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -804,6 +1118,12 @@ function ColumnsPanel<T>({
       )}
     </div>
   );
+}
+
+/** Focuses a field as it mounts and selects its text, for naming in place. */
+function focusSelect(el: HTMLInputElement | null) {
+  el?.focus();
+  el?.select();
 }
 
 function Blank({ icon, title, action }: { icon: React.ReactNode; title: string; action?: React.ReactNode }) {

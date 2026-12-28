@@ -11,11 +11,52 @@ import {
   CalendarWeekdays,
   CalendarWeeks,
 } from "@ui-sdk/react/calendar";
-import { addMonths, formatDate } from "@ui-sdk/react/date";
-import type * as React from "react";
+import { addMonths, firstDayOfWeek, formatDate } from "@ui-sdk/react/date";
+import * as React from "react";
 import { buttonVariants } from "@/components/base/button";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/base/icons";
 import { cn } from "@/lib/utils";
+
+/** Whether a tag names a region ("en-IE") or a week start ("-u-fw-mon"), not just a language ("en"). */
+function saysWeek(tag: string) {
+  try {
+    return /-u(?:-[a-z0-9]{2,8})*?-fw-/i.test(tag) || new Intl.Locale(tag).region !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The first day of the week for a language, 0 for Sunday: Monday for
+ * en-IE, most of Europe and Morocco, Sunday for en-US. A bare language
+ * like the page's "en" names no region, so the browser's own tag for that
+ * language decides ("en-GB" over "en"). Monday when nothing says.
+ */
+export function weekStartFor(locale?: string): number {
+  let tag = locale;
+  if (!tag || !saysWeek(tag)) {
+    const language = tag?.split("-")[0]?.toLowerCase();
+    const browser = typeof navigator === "undefined" ? [] : [...(navigator.languages ?? []), navigator.language];
+    tag = browser.find((b) => b && saysWeek(b) && (!language || b.toLowerCase().startsWith(`${language}-`))) ?? tag;
+  }
+  return tag && saysWeek(tag) ? firstDayOfWeek(tag) : 1;
+}
+
+const noSubscribe = () => () => {};
+
+/**
+ * `weekStartsOn` when given, else the locale's (see `weekStartFor`).
+ * Monday on the server and in the first render, so hydration matches.
+ */
+export function useWeekStart(weekStartsOn: number | null | undefined, locale?: string | null) {
+  const mounted = React.useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false,
+  );
+  if (weekStartsOn !== undefined && weekStartsOn !== null) return weekStartsOn;
+  return mounted ? weekStartFor(locale ?? undefined) : 1;
+}
 
 /** A day cell's look, shared by every calendar in the library. */
 export const calendarDayClass = cn(
@@ -80,15 +121,18 @@ export function CalendarMonths({ months = 1, locale }: { months?: number; locale
 
 /**
  * A month grid for picking a day or a range. Dates are ISO strings
- * ("2026-12-23"). `months={2}` shows two side by side.
+ * ("2026-12-23"). `months={2}` shows two side by side. Weeks start on
+ * `weekStartsOn` (0 for Sunday), else on the locale's first day.
  */
 export function Calendar({
   className,
   months = 1,
+  weekStartsOn,
   ...props
 }: React.ComponentProps<typeof CalendarPrimitive>) {
+  const firstDay = useWeekStart(weekStartsOn, props.locale);
   return (
-    <CalendarPrimitive className={cn("w-fit p-2", className)} months={months} {...props}>
+    <CalendarPrimitive className={cn("w-fit p-2", className)} months={months} weekStartsOn={firstDay} {...props}>
       <CalendarMonths months={months} />
     </CalendarPrimitive>
   );

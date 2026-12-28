@@ -12,7 +12,7 @@ import {
 } from "@ui-sdk/react/date-picker";
 import { addDays, addMonths, daysBetween, endOfMonth, endOfWeek, startOfMonth, startOfWeek, toISODate } from "@ui-sdk/react/date";
 import * as React from "react";
-import { CalendarMonths } from "@/components/base/calendar";
+import { CalendarMonths, useWeekStart } from "@/components/base/calendar";
 import {
   parseRelativeDate,
   pickerClearClass,
@@ -97,7 +97,7 @@ export interface DateRangePickerProps {
   maxDays?: number;
   /** Presets beside the calendar; a Custom row follows them. `false` hides them. */
   presets?: DateRangePreset[] | false;
-  /** First day of the week for "This week", 0 for Sunday. */
+  /** First day of the week, for the calendar and "This week", 0 for Sunday. Defaults to the locale's: Monday for en-IE, Sunday for en-US. */
   weekStartsOn?: number;
   clearable?: boolean;
   invalid?: boolean;
@@ -135,7 +135,7 @@ export function DateRangePicker({
   minDays,
   maxDays,
   presets = DEFAULT_RANGE_PRESETS,
-  weekStartsOn = 1,
+  weekStartsOn: weekStartsOnProp,
   clearable = true,
   invalid,
   disabled,
@@ -163,6 +163,7 @@ export function DateRangePicker({
   const now = useNow();
   const today = todayProp ?? (now ? toISODate(now) : undefined);
   const locale = resolveLocale(localeProp, now !== null);
+  const weekStartsOn = useWeekStart(weekStartsOnProp, locale);
 
   // A preset never reaches past the bounds, so "This month" still works when max is today.
   const clamp = ({ start, end }: DateRange): DateRange => ({
@@ -174,7 +175,7 @@ export function DateRangePicker({
 
   /** Words like "today" or "-2w" become a date the picker reads itself. */
   const readWords = (event: React.SyntheticEvent<HTMLInputElement>) => {
-    const parsed = today ? parseRelativeDate(event.currentTarget.value, today) : undefined;
+    const parsed = today ? parseRelativeDate(event.currentTarget.value, today, weekStartsOn) : undefined;
     if (parsed) retype(event.currentTarget, parsed);
   };
 

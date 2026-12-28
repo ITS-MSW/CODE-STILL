@@ -12,7 +12,7 @@ import {
 } from "@ui-sdk/react/date-picker";
 import { addDays, addMonths, addYears, formatDate, isISODate, parseDate, startOfWeek, toISODate, weekday } from "@ui-sdk/react/date";
 import * as React from "react";
-import { CalendarMonths } from "@/components/base/calendar";
+import { CalendarMonths, useWeekStart } from "@/components/base/calendar";
 import { CalendarIcon, XIcon } from "@/components/base/icons";
 import { Kbd } from "@/components/base/kbd";
 import { useControllableState } from "@/hooks/use-controllable-state";
@@ -89,8 +89,8 @@ export function parseRelativeDate(text: string, today: string, weekStartsOn = 1)
  * `parseRelativeDate`), then the locale's own formats, like "12/1",
  * "jan 12" or "2027-01-12". `undefined` when it isn't a date.
  */
-export function parseDateText(text: string, { today, locale }: { today: string; locale?: string }) {
-  return parseRelativeDate(text, today) ?? parseDate(text, locale ?? "en-US", { referenceDate: today });
+export function parseDateText(text: string, { today, locale, weekStartsOn }: { today: string; locale?: string; weekStartsOn?: number }) {
+  return parseRelativeDate(text, today, weekStartsOn) ?? parseDate(text, locale ?? "en-US", { referenceDate: today });
 }
 
 /** The language to format in: `locale`, else the page's once mounted, so server and client render the same first. */
@@ -137,8 +137,8 @@ export const pickerPresetClass = cn(
 
 export interface DatePickerQuickPick {
   label: string;
-  /** ISO date, or a function of today. */
-  value: string | ((today: string) => string);
+  /** ISO date, or a function of today and the first day of the week (0 for Sunday). */
+  value: string | ((today: string, weekStartsOn: number) => string);
   /** A key that picks it while the calendar is open, like "t". */
   shortcut?: string;
 }
@@ -147,7 +147,7 @@ export interface DatePickerQuickPick {
 export const DEFAULT_QUICK_PICKS: DatePickerQuickPick[] = [
   { label: "Today", shortcut: "t", value: (today) => today },
   { label: "Tomorrow", value: (today) => addDays(today, 1) },
-  { label: "Next week", value: (today) => addDays(startOfWeek(today, 1), 7) },
+  { label: "Next week", value: (today, first) => addDays(startOfWeek(today, first), 7) },
   { label: "In 2 weeks", value: (today) => addDays(today, 14) },
 ];
 
@@ -179,6 +179,8 @@ export interface DatePickerProps {
   placeholder?: string;
   /** Language of the field and the calendar. Defaults to the page's. */
   locale?: string;
+  /** First day of the week, 0 for Sunday. Defaults to the locale's: Monday for en-IE, Sunday for en-US. */
+  weekStartsOn?: number;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   id?: string;
@@ -211,6 +213,7 @@ export function DatePicker({
   name,
   placeholder,
   locale: localeProp,
+  weekStartsOn: weekStartsOnProp,
   open,
   onOpenChange,
   id,
@@ -230,17 +233,18 @@ export function DatePicker({
   const now = useNow();
   const today = todayProp ?? (now ? toISODate(now) : undefined);
   const locale = resolveLocale(localeProp, now !== null);
+  const weekStartsOn = useWeekStart(weekStartsOnProp, locale);
   const label = (date: string, options: Intl.DateTimeFormatOptions) => formatDate(date, locale ?? "en-US", options);
 
   // What the typed text reads as, shown at the end of the field before it's committed.
-  const reading = draft && today ? parseDateText(draft, { locale, today }) : undefined;
+  const reading = draft && today ? parseDateText(draft, { locale, today, weekStartsOn }) : undefined;
 
   /** Commits typed text the SDK can't read itself, like "next mon". */
   const commitWords = (event: React.SyntheticEvent<HTMLInputElement>) => {
     const text = event.currentTarget.value;
     setDraft(null);
     if (!today || !text.trim()) return;
-    const parsed = parseRelativeDate(text, today);
+    const parsed = parseRelativeDate(text, today, weekStartsOn);
     if (!parsed) return;
     // The picker is controlled, so a change is accepted when it's asked for, not yet held.
     if (controller.setValue(parsed) || parsed === value) event.preventDefault();
@@ -261,7 +265,7 @@ export function DatePicker({
     }
   };
 
-  const picks = quickPicks && today ? quickPicks.map((pick) => ({ ...pick, date: typeof pick.value === "function" ? pick.value(today) : pick.value })) : [];
+  const picks = quickPicks && today ? quickPicks.map((pick) => ({ ...pick, date: typeof pick.value === "function" ? pick.value(today, weekStartsOn) : pick.value })) : [];
 
   return (
     <DatePickerPrimitive
@@ -281,6 +285,7 @@ export function DatePicker({
       today={today}
       unavailable={unavailable}
       value={value}
+      weekStartsOn={weekStartsOn}
     >
       <DatePickerTrigger aria-label={value ? undefined : "Choose a date"} className={pickerIconButtonClass}>
         <CalendarIcon />

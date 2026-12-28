@@ -1,0 +1,558 @@
+"use client";
+
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import * as React from "react";
+import { Button } from "@/components/base/button";
+import { FilterChips } from "@/components/base/filter-chips";
+import { ArrowDownIcon, ArrowUpIcon, ListFilterIcon, PlusIcon, SearchIcon, SearchXIcon, XIcon } from "@/components/base/icons";
+import { Input } from "@/components/base/input";
+import { Kbd } from "@/components/base/kbd";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/base/menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/base/popover";
+import { duration, ease } from "@/lib/motion";
+import { cn } from "@/lib/utils";
+
+/* ------------------------------------------------------------------ */
+/* Types                                                               */
+/* ------------------------------------------------------------------ */
+
+/** What a column reads from a row: used to search, sort, filter, group and export. */
+export type DataViewValue = string | number | boolean | null | undefined | readonly string[];
+
+/** What a column's value holds. Sets sorting, alignment and range inputs. */
+export type DataViewType = "text" | "number" | "date";
+
+/** One column's filter. Range bounds are numbers for number columns and YYYY-MM-DD for dates. */
+export type DataViewFilter =
+  | { type: "select"; values: string[] }
+  | { type: "range"; from: number | string | null; to: number | string | null }
+  | { type: "text"; text: string };
+
+/** Filters by column id. */
+export type DataViewFilters = Record<string, DataViewFilter>;
+
+export interface DataViewSortKey {
+  id: string;
+  dir: "asc" | "desc";
+}
+
+export interface DataViewCellContext {
+  /** The search text, lowercased and trimmed, for highlighting. */
+  query: string;
+  dense: boolean;
+}
+
+export interface DataViewColumn<T> {
+  id: string;
+  label: string;
+  /** The plain value behind the cell. Arrays act like tags: each item filters and counts on its own. */
+  value: (row: T) => DataViewValue;
+  /** How the cell looks. Defaults to the formatted value. */
+  render?: (row: T, ctx: DataViewCellContext) => React.ReactNode;
+  /** Text for a value where there is no render: cells, range chips, list lines. */
+  format?: (value: DataViewValue) => string;
+  /** Defaults to text. */
+  type?: DataViewType;
+  /** False turns sorting off; a function sorts rows your way. On by default. */
+  sort?: boolean | ((a: T, b: T) => number);
+  /** Numbers align to the end by default. */
+  align?: "start" | "end";
+  /** Minimum width in px. */
+  width?: number;
+  /** Rows can be grouped (and laid out on a board) by this column. */
+  group?: boolean;
+  filter?: "select" | "range" | "text";
+  /** Every value in order: sets the order of filter chips, groups and board columns, and keeps empty ones. */
+  options?: readonly string[];
+  /** How one value looks in group headers and board columns. */
+  renderValue?: (value: string) => React.ReactNode;
+  /** Hidden until turned on in Columns. */
+  hidden?: boolean;
+  /** Searched by the search box. On for text columns by default. */
+  search?: boolean;
+  /** The cell in CSV exports. Defaults to the plain value. */
+  csv?: (row: T) => string | number;
+}
+
+export interface DataViewProps<T> {
+  rows: readonly T[];
+  /** The first column is the row's name: always shown and always first. */
+  columns: readonly DataViewColumn<T>[];
+  getId: (row: T) => string;
+  /** What one row is called. */
+  noun?: { one: string; other: string };
+  /** A select column whose values sit as chips beside the search. */
+  quickFilter?: string;
+  /** Sort at first, until a header is clicked. */
+  defaultSort?: DataViewSortKey[];
+  /** A row was clicked or Enter was pressed on it. */
+  onOpen?: (row: T) => void;
+  /** A line under the rows about the rows in view, like their total. */
+  summary?: (rows: readonly T[]) => React.ReactNode;
+  /** Shown when there are no rows at all. */
+  empty?: React.ReactNode;
+  className?: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* Values                                                              */
+/* ------------------------------------------------------------------ */
+
+const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+const NO_SORT: DataViewSortKey[] = [];
+const DEFAULT_NOUN = { one: "row", other: "rows" };
+
+const isBlank = (v: DataViewValue) => v == null || v === "" || (Array.isArray(v) && v.length === 0);
+
+/** A value as plain text: arrays joined, booleans as Yes or No. */
+export function dataViewText(v: DataViewValue): string {
+  if (v == null) return "";
+  if (Array.isArray(v)) return v.join(", ");
+  if (typeof v === "boolean") return v ? "Yes" : "No";
+  return String(v);
+}
+
+/** The keys a value files under: one per tag, or "" when it is empty. */
+const keysOf = (v: DataViewValue): string[] => {
+  if (isBlank(v)) return [""];
+  if (Array.isArray(v)) return [...(v as readonly string[])];
+  return [dataViewText(v)];
+};
+
+const compareValues = (a: DataViewValue, b: DataViewValue) =>
+  typeof a === "number" && typeof b === "number" ? a - b : collator.compare(dataViewText(a), dataViewText(b));
+
+const typeOf = <T,>(c: DataViewColumn<T>): DataViewType => c.type ?? "text";
+const alignOf = <T,>(c: DataViewColumn<T>) => c.align ?? (typeOf(c) === "number" ? "end" : "start");
+const sortable = <T,>(c: DataViewColumn<T>) => c.sort !== false;
+const searchable = <T,>(c: DataViewColumn<T>) => c.search ?? typeOf(c) === "text";
+const formatOf = <T,>(c: DataViewColumn<T>, v: DataViewValue) => (c.format ? c.format(v) : dataViewText(v));
+
+const bound = (v: number | string | null) => (v == null ? "" : String(v));
+
+const isActive = (f: DataViewFilter | undefined) => {
+  if (!f) return false;
+  if (f.type === "select") return f.values.length > 0;
+  if (f.type === "text") return f.text.trim() !== "";
+  return f.from != null || f.to != null;
+};
+
+const emptyFilter = (kind: NonNullable<DataViewColumn<unknown>["filter"]>): DataViewFilter =>
+  kind === "select" ? { type: "select", values: [] } : kind === "text" ? { text: "", type: "text" } : { from: null, to: null, type: "range" };
+
+function passes(f: DataViewFilter, v: DataViewValue, type: DataViewType) {
+  if (f.type === "select") return f.values.length === 0 || keysOf(v).some((k) => f.values.includes(k));
+  if (f.type === "text") return dataViewText(v).toLowerCase().includes(f.text.trim().toLowerCase());
+  if (f.from == null && f.to == null) return true;
+  if (isBlank(v)) return false;
+  const n = type === "number" ? Number(v) : dataViewText(v);
+  if (f.from != null && n < (type === "number" ? Number(f.from) : String(f.from))) return false;
+  if (f.to != null && n > (type === "number" ? Number(f.to) : String(f.to))) return false;
+  return true;
+}
+
+/** Text in a value, with the part that matches the search marked. */
+export function DataViewHighlight({ text, query }: { text: string; query: string }) {
+  const i = query ? text.toLowerCase().indexOf(query) : -1;
+  if (i < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, i)}
+      <mark className="rounded-sm bg-primary/20 text-foreground">{text.slice(i, i + query.length)}</mark>
+      {text.slice(i + query.length)}
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* DataView                                                            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Any list of records as a table you can search, filter and sort.
+ * Columns say how to read, show and compare their values; the view does
+ * the rest.
+ */
+export function DataView<T>({
+  rows,
+  columns,
+  getId,
+  noun = DEFAULT_NOUN,
+  quickFilter,
+  defaultSort = NO_SORT,
+  onOpen,
+  summary,
+  empty,
+  className,
+}: DataViewProps<T>) {
+  const [query, setQuery] = React.useState("");
+  const [filters, setFilters] = React.useState<DataViewFilters>({});
+  const [sort, setSort] = React.useState<DataViewSortKey[]>(defaultSort);
+  const [editing, setEditing] = React.useState<string | null>(null);
+  const search = React.useRef<HTMLInputElement>(null);
+
+  const byId = React.useMemo(() => new Map(columns.map((c) => [c.id, c])), [columns]);
+  const q = query.trim().toLowerCase();
+  const ctx: DataViewCellContext = { dense: false, query: q };
+
+  /** Rows that pass every filter but `skip`, so a filter's counts show what each choice would leave. */
+  const filtered = React.useCallback(
+    (skip?: string) =>
+      rows.filter(
+        (r) =>
+          Object.entries(filters).every(([id, f]) => {
+            const c = byId.get(id);
+            return id === skip || !c || passes(f, c.value(r), typeOf(c));
+          }) && (!q || columns.some((c) => searchable(c) && formatOf(c, c.value(r)).toLowerCase().includes(q))),
+      ),
+    [rows, filters, byId, columns, q],
+  );
+
+  const shown = React.useMemo(() => {
+    const list = filtered();
+    if (!sort.length) return list;
+    return list.toSorted((a, b) => {
+      for (const key of sort) {
+        const c = byId.get(key.id);
+        if (!c) continue;
+        let r: number;
+        if (typeof c.sort === "function") r = c.sort(a, b);
+        else {
+          const va = c.value(a);
+          const vb = c.value(b);
+          if (isBlank(va) || isBlank(vb)) {
+            if (isBlank(va) && isBlank(vb)) continue;
+            return isBlank(va) ? 1 : -1;
+          }
+          r = compareValues(va, vb);
+        }
+        if (r !== 0) return key.dir === "asc" ? r : -r;
+      }
+      return 0;
+    });
+  }, [filtered, sort, byId]);
+
+  /** The choices for a select filter, each with how many rows it would leave. */
+  const choices = (c: DataViewColumn<T>) => {
+    const base = filtered(c.id);
+    const known = c.options ?? [...new Set(rows.flatMap((r) => keysOf(c.value(r))))].toSorted(collator.compare);
+    return known.map((value) => ({ count: base.filter((r) => keysOf(c.value(r)).includes(value)).length, label: value || "None", value }));
+  };
+
+  const setFilter = (id: string, f: DataViewFilter | null) =>
+    setFilters((all) => {
+      const next = { ...all };
+      if (f) next[id] = f;
+      else delete next[id];
+      return next;
+    });
+  const tokens = Object.keys(filters).filter((id) => id !== quickFilter && byId.has(id));
+  const activeCount = Object.values(filters).filter(isActive).length;
+  const addable = columns.filter((c) => c.filter && c.id !== quickFilter && !(c.id in filters));
+  const quick = quickFilter ? byId.get(quickFilter) : undefined;
+  const clearAll = () => {
+    setFilters({});
+    setQuery("");
+  };
+
+  /** Plain click: this column only, asc → desc → off. Shift: add or cycle it as another key. */
+  const sortBy = (c: DataViewColumn<T>, add: boolean) =>
+    setSort((all) => {
+      const first: DataViewSortKey["dir"] = typeOf(c) === "number" ? "desc" : "asc";
+      const at = all.find((k) => k.id === c.id);
+      const next = (k?: DataViewSortKey): DataViewSortKey | null => (!k ? { dir: first, id: c.id } : k.dir === first ? { dir: first === "asc" ? "desc" : "asc", id: c.id } : null);
+      if (!add) {
+        const n = next(all.length === 1 ? at : undefined);
+        return n ? [n] : [];
+      }
+      const n = next(at);
+      if (at) return all.flatMap((k) => (k.id === c.id ? (n ? [n] : []) : [k]));
+      return [...all, n as DataViewSortKey].slice(-3);
+    });
+
+  const onKey = (e: React.KeyboardEvent) => {
+    const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea");
+    if (e.key === "Escape" && typing) {
+      if (e.target === search.current && query) setQuery("");
+      else (e.target as HTMLElement).blur();
+      return;
+    }
+    if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "/") {
+      e.preventDefault();
+      search.current?.focus();
+    }
+  };
+
+  return (
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
+    <div className={cn("relative flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-background outline-none", className)} onKeyDown={onKey} tabIndex={-1}>
+      {/* Tools */}
+      <div className="flex flex-wrap items-center gap-1.5 border-b px-3 py-2 sm:px-4">
+        <div className="relative max-sm:w-full">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input aria-label={`Search ${noun.other}`} className="w-52 pl-7 max-sm:w-full" onChange={(e) => setQuery(e.target.value)} placeholder="Search" ref={search} size="sm" type="search" value={query} />
+          {!query && <Kbd className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 max-sm:hidden">/</Kbd>}
+        </div>
+        {quick && (
+          <div className="scrollbar-none -mx-1 max-w-full overflow-x-auto overflow-y-hidden px-1 max-sm:order-last max-sm:w-full">
+            <FilterChips
+              all="All"
+              aria-label={quick.label}
+              className="flex-nowrap"
+              multiple
+              onValueChange={(values) => setFilter(quick.id, values.length ? { type: "select", values } : null)}
+              options={choices(quick)}
+              value={filters[quick.id]?.type === "select" ? (filters[quick.id] as { values: string[] }).values : []}
+            />
+          </div>
+        )}
+        {addable.length > 0 && (
+          <Menu>
+            <MenuTrigger render={<Button size="sm" variant="ghost" />}>
+              <ListFilterIcon className="size-3.5" /> Filter
+            </MenuTrigger>
+            <MenuContent>
+              {addable.map((c) => (
+                <MenuItem
+                  key={c.id}
+                  onSelect={() => {
+                    setFilter(c.id, emptyFilter(c.filter as NonNullable<typeof c.filter>));
+                    setEditing(c.id);
+                  }}
+                >
+                  {c.label}
+                </MenuItem>
+              ))}
+            </MenuContent>
+          </Menu>
+        )}
+      </div>
+
+      {/* Filters in use */}
+      <AnimatePresence initial={false}>
+        {tokens.length > 0 && (
+          <motion.div
+            animate={{ height: "auto", opacity: 1 }}
+            className="overflow-hidden border-b"
+            exit={{ height: 0, opacity: 0 }}
+            initial={{ height: 0, opacity: 0 }}
+            transition={{ duration: duration.base, ease: ease.out }}
+          >
+            <div className="flex flex-wrap items-center gap-1.5 px-3 py-2 sm:px-4">
+              {tokens.map((id) => {
+                const c = byId.get(id) as DataViewColumn<T>;
+                return (
+                  <FilterToken
+                    choices={c.filter === "select" ? choices(c) : undefined}
+                    column={c}
+                    filter={filters[id]}
+                    key={id}
+                    onChange={(f) => setFilter(id, f)}
+                    onOpenChange={(open) => {
+                      setEditing(open ? id : null);
+                      if (!open && !isActive(filters[id])) setFilter(id, null);
+                    }}
+                    onRemove={() => setFilter(id, null)}
+                    open={editing === id}
+                  />
+                );
+              })}
+              {activeCount > 1 && (
+                <button className="focus-ring rounded px-1 text-muted-foreground text-xs hover:text-foreground" onClick={() => setFilters({})} type="button">
+                  Clear
+                </button>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Rows */}
+      <div className="min-h-0 flex-1 overflow-auto">
+        {rows.length === 0 ? (
+          (empty ?? <Blank icon={<SearchXIcon className="size-5" />} title={`No ${noun.other} yet`} />)
+        ) : shown.length === 0 ? (
+          <Blank
+            action={
+              <Button onClick={clearAll} size="sm" variant="outline">
+                Clear filters
+              </Button>
+            }
+            icon={<SearchXIcon className="size-5" />}
+            title="No matches"
+          />
+        ) : (
+          <table className="w-full border-separate border-spacing-0 text-sm">
+            <thead className="sticky top-0 z-10 bg-background/95 text-left text-muted-foreground text-xs backdrop-blur">
+              <tr>
+                {columns.map((c, i) => (
+                  <HeaderCell column={c} first={i === 0} key={c.id} onSort={(add) => sortBy(c, add)} sort={sort} />
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((r) => (
+                <tr className={cn("group/row transition-colors duration-(--duration-fast) hover:bg-accent/50", onOpen && "cursor-pointer")} key={getId(r)} onClick={() => onOpen?.(r)}>
+                  {columns.map((c, i) => (
+                    <td className={cn("whitespace-nowrap border-b py-2.5 pr-5", i === 0 ? "pl-4 font-medium" : "", alignOf(c) === "end" && "text-right tabular-nums")} key={c.id} style={c.width ? { minWidth: c.width } : undefined}>
+                      {i === 0 ? (
+                        <div className="max-w-80 truncate">
+                          <Cell column={c} ctx={ctx} row={r} />
+                        </div>
+                      ) : (
+                        <Cell column={c} ctx={ctx} row={r} />
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      <footer className="flex items-center gap-2 border-t px-3 py-2 text-muted-foreground text-xs sm:px-4">
+        <span className="tabular-nums">
+          {shown.length === rows.length ? shown.length : `${shown.length} of ${rows.length}`} {rows.length === 1 ? noun.one : noun.other}
+        </span>
+        {summary && shown.length > 0 && <span className="tabular-nums">· {summary(shown)}</span>}
+      </footer>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Parts                                                               */
+/* ------------------------------------------------------------------ */
+
+function Cell<T>({ column: c, row, ctx }: { column: DataViewColumn<T>; row: T; ctx: DataViewCellContext }) {
+  if (c.render) return <>{c.render(row, ctx)}</>;
+  const v = c.value(row);
+  if (isBlank(v)) return <span className="text-muted-foreground">—</span>;
+  const text = formatOf(c, v);
+  return searchable(c) ? <DataViewHighlight query={ctx.query} text={text} /> : <>{text}</>;
+}
+
+function HeaderCell<T>({ column: c, first, sort, onSort }: { column: DataViewColumn<T>; first: boolean; sort: DataViewSortKey[]; onSort: (add: boolean) => void }) {
+  const at = sort.findIndex((k) => k.id === c.id);
+  const key = sort[at];
+  const end = alignOf(c) === "end";
+  const Arrow = key?.dir === "desc" ? ArrowDownIcon : ArrowUpIcon;
+  return (
+    <th
+      aria-sort={key ? (key.dir === "asc" ? "ascending" : "descending") : undefined}
+      className={cn("whitespace-nowrap border-b py-2 pr-5 font-normal", first && "pl-4", end && "text-right")}
+      scope="col"
+      style={c.width ? { minWidth: c.width } : undefined}
+    >
+      {sortable(c) ? (
+        <button
+          className={cn("focus-ring group/sort inline-flex items-center gap-1 rounded hover:text-foreground", end && "flex-row-reverse", key && "text-foreground")}
+          onClick={(e) => onSort(e.shiftKey)}
+          title="Shift-click to sort by more than one column"
+          type="button"
+        >
+          {c.label}
+          <span className="relative inline-flex">
+            <Arrow className={cn("size-3 transition-opacity duration-(--duration-fast)", key ? "opacity-100" : "opacity-0 group-hover/sort:opacity-40")} variant="stroke" />
+            {key && sort.length > 1 && <span className="absolute -top-1.5 -right-1.5 font-mono text-2xs tabular-nums">{at + 1}</span>}
+          </span>
+        </button>
+      ) : (
+        c.label
+      )}
+    </th>
+  );
+}
+
+function FilterToken<T>({
+  column: c,
+  filter,
+  choices,
+  open,
+  onOpenChange,
+  onChange,
+  onRemove,
+}: {
+  column: DataViewColumn<T>;
+  filter: DataViewFilter;
+  choices?: { value: string; label: string; count: number }[];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onChange: (f: DataViewFilter) => void;
+  onRemove: () => void;
+}) {
+  const reduce = useReducedMotion();
+  const type = typeOf(c);
+  const fmt = (v: number | string) => formatOf(c, type === "number" ? Number(v) : v);
+  let said = "";
+  if (filter.type === "select") said = filter.values.length === 0 ? "" : filter.values.length === 1 ? filter.values[0] || "None" : `${filter.values[0] || "None"} +${filter.values.length - 1}`;
+  else if (filter.type === "text") said = filter.text.trim() ? `“${filter.text.trim()}”` : "";
+  else if (filter.from != null && filter.to != null) said = `${fmt(filter.from)}–${fmt(filter.to)}`;
+  else if (filter.from != null) said = `≥ ${fmt(filter.from)}`;
+  else if (filter.to != null) said = `≤ ${fmt(filter.to)}`;
+
+  const read = (s: string) => (s === "" ? null : type === "number" ? Number(s) : s);
+
+  return (
+    <motion.span
+      animate={{ opacity: 1, scale: 1 }}
+      className="inline-flex h-7 items-center overflow-hidden rounded-md border bg-card text-xs shadow-xs"
+      initial={reduce ? false : { opacity: 0, scale: 0.96 }}
+      transition={{ duration: duration.fast, ease: ease.out }}
+    >
+      <Popover onOpenChange={onOpenChange} open={open}>
+        <PopoverTrigger render={<button className="focus-ring flex h-full items-center gap-1.5 px-2 hover:bg-accent" type="button" />}>
+          <span className="text-muted-foreground">{c.label}</span>
+          {said ? <span className="max-w-40 truncate font-medium">{said}</span> : <PlusIcon className="size-3 text-muted-foreground" variant="stroke" />}
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-80">
+          {filter.type === "select" && choices && (
+            <FilterChips aria-label={c.label} multiple onValueChange={(values) => onChange({ type: "select", values })} options={choices} value={filter.values} />
+          )}
+          {filter.type === "text" && (
+            <Input aria-label={`${c.label} contains`} onChange={(e) => onChange({ text: e.target.value, type: "text" })} placeholder="Contains" size="sm" value={filter.text} />
+          )}
+          {filter.type === "range" && (
+            <div className="flex items-center gap-2">
+              <Input
+                aria-label={`${c.label} from`}
+               
+                inputMode={type === "number" ? "decimal" : undefined}
+                onChange={(e) => onChange({ ...filter, from: read(e.target.value) })}
+                placeholder="Min"
+                size="sm"
+                type={type === "date" ? "date" : "number"}
+                value={bound(filter.from)}
+              />
+              <span className="text-muted-foreground">–</span>
+              <Input
+                aria-label={`${c.label} to`}
+                inputMode={type === "number" ? "decimal" : undefined}
+                onChange={(e) => onChange({ ...filter, to: read(e.target.value) })}
+                placeholder="Max"
+                size="sm"
+                type={type === "date" ? "date" : "number"}
+                value={bound(filter.to)}
+              />
+            </div>
+          )}
+        </PopoverContent>
+      </Popover>
+      <button aria-label={`Remove ${c.label} filter`} className="focus-ring flex h-full items-center border-l px-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" onClick={onRemove} type="button">
+        <XIcon className="size-3" variant="stroke" />
+      </button>
+    </motion.span>
+  );
+}
+
+function Blank({ icon, title, action }: { icon: React.ReactNode; title: string; action?: React.ReactNode }) {
+  return (
+    <div className="flex h-full min-h-48 flex-col items-center justify-center gap-3 p-8 text-center">
+      <span className="grid size-10 place-items-center rounded-xl border bg-card text-muted-foreground shadow-xs">{icon}</span>
+      <p className="font-medium text-sm">{title}</p>
+      {action}
+    </div>
+  );
+}

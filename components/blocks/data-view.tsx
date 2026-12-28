@@ -844,7 +844,7 @@ export function DataView<T>({
     <table className="w-full border-separate border-spacing-0 text-sm">
       <thead className="sticky top-0 z-10 bg-background/95 text-left text-muted-foreground text-xs backdrop-blur">
         <tr>
-          <th className="sticky left-0 z-1 w-10 border-b bg-background py-2 pl-4" scope="col">
+          <th className="sticky left-0 z-1 w-10 min-w-10 border-b bg-background py-2 pl-4" scope="col">
             <Checkbox aria-label="Select all in view" checked={allIn ? true : someIn ? "indeterminate" : false} onCheckedChange={(on) => pick(flatIds, on === true || someIn)} />
           </th>
           {visible.map((c, i) => (
@@ -876,7 +876,7 @@ export function DataView<T>({
                     onClick={press(r)}
                     onMouseDown={(e) => e.shiftKey && e.preventDefault()}
                   >
-                    <td className={cn("sticky left-0 z-1 w-10 border-b bg-background pl-4", dense ? "py-1.5" : "py-2.5")}>
+                    <td className={cn("sticky left-0 z-1 w-10 min-w-10 border-b bg-background pl-4", dense ? "py-1.5" : "py-2.5")}>
                       <span aria-hidden className={cn("pointer-events-none absolute inset-0", tint || "group-hover/row:bg-accent/50")} />
                       {id === cursor && <span aria-hidden className="absolute inset-y-1 left-0 w-0.5 rounded-full bg-primary" />}
                       <DataViewRowCheck label={nameOf(r)} on={on} onChoose={(range) => choose(id, range)} />

@@ -11,6 +11,7 @@ import {
   CalendarWeekdays,
   CalendarWeeks,
 } from "@ui-sdk/react/calendar";
+import { addMonths, formatDate } from "@ui-sdk/react/date";
 import type * as React from "react";
 import { buttonVariants } from "@/components/base/button";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/base/icons";
@@ -29,24 +30,38 @@ export const calendarDayClass = cn(
 /**
  * The month grids and their Previous and Next buttons, without a root.
  * Calendar wraps them; Date Picker and Date Range Picker render them in
- * their popups, where the picker itself is the calendar.
+ * their popups, where the picker itself is the calendar. With several
+ * months, each grid gets its own month name over it.
  */
-export function CalendarMonths({ months = 1 }: { months?: number }) {
+export function CalendarMonths({ months = 1, locale }: { months?: number; locale?: string }) {
   return (
-    <div className="relative flex gap-4">
-      {Array.from({ length: months }, (_, offset) => (
-        <div className="flex flex-col gap-2" key={`month-${offset}`}>
-          <div className="flex h-7 items-center justify-center px-8">
-            <CalendarHeading className="font-medium text-sm" />
-          </div>
-          <CalendarGrid className="border-separate border-spacing-y-0.5" offset={offset}>
+    <div className="relative flex flex-col gap-2">
+      <CalendarHeading className={cn("flex h-7 items-center justify-center gap-4 font-medium text-sm", months === 1 && "px-8")}>
+        {(state) =>
+          months === 1 ? (
+            state.label
+          ) : (
+            <>
+              <span className="sr-only">{state.label}</span>
+              {Array.from({ length: months }, (_, offset) => (
+                <span aria-hidden className="flex-1 text-center" key={`label-${offset}`}>
+                  {formatDate(addMonths(`${state.month}-01`, offset), locale ?? "en-US", { month: "long", year: "numeric" })}
+                </span>
+              ))}
+            </>
+          )
+        }
+      </CalendarHeading>
+      <div className="flex gap-4">
+        {Array.from({ length: months }, (_, offset) => (
+          <CalendarGrid className="border-separate border-spacing-y-0.5" key={`month-${offset}`} offset={offset}>
             <CalendarWeekdays>
               {(index) => <CalendarWeekday className="size-8 font-normal text-muted-foreground text-xs" index={index} />}
             </CalendarWeekdays>
             <CalendarWeeks>{(cell) => <CalendarDay className={calendarDayClass} value={cell.date} />}</CalendarWeeks>
           </CalendarGrid>
-        </div>
-      ))}
+        ))}
+      </div>
       <CalendarPrevious
         aria-label="Previous month"
         className={cn(buttonVariants({ size: "icon-sm", variant: "ghost" }), "absolute start-0 top-0")}

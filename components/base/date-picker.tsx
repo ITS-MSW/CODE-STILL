@@ -332,7 +332,7 @@ export function DatePicker({
         sideOffset={6}
       >
         <div className="p-2">
-          <CalendarMonths />
+          <CalendarMonths locale={locale} />
         </div>
         {picks.length > 0 && (
           <div className="flex w-40 flex-col gap-0.5 border-s p-1.5 max-sm:w-auto max-sm:border-s-0 max-sm:border-t">

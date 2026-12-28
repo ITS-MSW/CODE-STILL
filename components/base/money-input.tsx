@@ -20,6 +20,8 @@ export interface MoneyInputProps {
   id?: string;
   "aria-label"?: string;
   "aria-describedby"?: string;
+  /** `sm` matches the height of NumberInput and DatePicker. */
+  size?: "sm" | "default";
   className?: string;
 }
 
@@ -28,6 +30,12 @@ const groupDigits = (text: string) => {
   const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   return fraction === undefined ? grouped : `${grouped}.${fraction}`;
 };
+
+/** Whole amounts stay whole; anything else shows its cents, so a computed 0.1 + 0.2 reads 0.30. */
+const show = (amount: number | null) => (amount === null ? "" : groupDigits(Number.isInteger(amount) ? String(amount) : amount.toFixed(2)));
+
+/** Reads the typed text back as an amount. */
+const parse = (raw: string) => (raw === "" || raw === "." ? null : Number(raw));
 
 /** Keeps digits and one decimal point with at most two places. */
 const clean = (text: string) => {
@@ -49,12 +57,20 @@ export function MoneyInput({
   per,
   min,
   max,
+  size = "default",
   id,
   className,
   ...aria
 }: MoneyInputProps) {
   const [amount, setAmount] = useControllableState<number | null>({ defaultValue, onChange: onValueChange, value });
-  const [text, setText] = React.useState(() => (amount === null ? "" : groupDigits(String(amount))));
+  const [text, setText] = React.useState(() => show(amount));
+  // A value set from outside rewrites the text; one that only echoes what
+  // was typed leaves it alone, so typing "12." keeps its point.
+  const [seen, setSeen] = React.useState(amount);
+  if (amount !== seen) {
+    setSeen(amount);
+    if (parse(clean(text)) !== amount) setText(show(amount));
+  }
   const reduce = useReducedMotion();
 
   const money = React.useMemo(() => new Intl.NumberFormat("en", { currency, style: "currency" }), [currency]);
@@ -64,8 +80,7 @@ export function MoneyInput({
   const onChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const raw = clean(event.target.value);
     setText(groupDigits(raw));
-    const next = raw === "" || raw === "." ? null : Number(raw);
-    setAmount(next);
+    setAmount(parse(raw));
   };
 
   const parts: string[] = [];
@@ -81,14 +96,17 @@ export function MoneyInput({
 
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
-      <div className={cn("field-control flex h-9 items-center gap-1.5 px-3", outOfRange && "border-destructive/50")}>
-        <span aria-hidden className="text-muted-foreground text-base">
+      <div className={cn("field-control flex items-center", size === "sm" ? "h-7 gap-1 px-2.5" : "h-9 gap-1.5 px-3", outOfRange && "border-destructive/50")}>
+        <span aria-hidden className={cn("text-muted-foreground", size === "sm" ? "text-sm" : "text-base")}>
           {symbol}
         </span>
         <input
           {...aria}
           aria-invalid={outOfRange || undefined}
-          className="h-full min-w-0 flex-1 bg-transparent font-medium text-base tabular-nums outline-none placeholder:text-muted-foreground"
+          className={cn(
+            "h-full min-w-0 flex-1 bg-transparent font-medium tabular-nums outline-none placeholder:text-muted-foreground",
+            size === "sm" ? "text-sm" : "text-base",
+          )}
           id={id}
           inputMode="decimal"
           onBlur={() => amount !== null && setText(groupDigits(amount.toFixed(2)))}

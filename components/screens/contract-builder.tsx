@@ -99,6 +99,8 @@ const FIRST_EXTRAS: Record<string, number> = { lockers: 4 };
 type Tab = "billing" | "contract" | "signing";
 type Event = { at: string; text: string; who?: string };
 
+/** How far the months beside the one in focus step aside, in px. */
+const BAR_GAP = 2;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 /** A value in the contract text that flashes when it changes. */
@@ -143,6 +145,8 @@ export function ContractBuilder(props: ContractBuilderProps) {
   const [approvedFor, setApprovedFor] = React.useState("");
   const [events, setEvents] = React.useState<Event[]>([]);
   const [drag, setDrag] = React.useState<number | null>(null);
+  // The growth marker with keyboard focus; its month is the one in focus.
+  const [poked, setPoked] = React.useState<number | null>(null);
   const track = React.useRef<HTMLDivElement>(null);
   const timers = React.useRef<ReturnType<typeof setTimeout>[]>([]);
   // New growth steps get ids after the highest one a saved draft holds.
@@ -153,6 +157,8 @@ export function ContractBuilder(props: ContractBuilderProps) {
   const chosen = plans.find((p) => p.id === plan) ?? plans[0];
   const discount = terms.find((t) => t.months === term)?.discount ?? 0;
   const live = ramps.filter((r) => r.at < term).toSorted((a, b) => a.at - b.at);
+  // One month in violet: the one under the pointer, else the marker being moved, else the first invoice.
+  const lit = hover ?? live.find((r) => r.id === (drag ?? poked))?.at ?? 0;
   const seatsAt = (i: number) => seats + live.filter((r) => r.at <= i).reduce((n, r) => n + r.seats, 0);
   const extrasMonthly = addons.reduce((n, a) => n + (extras[a.id] ?? 0) * a.price, 0);
   const desks = (i: number) => seatsAt(i) * (chosen?.perSeat ?? 0) * (1 - discount) * (rise === "3" ? 1.03 ** Math.floor(i / 12) : 1);
@@ -378,15 +384,27 @@ export function ContractBuilder(props: ContractBuilderProps) {
               {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- bars show their month on hover; the markers are keyboard sliders */}
               <div className="relative flex h-48 select-none items-end gap-px pt-10" onPointerLeave={() => setHover(null)} ref={track}>
                 {bills.map((b, i) => (
-                  <motion.div
-                    animate={{ height: `${(b / peak) * 100}%` }}
-                    className={cn("relative flex-1 rounded-t-[3px] transition-colors", hover === i ? "bg-primary" : live.some((r) => r.at <= i) ? "bg-chart-1" : "bg-chart-1/45", b === extrasMonthly && freeMonth && i === 0 && "bg-success/50")}
-                    initial={false}
+                  <div
+                    className="flex h-full min-w-0 flex-1 flex-col justify-end"
                     // oxlint-disable-next-line react/no-array-index-key -- a month's place is its identity
                     key={i}
                     onPointerEnter={() => setHover(i)}
-                    transition={reduce ? { duration: 0 } : spring.snappy}
-                  />
+                    style={{
+                      // The months beside the one in focus step aside from it.
+                      transform: lit !== i && !reduce ? `translateX(${Math.sign(i - lit) * BAR_GAP}px)` : undefined,
+                      transition: "transform var(--duration-fast) var(--ease-out)",
+                    }}
+                  >
+                    <motion.div
+                      animate={{ scaleY: peak ? Math.max(0.02, b / peak) : 0.02 }}
+                      className={cn(
+                        "h-full origin-bottom rounded-t-[3px] transition-colors duration-(--duration-fast)",
+                        i === lit ? "bg-(--chart-focus)" : freeMonth && i === 0 && b === extrasMonthly ? "bg-(--chart-ink-3)" : live.some((r) => r.at <= i) ? "bg-(--chart-ink-1)" : "bg-(--chart-ink-2)",
+                      )}
+                      initial={false}
+                      transition={reduce ? { duration: 0 } : spring.snappy}
+                    />
+                  </div>
                 ))}
                 {live.map((r) => (
                   <motion.div
@@ -416,6 +434,8 @@ export function ContractBuilder(props: ContractBuilderProps) {
                     onPointerMove={(event) => {
                       if (drag === r.id) setRamp(r.id, { at: monthFromX(event.clientX) });
                     }}
+                    onBlur={() => setPoked(null)}
+                    onFocus={() => setPoked(r.id)}
                     onPointerUp={() => setDrag(null)}
                     role="slider"
                     tabIndex={0}

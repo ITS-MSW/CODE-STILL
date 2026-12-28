@@ -2707,6 +2707,7 @@
         "@code-still/data-view-board-block",
         "@code-still/date-picker",
         "@code-still/filter-chips",
+        "@code-still/highlight",
         "@code-still/icons",
         "@code-still/input",
         "@code-still/kbd",
@@ -3451,6 +3452,24 @@
       "categories": [
         "components"
       ],
+      "files": [
+        {
+          "path": "components/base/highlight.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "highlight",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Highlight",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
       "dependencies": [
         "@ui-sdk/react@0.1.0-beta.26"
       ],
@@ -4148,6 +4167,7 @@
       "registryDependencies": [
         "@code-still/button",
         "@code-still/checkbox",
+        "@code-still/combobox",
         "@code-still/date-picker",
         "@code-still/field",
         "@code-still/filter-chips",
@@ -4227,6 +4247,7 @@
         "@code-still/content-swap",
         "@code-still/facet-list",
         "@code-still/gradient-avatar",
+        "@code-still/highlight",
         "@code-still/icons",
         "@code-still/input",
         "@code-still/kbd",
@@ -4740,6 +4761,7 @@
         "@code-still/content-swap",
         "@code-still/filter-chips",
         "@code-still/gradient-avatar",
+        "@code-still/highlight",
         "@code-still/icons",
         "@code-still/input",
         "@code-still/kbd",
@@ -5668,6 +5690,7 @@
         "@code-still/content-swap",
         "@code-still/filter-chips",
         "@code-still/gradient-avatar",
+        "@code-still/highlight",
         "@code-still/icons",
         "@code-still/input",
         "@code-still/kbd",
@@ -6501,6 +6524,7 @@
         "@code-still/content-swap",
         "@code-still/date-picker",
         "@code-still/gradient-avatar",
+        "@code-still/highlight",
         "@code-still/icons",
         "@code-still/input",
         "@code-still/kbd",

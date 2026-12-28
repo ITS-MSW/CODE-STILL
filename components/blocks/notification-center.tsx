@@ -13,7 +13,8 @@ import { cn } from "@/lib/utils";
 
 export interface AppNotification {
   id: string;
-  who: string;
+  /** Who did it. Leave it out for a notice from the app itself: the text then reads alone. */
+  who?: string;
   /** What happened, after the person's name. */
   text: string;
   at: string;
@@ -168,7 +169,7 @@ export function NotificationCenter({ notifications, onOpenItem, onOpen, onRead, 
           )}
         </AnimatePresence>
       </PopoverTrigger>
-      <PopoverContent align="end" className="relative flex w-[22rem] flex-col gap-0 overflow-hidden p-0">
+      <PopoverContent align="end" className="relative flex w-[min(22rem,calc(100vw-1rem))] flex-col gap-0 overflow-hidden p-0">
         <header className="flex items-center gap-2 border-b px-4 py-2.5">
           <PopoverTitle className="font-semibold text-sm">Notifications</PopoverTitle>
           <button className="focus-ring ml-auto flex items-center gap-1 rounded text-muted-foreground text-xs hover:text-foreground disabled:pointer-events-none disabled:opacity-40" disabled={unread === 0} onClick={readAll} type="button">
@@ -276,10 +277,16 @@ function Row({ item: n, onOpen, onKeyDown }: { item: AppNotification; onOpen: (e
       {n.icon ? (
         <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground [&_svg]:size-3.5">{n.icon}</span>
       ) : (
-        <GradientAvatar className="shrink-0" name={n.who} size="md" />
+        <GradientAvatar className="shrink-0" name={n.who ?? n.text} size="md" />
       )}
       <span className="min-w-0 flex-1 text-sm">
-        <span className={cn("[overflow-wrap:anywhere]", !n.read && "font-medium")}>{n.who}</span> <span className="text-muted-foreground [overflow-wrap:anywhere]">{n.text}</span>
+        {n.who ? (
+          <>
+            <span className={cn("[overflow-wrap:anywhere]", !n.read && "font-medium")}>{n.who}</span> <span className="text-muted-foreground [overflow-wrap:anywhere]">{n.text}</span>
+          </>
+        ) : (
+          <span className={cn("[overflow-wrap:anywhere]", n.read ? "text-muted-foreground" : "font-medium")}>{n.text}</span>
+        )}
         <span className="block text-muted-foreground text-xs">{n.at}</span>
       </span>
       {/* The dot steps aside while the row's own actions show. */}

@@ -729,7 +729,7 @@ export function ContractRecord(props: ContractRecordProps) {
     if (group?.day === a.day) group.items.push(a);
     else days.push({ day: a.day, items: [a] });
   }
-  const shownMonth = hoverMonth ?? payments.length - 1;
+  const shownMonth = hoverMonth ?? lastPaid(payments);
   const oldestLate = late.toSorted((a, b) => a.due.localeCompare(b.due))[0];
 
   return (
@@ -1844,6 +1844,12 @@ function Action({ icon, label, keys, onClick, disabled, tip }: { icon: React.Rea
 /** How far the bars beside the one in focus step aside, in px: a small pause around it. */
 const BAR_GAP = 2;
 
+/** The latest month with a payment, so a quiet current month doesn't open the chart on nothing. */
+const lastPaid = (data: readonly { amount: number }[]) => {
+  for (let i = data.length - 1; i >= 0; i -= 1) if (data[i].amount > 0) return i;
+  return data.length - 1;
+};
+
 /**
  * Money per month as ink bars with one in violet: the latest, or the one
  * under the pointer or the arrow keys, while the others step aside from it.
@@ -1864,7 +1870,7 @@ function MonthBars({
   const reduce = useReducedMotion();
   const top = Math.max(1, ...data.map((d) => d.amount));
   const last = data.length - 1;
-  const focus = active ?? last;
+  const focus = active ?? lastPaid(data);
   const move = (event: React.KeyboardEvent) => {
     const to = { ArrowLeft: focus - 1, ArrowRight: focus + 1, End: last, Home: 0 }[event.key];
     if (to === undefined) return;

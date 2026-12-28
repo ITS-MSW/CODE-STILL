@@ -2316,7 +2316,6 @@
       ],
       "name": "client-record-screen",
       "registryDependencies": [
-        "@code-still/bklit",
         "@code-still/button",
         "@code-still/content-swap",
         "@code-still/filter-chips",
@@ -2601,6 +2600,69 @@
         "@code-still/utils"
       ],
       "title": "Contract builder",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/contract-record.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/contract-record.ts"
+        }
+      ],
+      "name": "contract-record-demo",
+      "registryDependencies": [
+        "@code-still/contract-record-screen",
+        "@code-still/team-demo",
+        "@code-still/theme"
+      ],
+      "title": "Contract record",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26",
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/contract-record.tsx",
+          "type": "registry:block",
+          "target": "components/screens/contract-record.tsx"
+        }
+      ],
+      "name": "contract-record-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/content-swap",
+        "@code-still/date-picker",
+        "@code-still/dialog",
+        "@code-still/filter-chips",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/number-input",
+        "@code-still/number-ticker",
+        "@code-still/popover",
+        "@code-still/property-list",
+        "@code-still/segmented-control",
+        "@code-still/select",
+        "@code-still/status-pill",
+        "@code-still/switch",
+        "@code-still/tabs",
+        "@code-still/theme",
+        "@code-still/tooltip",
+        "@code-still/utils"
+      ],
+      "title": "Contract record",
       "type": "registry:block"
     },
     {
@@ -3817,6 +3879,130 @@
       ],
       "title": "Lasso scatter",
       "type": "registry:component"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/lead-record.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/lead-record.ts"
+        }
+      ],
+      "name": "lead-record-demo",
+      "registryDependencies": [
+        "@code-still/lead-record-screen",
+        "@code-still/team-demo",
+        "@code-still/theme"
+      ],
+      "title": "Lead record",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/lead-record.tsx",
+          "type": "registry:block",
+          "target": "components/screens/lead-record.tsx"
+        }
+      ],
+      "name": "lead-record-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/checkbox",
+        "@code-still/content-swap",
+        "@code-still/date-picker",
+        "@code-still/filter-chips",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/menu",
+        "@code-still/money-input",
+        "@code-still/motion",
+        "@code-still/number-input",
+        "@code-still/popover",
+        "@code-still/property-list",
+        "@code-still/segmented-control",
+        "@code-still/slot-picker",
+        "@code-still/stage-stepper",
+        "@code-still/status-pill",
+        "@code-still/tabs",
+        "@code-still/tag-input",
+        "@code-still/textarea",
+        "@code-still/theme",
+        "@code-still/tooltip",
+        "@code-still/utils"
+      ],
+      "title": "Lead record",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/lead-wizard.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/lead-wizard.tsx"
+        }
+      ],
+      "name": "lead-wizard-block",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/checkbox",
+        "@code-still/combobox",
+        "@code-still/date-picker",
+        "@code-still/field",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/money-input",
+        "@code-still/motion",
+        "@code-still/number-input",
+        "@code-still/phone-field",
+        "@code-still/radio-card",
+        "@code-still/radio-group",
+        "@code-still/segmented-control",
+        "@code-still/status-pill",
+        "@code-still/step-dialog-block",
+        "@code-still/tag-input",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Lead wizard",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/lead-wizard.ts",
+          "type": "registry:lib",
+          "target": "demo/lead-wizard.ts"
+        }
+      ],
+      "name": "lead-wizard-demo",
+      "registryDependencies": [
+        "@code-still/lead-wizard-block",
+        "@code-still/team-demo",
+        "@code-still/theme"
+      ],
+      "title": "Lead wizard",
+      "type": "registry:lib"
     },
     {
       "categories": [

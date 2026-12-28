@@ -71,6 +71,7 @@ import DatePickerPreview from "../previews/components/date-picker";
 import TimePickerPreview from "../previews/components/time-picker";
 import DateRangePickerPreview from "../previews/components/date-range-picker";
 import FileTriggerPreview from "../previews/components/file-trigger";
+import HighlightPreview from "../previews/components/highlight";
 import type { Entry } from "../types";
 
 const ui = (...names: string[]) => names.map((n) => `components/base/${n}.tsx`);
@@ -161,4 +162,5 @@ export const components: Entry[] = [
   { Preview: TimePickerPreview, aka: ["time input", "time field", "start time", "end time"], category: "Forms", dependencies: base, description: "A time of day, typed like “930” or “9.30pm” or picked from slots, with lengths for an end time.", files: ui("time-picker", "date-picker"), name: "Time Picker", section: "components", slug: "time-picker", size: "sm", noWorstCase: true, height: 380 },
   { Preview: DateRangePickerPreview, aka: ["date range", "period", "from to", "stay"], category: "Forms", dependencies: base, description: "A span of days across two months, previewed on hover, with presets like Last 7 days and This quarter.", files: ui("date-range-picker", "date-picker", "calendar"), name: "Date Range Picker", section: "components", slug: "date-range-picker", size: "md", noWorstCase: true, height: 460 },
   { Preview: FileTriggerPreview, aka: ["file input", "upload", "dropzone", "attach"], category: "Forms", dependencies: base, description: "Any button opens the file picker, and a drop zone takes dropped or pasted files for the same handler.", files: ui("file-trigger"), name: "File Trigger", section: "components", slug: "file-trigger", size: "sm", noWorstCase: true },
+  { Preview: HighlightPreview, aka: ["search match", "mark", "highlight text"], category: "Data display", dependencies: [], description: "Marks every match of a search in text, whatever the case.", files: ui("highlight"), name: "Highlight", section: "components", slug: "highlight" },
 ];

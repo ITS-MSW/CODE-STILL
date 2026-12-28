@@ -24,6 +24,7 @@ export const clientRecord: Omit<ClientRecordProps, "className"> = {
     { email: "finance@quantum-innov.ma", id: "p4", name: "Omar Tazi", role: "Finance" },
     { email: "rachid@quantum-innov.ma", id: "p5", name: "Rachid El Fassi", role: "CTO" },
   ],
+  credit: 1280,
   currency: "EUR",
   details: {
     address: "27 Boulevard d'Anfa, Casablanca",
@@ -52,6 +53,7 @@ export const clientRecord: Omit<ClientRecordProps, "className"> = {
   name: "Quantum Innovations",
   mrrTrend: [14400, 14400, 14400, 16000, 16000, 16000],
   owners: team.map((p) => p.name),
+  paymentMethod: { brand: "Visa", expires: "01/27", expiring: true, last4: "4410" },
   payments: [
     { amount: 14400, month: "Jan" },
     { amount: 14400, month: "Feb" },

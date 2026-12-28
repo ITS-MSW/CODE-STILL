@@ -33,6 +33,9 @@ import ChatComposerPreview from "../previews/blocks/chat-composer";
 import SelectionBarPreview from "../previews/blocks/selection-bar";
 import NotificationCenterPreview from "../previews/blocks/notification-center";
 import ShortcutSheetPreview from "../previews/blocks/shortcut-sheet";
+import DataViewPreview from "../previews/blocks/data-view";
+import StepDialogPreview from "../previews/blocks/step-dialog";
+import ClientWizardPreview from "../previews/blocks/client-wizard";
 import type { Entry } from "../types";
 
 const block = (...names: string[]) => names.map((n) => `components/blocks/${n}.tsx`);
@@ -79,4 +82,7 @@ export const blocks: Entry[] = [
   { Preview: SelectionBarPreview, aka: ["bulk actions", "batch", "multi-select"], category: "Records", dependencies: ["motion"], description: "Rises once something is picked, counts the selection and holds the bulk actions. Escape clears.", files: block("selection-bar"), name: "Selection Bar", noWorstCase: true, section: "blocks", size: "md", slug: "selection-bar" },
   { Preview: NotificationCenterPreview, aka: ["bell", "notifications", "activity", "mentions"], category: "Work", dependencies: ["@ui-sdk/react", "motion"], description: "The bell with an unread count, and the list behind it by day or only mentions.", files: block("notification-center"), name: "Notification Center", noWorstCase: true, section: "blocks", size: "sm", slug: "notification-center" },
   { Preview: ShortcutSheetPreview, aka: ["keyboard shortcuts", "hotkeys", "cheat sheet", "help"], category: "Work", dependencies: ["@ui-sdk/react"], description: "Every shortcut on one sheet. Press ? to open it and type to narrow it down.", files: block("shortcut-sheet"), name: "Shortcut Sheet", noWorstCase: true, section: "blocks", size: "sm", slug: "shortcut-sheet" },
+  { Preview: DataViewPreview, aka: ["data table", "collection", "list view", "saved views", "kanban", "board", "bulk actions", "csv export"], category: "Records", dependencies: ["@ui-sdk/react", "motion"], description: "Any list as a table, list or board: filter, sort, group, saved views, bulk actions, CSV, and cards that drag between columns.", files: block("data-view", "data-view-board"), name: "Data View", section: "blocks", size: "full", slug: "data-view" },
+  { Preview: StepDialogPreview, aka: ["wizard", "stepper", "create flow", "multi-step form", "modal"], category: "Work", dependencies: ["@ui-sdk/react", "motion"], description: "A creation flow in steps inside a dialog, with a live preview. Enter continues; closing asks before discarding.", files: block("step-dialog"), name: "Step Dialog", noWorstCase: true, section: "blocks", size: "md", slug: "step-dialog" },
+  { Preview: ClientWizardPreview, aka: ["new client", "new customer", "onboarding", "company form"], category: "Records", dependencies: ["@ui-sdk/react", "motion"], description: "Add a client company in five steps; the card beside it grows with each one, with a VAT check and a suggested plan.", files: block("client-wizard"), name: "Client Wizard", noWorstCase: true, section: "blocks", size: "md", slug: "client-wizard" },
 ];

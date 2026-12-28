@@ -32,6 +32,7 @@ import MemberDirectoryPreview from "../previews/screens/member-directory";
 import AuthPreview from "../previews/screens/auth";
 import PaymentsPreview from "../previews/screens/payments";
 import AgentSetupPreview from "../previews/screens/agent-setup";
+import ClientRecordPreview from "../previews/screens/client-record";
 import type { Entry } from "../types";
 
 const screen = (n: string) => [`components/screens/${n}.tsx`, `demo/screens/${n}.ts`];
@@ -71,4 +72,5 @@ export const screens: Entry[] = [
   { Preview: InvoiceEditorPreview, aka: ["invoice", "billing", "credit note", "vat", "reverse charge", "instalments"], category: "Finance", dependencies: ["motion"], description: "An invoice or credit note beside the member's live copy, with VAT rules, unbilled usage, instalments and a deliberate send.", files: screen("invoice-editor"), layout: "fill", name: "Invoice Editor", noWorstCase: true, section: "screens", size: "full", slug: "invoice-editor" },
   { Preview: SpacePlannerPreview, aka: ["floor plan", "desks", "seating", "occupancy", "space management", "office map"], category: "Bookings", dependencies: ["motion"], description: "A live floor plan: who sits where, drag members onto desks, pick many with a lasso, find desks together and let offices, with undo.", files: screen("space-planner"), layout: "fill", name: "Space Planner", noWorstCase: true, section: "screens", size: "full", slug: "space-planner" },
   { Preview: MemberPortalPreview, aka: ["member app", "customer portal", "self-service", "guests", "room booking", "team"], category: "Account", dependencies: ["motion"], description: "A member company's own portal: what's next, room hours, booking rooms, guests checking in live, team desks and billing.", files: screen("member-portal"), layout: "fill", name: "Member Portal", noWorstCase: true, section: "screens", size: "full", slug: "member-portal" },
+  { Preview: ClientRecordPreview, aka: ["customer", "company page", "account", "crm record", "client"], category: "Records", dependencies: ["motion"], description: "A client's page: what needs attention, payments, people, invoices, a timeline and notes, with details edited in place.", files: screen("client-record"), layout: "fill", name: "Client Record", noWorstCase: true, section: "screens", size: "full", slug: "client-record" },
 ];

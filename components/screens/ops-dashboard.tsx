@@ -248,12 +248,13 @@ export function OpsDashboard({
   ];
 
   const chartMetric: Exclude<Metric, "issues"> = metric === "issues" ? "checkIns" : metric;
-  // Ninety days read better as weekly averages of the working days.
-  const buckets = range === 90 ? Array.from({ length: Math.ceil(now.length / 7) }, (_, i) => now.slice(i * 7, i * 7 + 7)) : now.map((d) => [d]);
-  const series = buckets.map((group) => {
-    const work = range === 90 ? workdays(group) : group;
-    const row: Record<string, number | Date> = { date: group[0]?.date ?? new Date() };
-    const value = (ids: string[]) => Math.round(avg(work.map((d) => (chartMetric === "occupancy" ? (total(d, "checkIns", ids) / capOf(ids)) * 100 : total(d, chartMetric, ids)))));
+  // One point a day at every range. Weekly averages of the working days
+  // flattened ninety days: the weekend dip that gives the line its shape
+  // was averaged away, and against a zero-based axis what was left (a few
+  // percent of drift) sat as a flat line near the top.
+  const series = now.map((d) => {
+    const row: Record<string, number | Date> = { date: d.date };
+    const value = (ids: string[]) => Math.round(chartMetric === "occupancy" ? (total(d, "checkIns", ids) / capOf(ids)) * 100 : total(d, chartMetric, ids));
     row.total = value(picked.map((l) => l.id));
     for (const l of locations) row[l.id] = value([l.id]);
     return row;
@@ -408,7 +409,7 @@ export function OpsDashboard({
         <section className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4">
           <header className="flex flex-wrap items-center gap-2">
             <h2 className="font-medium text-sm">
-              {chartMetric === "occupancy" ? "Occupancy, %" : chartMetric === "bookings" ? "Room bookings" : "Check-ins"}, last {range} days{range === 90 ? ", weekly" : ""}
+              {chartMetric === "occupancy" ? "Occupancy, %" : chartMetric === "bookings" ? "Room bookings" : "Check-ins"}, last {range} days
             </h2>
             {split && (
               <ul className="ml-auto flex gap-3 text-muted-foreground text-xs">

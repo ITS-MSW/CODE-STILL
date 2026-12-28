@@ -3,6 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Button } from "@/components/base/button";
+import { Checkbox } from "@/components/base/checkbox";
 import { ContentSwap } from "@/components/base/content-swap";
 import { DatePicker, type DatePickerProps } from "@/components/base/date-picker";
 import { FilterChips } from "@/components/base/filter-chips";
@@ -58,7 +59,8 @@ export type LeadSource = "website" | "referral" | "event" | "walk-in" | "phone" 
 export type LeadSpaceKind = "hot-desk" | "dedicated" | "office" | "meeting" | "event";
 export type LeadActivityKind = "email" | "call" | "tour" | "note" | "stage" | "quote" | "task";
 export type LeadCallOutcome = "connected" | "voicemail" | "no-answer" | "callback";
-export type LeadRecordTab = "overview" | "activity";
+export type LeadRecordTab = "overview" | "activity" | "quotes" | "tasks";
+export type LeadQuoteStatus = "draft" | "sent" | "viewed" | "accepted" | "declined" | "expired";
 
 export interface LeadContact {
   name: string;
@@ -133,6 +135,29 @@ export interface LeadActivity {
   minutes?: number;
 }
 
+export interface LeadQuote {
+  id: string;
+  number: string;
+  status: LeadQuoteStatus;
+  /** A month, in the currency. */
+  monthly: number;
+  plan?: string;
+  seats?: number;
+  /** ISO dates. */
+  sent?: string;
+  expires?: string;
+}
+
+/** A follow-up. */
+export interface LeadTask {
+  id: string;
+  text: string;
+  /** ISO date, YYYY-MM-DD. */
+  due: string;
+  owner?: string;
+  done?: boolean;
+}
+
 /** A location the lead can pick, with the desks free there now. */
 export interface LeadLocation {
   name: string;
@@ -152,6 +177,8 @@ export interface LeadRecordProps {
   lead: Lead;
   /** Newest first is not required: the timeline sorts by `at`. */
   activity: LeadActivity[];
+  quotes?: LeadQuote[];
+  tasks?: LeadTask[];
   /** Staff who can own the lead. */
   owners: string[];
   locations: LeadLocation[];
@@ -176,7 +203,10 @@ export interface LeadRecordProps {
   onUpdate?: (fields: LeadUpdate) => void | Promise<void>;
   /** Something was logged: a note, a stage move, a finished step. */
   onActivityAdd?: (activity: LeadActivity) => void | Promise<void>;
-  /** A note was deleted. Undo calls onActivityRestore with it and its old position. */
+  /**
+   * An entry left the timeline: a deleted note (its undo calls onActivityRestore
+   * with it and its old position), or an entry an undo took back.
+   */
   onActivityRemove?: (id: string) => void | Promise<void>;
   onActivityRestore?: (activity: LeadActivity, index: number) => void | Promise<void>;
   /** Email the contact. */
@@ -195,6 +225,15 @@ export interface LeadRecordProps {
   onConvert?: (lead: Lead) => void | Promise<void>;
   /** Open the client a won lead became. */
   onOpenClient?: () => void;
+  onOpenQuote?: (id: string) => void;
+  /** A quote changed, like a draft sent. Undo reports the old values. */
+  onQuoteUpdate?: (id: string, fields: Partial<Pick<LeadQuote, "status" | "sent">>) => void | Promise<void>;
+  onTaskAdd?: (task: LeadTask) => void | Promise<void>;
+  /** A task was done, undone, renamed or moved. Undo reports the old values. */
+  onTaskUpdate?: (id: string, fields: Partial<Pick<LeadTask, "text" | "due" | "done">>) => void | Promise<void>;
+  /** A task was deleted. Undo calls onTaskRestore with it and its old position. */
+  onTaskRemove?: (id: string) => void | Promise<void>;
+  onTaskRestore?: (task: LeadTask, index: number) => void | Promise<void>;
   className?: string;
 }
 
@@ -244,7 +283,22 @@ const OUTCOME: Record<LeadCallOutcome, { label: string; tone: StatusTone }> = {
 const TABS: { id: LeadRecordTab; label: string; key: string }[] = [
   { id: "overview", key: "1", label: "Overview" },
   { id: "activity", key: "2", label: "Activity" },
+  { id: "quotes", key: "3", label: "Quotes" },
+  { id: "tasks", key: "4", label: "Tasks" },
 ];
+const QUOTE_STATUS: Record<LeadQuoteStatus, { label: string; tone: StatusTone }> = {
+  accepted: { label: "Accepted", tone: "green" },
+  declined: { label: "Declined", tone: "red" },
+  draft: { label: "Draft", tone: "gray" },
+  expired: { label: "Expired", tone: "gray" },
+  sent: { label: "Sent", tone: "blue" },
+  viewed: { label: "Viewed", tone: "violet" },
+};
+const OUTCOMES = Object.keys(OUTCOME) as LeadCallOutcome[];
+const CALL_LENGTHS = [5, 15, 30];
+const NO_QUOTES: LeadQuote[] = [];
+const NO_TASKS: LeadTask[] = [];
+type Composer = "note" | "call";
 /** A next step to offer once one is done, by stage. */
 const SUGGESTED_STEPS: Record<LeadStage, string[]> = {
   contacted: ["Book a tour", "Send floor plans", "Follow up by phone"],
@@ -296,6 +350,9 @@ const nextWorkday = (iso: string) => {
   while ([0, 6].includes(new Date(epoch(d)).getUTCDay())) d = addDays(d, 1);
   return d;
 };
+let seq = 0;
+/** A local id for something made here. Only call it from events. */
+const freshId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${seq++}`;
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
 
 /** "Today", "Yesterday", "Dec 21". */
@@ -368,6 +425,7 @@ export function LeadRecord(props: LeadRecordProps) {
   const { owners, locations, today, className } = props;
   const { onTabChange, onPanelChange, onUpdate, onActivityAdd, onActivityRemove, onActivityRestore, onEmail } = props;
   const { onNewQuote, onBookTour, onTourCancel, onConvert, onOpenClient } = props;
+  const { onOpenQuote, onQuoteUpdate, onTaskAdd, onTaskUpdate, onTaskRemove, onTaskRestore } = props;
   const mustHaveOptions = props.mustHaveOptions ?? NO_OPTIONS;
   const tours = props.tours ?? NO_TOURS;
   const lostReasons = props.lostReasons ?? LOST_REASONS;
@@ -394,11 +452,17 @@ export function LeadRecord(props: LeadRecordProps) {
   const findRef = React.useRef<HTMLInputElement>(null);
   const stepRef = React.useRef<HTMLInputElement>(null);
   const focusComposer = React.useRef(false);
-  const counter = React.useRef(0);
   const firstPick = props.lead.needs.locations[0] ?? locations[0]?.name ?? "";
   const [planning, setPlanning] = React.useState(false);
   const [plan, setPlan] = React.useState<{ date: string | null; location: string; slot: Slot | null }>({ date: nextWorkday(today), location: firstPick, slot: null });
   const tourFocus = React.useRef(false);
+  const composerEl = React.useRef<HTMLTextAreaElement | null>(null);
+  const composerRef = React.useCallback((node: HTMLTextAreaElement | null) => {
+    composerEl.current = node;
+    if (!node || !focusComposer.current) return;
+    focusComposer.current = false;
+    node.focus({ preventScroll: true });
+  }, []);
   const tourEl = React.useRef<HTMLElement | null>(null);
   // The planner mounts after the swap; its day strip takes focus when T asked for it.
   const plannerRef = React.useCallback((node: HTMLDivElement | null) => {
@@ -412,6 +476,13 @@ export function LeadRecord(props: LeadRecordProps) {
   const [moveIn, setMoveIn] = React.useState<string | null>(props.lead.needs.moveIn);
   /** The lead was converted here, so the won card plays its entrance. */
   const [justWon, setJustWon] = React.useState(false);
+  const [quotes, setQuotes] = React.useState(props.quotes ?? NO_QUOTES);
+  const [tasks, setTasks] = React.useState(props.tasks ?? NO_TASKS);
+  const [mode, setMode] = React.useState<Composer>("note");
+  const [call, setCall] = React.useState<{ outcome: LeadCallOutcome; minutes: number | null }>({ minutes: 15, outcome: "connected" });
+  const [taskDraft, setTaskDraft] = React.useState<{ text: string; due: string | null }>({ due: addDays(today, 1), text: "" });
+  const [showDone, setShowDone] = React.useState(false);
+  const taskRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
     const el = root.current;
@@ -429,7 +500,6 @@ export function LeadRecord(props: LeadRecordProps) {
 
   const say = (text: string, undo?: () => void) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo }));
   const refocus = () => requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
-  const freshId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${counter.current++}`;
 
   /** Adds to the timeline and tells the host. Returns what was logged, for undo. */
   const log = (kind: LeadActivityKind, text: string, extra?: Pick<LeadActivity, "outcome" | "minutes">) => {
@@ -638,12 +708,112 @@ export function LeadRecord(props: LeadRecordProps) {
     change({ contact: { [field]: value } }, `${FIELD_LABEL[field]} updated`);
   };
 
-  // Notes.
+  // Notes and calls share the composer.
   const addNote = () => {
+    if (mode === "call") {
+      logCall();
+      return;
+    }
     const text = note.trim();
     if (!text) return;
     log("note", text);
     setNote("");
+  };
+  /**
+   * Logs a call. A connected call moves a new lead to Contacted; a call
+   * back adds a task for tomorrow. One undo takes all of it back.
+   */
+  const logCall = () => {
+    const text = note.trim() || `${OUTCOME[call.outcome].label}${lead.contact.name ? ` · ${lead.contact.name}` : ""}`;
+    const entry = log("call", text, { minutes: call.outcome === "connected" ? (call.minutes ?? 0) : 0, outcome: call.outcome });
+    setNote("");
+    const follow: LeadTask | null =
+      call.outcome === "callback" ? { due: addDays(today, 1), id: freshId("t"), owner: me, text: `Call ${lead.contact.name.split(" ")[0] || lead.name} back` } : null;
+    if (follow) {
+      setTasks((all) => [...all, follow]);
+      emit(onTaskAdd, follow);
+    }
+    const undoExtra = () => {
+      unlog(entry);
+      if (follow) {
+        setTasks((all) => all.filter((t) => t.id !== follow.id));
+        emit(onTaskRemove, follow.id);
+      }
+    };
+    if (call.outcome === "connected" && lead.stage === "new") {
+      const moved = log("stage", "Moved to Contacted");
+      change({ stage: "contacted" }, "Call logged · Contacted", {
+        undo: () => {
+          unlog(moved);
+          undoExtra();
+        },
+      });
+    } else say(follow ? "Call logged · task for tomorrow" : "Call logged", undoExtra);
+  };
+  const startCall = () => {
+    setMode("call");
+    if (tab === "activity") composerEl.current?.focus();
+    else {
+      focusComposer.current = true;
+      setTab("activity");
+    }
+  };
+
+  // Quotes.
+  const sendQuote = (q: LeadQuote) => {
+    if (q.status !== "draft") return;
+    const before = q;
+    setQuotes((all) => all.map((x) => (x.id === q.id ? { ...x, sent: today, status: "sent" } : x)));
+    emit(onQuoteUpdate, q.id, { sent: today, status: "sent" });
+    const entry = log("quote", `${q.number} sent, ${money.format(q.monthly)} a month`);
+    const undoQuote = () => {
+      setQuotes((all) => all.map((x) => (x.id === before.id ? before : x)));
+      emit(onQuoteUpdate, before.id, { sent: before.sent, status: before.status });
+      unlog(entry);
+    };
+    // Sending the first quote is the proposal.
+    if (["new", "contacted", "tour"].includes(lead.stage)) {
+      const moved = log("stage", "Moved to Proposal");
+      change({ stage: "proposal" }, `${q.number} sent · Proposal`, {
+        undo: () => {
+          unlog(moved);
+          undoQuote();
+        },
+      });
+    } else say(`${q.number} sent`, undoQuote);
+  };
+
+  // Tasks.
+  const addTask = () => {
+    const text = taskDraft.text.trim();
+    if (!text || !taskDraft.due) return;
+    const task: LeadTask = { due: taskDraft.due, id: freshId("t"), owner: me, text };
+    setTasks((all) => [...all, task]);
+    emit(onTaskAdd, task);
+    setTaskDraft((d) => ({ ...d, text: "" }));
+  };
+  const patchTask = (t: LeadTask, fields: Partial<Pick<LeadTask, "text" | "due" | "done">>, text?: string) => {
+    const was: Partial<Pick<LeadTask, "text" | "due" | "done">> = {};
+    for (const key of Object.keys(fields) as (keyof typeof fields)[]) (was as Record<string, unknown>)[key] = t[key] ?? (key === "done" ? false : undefined);
+    setTasks((all) => all.map((x) => (x.id === t.id ? { ...x, ...fields } : x)));
+    emit(onTaskUpdate, t.id, fields);
+    const entry = fields.done ? log("task", t.text) : null;
+    if (text)
+      say(text, () => {
+        setTasks((all) => all.map((x) => (x.id === t.id ? { ...x, ...was } : x)));
+        emit(onTaskUpdate, t.id, was);
+        if (entry) unlog(entry);
+      });
+  };
+  const removeTask = (t: LeadTask) => {
+    const index = tasks.findIndex((x) => x.id === t.id);
+    setTasks((all) => all.filter((x) => x.id !== t.id));
+    emit(onTaskRemove, t.id);
+    refocus();
+    say("Task deleted", () => {
+      setTasks((all) => [...all.slice(0, index), t, ...all.slice(index)]);
+      emit(onTaskRestore, t, index);
+    });
   };
   const removeEntry = (entry: LeadActivity) => {
     const index = activity.findIndex((a) => a.id === entry.id);
@@ -655,19 +825,12 @@ export function LeadRecord(props: LeadRecordProps) {
       emit(onActivityRestore, entry, index);
     });
   };
-  const composerEl = React.useRef<HTMLTextAreaElement | null>(null);
-  const composerRef = React.useCallback((node: HTMLTextAreaElement | null) => {
-    composerEl.current = node;
-    if (!node || !focusComposer.current) return;
-    focusComposer.current = false;
-    node.focus({ preventScroll: true });
-  }, []);
 
   const sorted = activity.toSorted((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id));
   const kindCounts = { call: 0, email: 0, note: 0, tour: 0 } satisfies Record<FilterKind, number>;
   for (const a of activity) if (a.kind in kindCounts) kindCounts[a.kind as FilterKind]++;
-  const q = find.trim().toLowerCase();
-  const shown = sorted.filter((a) => (!kinds.length || (kinds as string[]).includes(a.kind)) && (!q || `${a.text} ${a.by}`.toLowerCase().includes(q)));
+  const needle = find.trim().toLowerCase();
+  const shown = sorted.filter((a) => (!kinds.length || (kinds as string[]).includes(a.kind)) && (!needle || `${a.text} ${a.by}`.toLowerCase().includes(needle)));
   const days: { day: string; items: LeadActivity[] }[] = [];
   for (const a of shown) {
     const heading = dayHeading(a.at, today);
@@ -694,6 +857,7 @@ export function LeadRecord(props: LeadRecordProps) {
       findRef.current?.focus();
     } else if (event.key === "n") {
       event.preventDefault();
+      setMode("note");
       if (tab === "activity") composerEl.current?.focus();
       else {
         focusComposer.current = true;
@@ -714,12 +878,28 @@ export function LeadRecord(props: LeadRecordProps) {
     } else if (event.key === "x" && !lost && !won) {
       event.preventDefault();
       setLosing(true);
+    } else if (event.key === "l") {
+      event.preventDefault();
+      startCall();
+    } else if (event.key === "a" && tab === "tasks") {
+      event.preventDefault();
+      taskRef.current?.focus();
     }
   };
 
+  const openTasks = tasks.filter((t) => !t.done).toSorted((a, b) => a.due.localeCompare(b.due) || a.id.localeCompare(b.id));
+  const doneTasks = tasks.filter((t) => t.done);
+  const lateTasks = openTasks.filter((t) => t.due < today).length;
+  const taskGroups: { id: string; label: string; items: LeadTask[] }[] = [
+    { id: "late", items: openTasks.filter((t) => t.due < today), label: "Late" },
+    { id: "today", items: openTasks.filter((t) => t.due === today), label: "Today" },
+    { id: "later", items: openTasks.filter((t) => t.due > today), label: "Coming up" },
+  ].filter((g) => g.items.length > 0);
+  const quoteOrder: Record<LeadQuoteStatus, number> = { accepted: 0, declined: 5, draft: 1, expired: 4, sent: 2, viewed: 2 };
+  const shownQuotes = quotes.toSorted((a, b) => quoteOrder[a.status] - quoteOrder[b.status] || (b.sent ?? "9").localeCompare(a.sent ?? "9"));
   const budget = lead.needs.budget;
   const under = budget.max !== null && budget.max < lead.value;
-  const due = lead.next ? dueOf(lead.next.due, today) : null;
+  const stepDue = lead.next ? dueOf(lead.next.due, today) : null;
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- record shortcuts; each has a button too
@@ -960,6 +1140,9 @@ export function LeadRecord(props: LeadRecordProps) {
               <TabsTab key={t.id} value={t.id}>
                 {t.label}
                 {t.id === "activity" && <span className="font-mono text-muted-foreground text-xs tabular-nums">{activity.length}</span>}
+                {t.id === "quotes" && quotes.length > 0 && <span className="font-mono text-muted-foreground text-xs tabular-nums">{quotes.length}</span>}
+                {t.id === "tasks" && openTasks.length > 0 && <span className="font-mono text-muted-foreground text-xs tabular-nums">{openTasks.length}</span>}
+                {t.id === "tasks" && lateTasks > 0 && <span aria-label={`${lateTasks} late`} className="size-1.5 rounded-full bg-destructive" />}
               </TabsTab>
             ))}
           </TabsList>
@@ -997,7 +1180,7 @@ export function LeadRecord(props: LeadRecordProps) {
                   )}
                 </motion.section>
               )}
-              <section aria-label="Next step" className={cn("flex flex-col gap-2 rounded-xl border p-3", due?.tone === "late" ? "border-destructive/30 bg-destructive/4" : "bg-card")}>
+              <section aria-label="Next step" className={cn("flex flex-col gap-2 rounded-xl border p-3", stepDue?.tone === "late" ? "border-destructive/30 bg-destructive/4" : "bg-card")}>
                 <AnimatePresence initial={false} mode="popLayout">
                   {lead.next ? (
                     <motion.div
@@ -1013,7 +1196,7 @@ export function LeadRecord(props: LeadRecordProps) {
                       </Button>
                       <div className="min-w-0 flex-1 basis-40">
                         <p className="truncate font-medium text-sm">{lead.next.text}</p>
-                        <p className={cn("text-xs tabular-nums", due?.tone === "late" ? "text-destructive" : due?.tone === "today" ? "text-warning-foreground" : "text-muted-foreground")}>{due?.label}</p>
+                        <p className={cn("text-xs tabular-nums", stepDue?.tone === "late" ? "text-destructive" : stepDue?.tone === "today" ? "text-warning-foreground" : "text-muted-foreground")}>{stepDue?.label}</p>
                       </div>
                       <DatePicker aria-label="Due" className="w-36" clearable={false} onValueChange={moveStepDue} today={today} value={lead.next.due} />
                     </motion.div>
@@ -1176,11 +1359,11 @@ export function LeadRecord(props: LeadRecordProps) {
                     label="Budget a month"
                   >
                     <div className="flex items-center gap-1.5">
-                      <MoneyInput aria-label="Budget from" currency={currency} min={0} onValueChange={(v) => setNeeds({ budget: { ...budget, min: v } })} value={budget.min} />
+                      <MoneyInput aria-label="Budget from" className="min-w-0 flex-1" currency={currency} min={0} onValueChange={(v) => setNeeds({ budget: { ...budget, min: v } })} value={budget.min} />
                       <span aria-hidden className="text-muted-foreground">
                         –
                       </span>
-                      <MoneyInput aria-label="Budget up to" currency={currency} min={budget.min ?? 0} onValueChange={(v) => setNeeds({ budget: { ...budget, max: v } })} value={budget.max} />
+                      <MoneyInput aria-label="Budget up to" className="min-w-0 flex-1" currency={currency} min={budget.min ?? 0} onValueChange={(v) => setNeeds({ budget: { ...budget, max: v } })} value={budget.max} />
                     </div>
                   </NeedField>
                 </div>
@@ -1258,14 +1441,78 @@ export function LeadRecord(props: LeadRecordProps) {
           {tab === "activity" && (
             <section aria-label="Activity" className="flex flex-col gap-3">
               <form
-                className="flex flex-col gap-2"
+                className="flex flex-col gap-2 rounded-xl border bg-card p-2.5"
                 onSubmit={(e) => {
                   e.preventDefault();
                   addNote();
                 }}
               >
+                <div className="flex flex-wrap items-center gap-2">
+                  <SegmentedControl aria-label="Log" onValueChange={(v) => v && setMode(v as Composer)} value={mode}>
+                    <SegmentedControlItem size="sm" value="note">
+                      <MessageSquareIcon className="size-3.5" /> Note
+                    </SegmentedControlItem>
+                    <SegmentedControlItem size="sm" value="call">
+                      <SmartphoneIcon className="size-3.5" /> Call
+                    </SegmentedControlItem>
+                  </SegmentedControl>
+                </div>
+                <AnimatePresence initial={false}>
+                  {mode === "call" && (
+                    <motion.div
+                      animate={{ height: "auto", opacity: 1 }}
+                      className="overflow-hidden"
+                      exit={{ height: 0, opacity: 0 }}
+                      initial={reduce ? false : { height: 0, opacity: 0 }}
+                      transition={{ duration: duration.base, ease: ease.out }}
+                    >
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pb-0.5">
+                        <div aria-label="Outcome" className="flex flex-wrap gap-1" role="group">
+                          {OUTCOMES.map((o) => (
+                            <button
+                              aria-pressed={call.outcome === o}
+                              className={cn(
+                                "focus-ring inline-flex h-7 cursor-pointer items-center rounded-full border px-2.5 text-xs transition-colors duration-(--duration-fast)",
+                                call.outcome === o ? "border-foreground/50 bg-accent text-foreground" : "text-muted-foreground hover:border-border-strong hover:text-foreground",
+                              )}
+                              key={o}
+                              onClick={() => setCall((c) => ({ ...c, outcome: o }))}
+                              type="button"
+                            >
+                              {OUTCOME[o].label}
+                            </button>
+                          ))}
+                        </div>
+                        <div className={cn("flex items-center gap-1.5 transition-opacity duration-(--duration-fast)", call.outcome !== "connected" && "pointer-events-none opacity-40")}>
+                          <NumberInput
+                            aria-label="Minutes"
+                            className="w-24"
+                            disabled={call.outcome !== "connected"}
+                            max={600}
+                            min={1}
+                            onValueChange={(v) => setCall((c) => ({ ...c, minutes: v }))}
+                            value={call.minutes}
+                          />
+                          <span className="text-muted-foreground text-xs">min</span>
+                          {CALL_LENGTHS.map((m) => (
+                            <button
+                              aria-pressed={call.minutes === m}
+                              className="focus-ring h-6 cursor-pointer rounded-full border px-2 text-muted-foreground text-xs tabular-nums transition-colors duration-(--duration-fast) hover:bg-accent hover:text-foreground aria-pressed:border-foreground/50 aria-pressed:bg-accent aria-pressed:text-foreground max-sm:hidden"
+                              disabled={call.outcome !== "connected"}
+                              key={m}
+                              onClick={() => setCall((c) => ({ ...c, minutes: m }))}
+                              type="button"
+                            >
+                              {m}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
                 <Textarea
-                  aria-label="New note"
+                  aria-label={mode === "call" ? "Call summary" : "New note"}
                   onChange={(e) => setNote(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
@@ -1273,14 +1520,14 @@ export function LeadRecord(props: LeadRecordProps) {
                       addNote();
                     }
                   }}
-                  placeholder="Write a note"
+                  placeholder={mode === "call" ? "What was said" : "Write a note"}
                   ref={composerRef}
                   value={note}
                 />
                 <div className="flex items-center justify-end gap-2">
                   <span className="text-muted-foreground text-xs max-sm:hidden">⌘↵</span>
-                  <Button disabled={!note.trim()} size="sm" type="submit">
-                    Add note
+                  <Button disabled={mode === "note" && !note.trim()} size="sm" type="submit">
+                    {mode === "call" ? "Log call" : "Add note"}
                   </Button>
                 </div>
               </form>
@@ -1291,7 +1538,7 @@ export function LeadRecord(props: LeadRecordProps) {
                   aria-label="Kinds"
                   multiple
                   onValueChange={setKinds}
-                  options={FILTER_KINDS.map((k) => ({ count: kindCounts[k], label: ACTIVITY_LABEL[k] ?? k, value: k }))}
+                  options={FILTER_KINDS.filter((k) => kindCounts[k] > 0 || kinds.includes(k)).map((k) => ({ count: kindCounts[k], label: ACTIVITY_LABEL[k] ?? k, value: k }))}
                   value={kinds}
                 />
                 <div className="relative ms-auto w-full sm:w-52">
@@ -1341,6 +1588,172 @@ export function LeadRecord(props: LeadRecordProps) {
                     </Button>
                   )}
                 </div>
+              )}
+            </section>
+          )}
+
+          {tab === "quotes" && (
+            <section aria-label="Quotes" className="flex flex-col gap-3">
+              {onNewQuote && !lost && quotes.length > 0 && (
+                <Button className="self-end" onClick={onNewQuote} size="sm" variant="outline">
+                  <PlusIcon variant="stroke" />
+                  New quote
+                </Button>
+              )}
+              {shownQuotes.length > 0 ? (
+                <ul className="flex flex-col overflow-hidden rounded-xl border bg-card">
+                  {shownQuotes.map((q) => {
+                    const expiring = q.expires && (q.status === "sent" || q.status === "viewed") ? daysBetween(today, q.expires) : null;
+                    return (
+                      <li className="group relative flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-3 py-2.5 transition-colors duration-(--duration-fast) last:border-b-0 hover:bg-muted/50" key={q.id}>
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border bg-background text-muted-foreground">
+                          <ReceiptIcon className="size-3.5" />
+                        </span>
+                        <div className="min-w-0 flex-1 basis-40">
+                          <p className="flex min-w-0 items-center gap-2 text-sm">
+                            <button
+                              className="focus-ring truncate rounded font-medium font-mono text-xs after:absolute after:inset-0 disabled:cursor-default"
+                              disabled={!onOpenQuote}
+                              onClick={() => onOpenQuote?.(q.id)}
+                              type="button"
+                            >
+                              {q.number}
+                            </button>
+                            <StatusPill tone={QUOTE_STATUS[q.status].tone}>{QUOTE_STATUS[q.status].label}</StatusPill>
+                          </p>
+                          <p className="truncate text-muted-foreground text-xs tabular-nums">
+                            {[q.plan, q.seats ? plural(q.seats, "seat") : null, q.sent ? `sent ${formatDay(q.sent)}` : null].filter(Boolean).join(" · ") || "Not sent"}
+                            {expiring !== null && (
+                              <span className={cn(expiring <= 3 && "text-warning-foreground", expiring < 0 && "text-destructive")}>
+                                {" · "}
+                                {expiring < 0 ? "expired" : expiring === 0 ? "expires today" : `expires in ${plural(expiring, "day")}`}
+                              </span>
+                            )}
+                          </p>
+                        </div>
+                        <span className="font-medium text-sm tabular-nums">{money.format(q.monthly)}</span>
+                        <span className="relative z-10 flex items-center gap-1">
+                          {q.status === "draft" && (
+                            <Button onClick={() => sendQuote(q)} size="xs" variant="outline">
+                              <SendIcon /> Send
+                            </Button>
+                          )}
+                          {q.status === "accepted" && onConvert && !won && !lost && (
+                            <Button onClick={openConvert} size="xs">
+                              <UserRoundCheckIcon /> Convert
+                            </Button>
+                          )}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed py-10 text-muted-foreground text-sm">
+                  No quotes yet
+                  {onNewQuote && !lost && (
+                    <Button onClick={onNewQuote} size="xs" variant="outline">
+                      <ReceiptIcon /> Make a quote
+                    </Button>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+
+          {tab === "tasks" && (
+            <section aria-label="Tasks" className="flex flex-col gap-3">
+              <form
+                className="flex flex-wrap items-center gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  addTask();
+                }}
+              >
+                <Input
+                  aria-label="New task"
+                  className="min-w-0 flex-1 basis-48"
+                  onChange={(e) => setTaskDraft((d) => ({ ...d, text: e.target.value }))}
+                  placeholder="Add a follow-up"
+                  ref={taskRef}
+                  value={taskDraft.text}
+                />
+                <DatePicker aria-label="Due" className="w-36" clearable={false} min={today} onValueChange={(v) => setTaskDraft((d) => ({ ...d, due: v }))} today={today} value={taskDraft.due} />
+                <Button disabled={!taskDraft.text.trim() || !taskDraft.due} size="sm" type="submit">
+                  <PlusIcon variant="stroke" />
+                  Add
+                </Button>
+              </form>
+
+              {taskGroups.length > 0 ? (
+                taskGroups.map((g) => (
+                  <section aria-label={g.label} className="flex flex-col gap-1" key={g.id}>
+                    <h3 className={cn("font-medium text-xs", g.id === "late" ? "text-destructive" : "text-muted-foreground")}>
+                      {g.label} <span className="font-mono tabular-nums opacity-70">{g.items.length}</span>
+                    </h3>
+                    <ul className="flex flex-col overflow-hidden rounded-xl border bg-card">
+                      <AnimatePresence initial={false}>
+                        {g.items.map((t) => (
+                          <TaskRow
+                            key={t.id}
+                            onDone={(done) => patchTask(t, { done }, done ? "Task done" : undefined)}
+                            onMove={(due) => patchTask(t, { due }, `Moved to ${formatDay(due)}`)}
+                            onRemove={() => removeTask(t)}
+                            onRename={(text) => patchTask(t, { text })}
+                            reduce={!!reduce}
+                            task={t}
+                            today={today}
+                          />
+                        ))}
+                      </AnimatePresence>
+                    </ul>
+                  </section>
+                ))
+              ) : (
+                <div className="flex items-center justify-center gap-2 rounded-xl border border-dashed py-8 text-muted-foreground text-sm">
+                  <CircleCheckIcon className="size-4 text-success" />
+                  {tasks.length ? "All done" : "No follow-ups"}
+                </div>
+              )}
+
+              {doneTasks.length > 0 && (
+                <section aria-label="Done" className="flex flex-col gap-1">
+                  <button
+                    aria-expanded={showDone}
+                    className="focus-ring flex cursor-pointer items-center gap-1 self-start rounded font-medium text-muted-foreground text-xs hover:text-foreground"
+                    onClick={() => setShowDone((v) => !v)}
+                    type="button"
+                  >
+                    <ChevronDownIcon className={cn("size-3 transition-transform duration-(--duration-fast)", !showDone && "-rotate-90")} variant="stroke" />
+                    Done <span className="font-mono tabular-nums opacity-70">{doneTasks.length}</span>
+                  </button>
+                  <AnimatePresence initial={false}>
+                    {showDone && (
+                      <motion.ul
+                        animate={{ height: "auto", opacity: 1 }}
+                        className="flex flex-col overflow-hidden rounded-xl border bg-card"
+                        exit={{ height: 0, opacity: 0 }}
+                        initial={reduce ? false : { height: 0, opacity: 0 }}
+                        transition={{ duration: duration.base, ease: ease.out }}
+                      >
+                        <AnimatePresence initial={false}>
+                          {doneTasks.map((t) => (
+                            <TaskRow
+                              key={t.id}
+                              onDone={(done) => patchTask(t, { done }, done ? undefined : "Task reopened")}
+                              onMove={(due) => patchTask(t, { due })}
+                              onRemove={() => removeTask(t)}
+                              onRename={(text) => patchTask(t, { text })}
+                              reduce={!!reduce}
+                              task={t}
+                              today={today}
+                            />
+                          ))}
+                        </AnimatePresence>
+                      </motion.ul>
+                    )}
+                  </AnimatePresence>
+                </section>
               )}
             </section>
           )}
@@ -1602,6 +2015,85 @@ function LostAsk({ name, reasons, onCancel, onConfirm }: { name: string; reasons
 
 const focusOnMount = (node: HTMLElement | null) => node?.focus({ preventScroll: true });
 
+/** One follow-up: tick it off, rename it in place, move it with a quick pick, or delete it. */
+function TaskRow({
+  task: t,
+  today,
+  reduce,
+  onDone,
+  onMove,
+  onRename,
+  onRemove,
+}: {
+  task: LeadTask;
+  today: string;
+  reduce: boolean;
+  onDone: (done: boolean) => void;
+  onMove: (due: string) => void;
+  onRename: (text: string) => void;
+  onRemove: () => void;
+}) {
+  const due = dueOf(t.due, today);
+  const picks = [
+    { label: "Today", value: today },
+    { label: "Tomorrow", value: addDays(today, 1) },
+    { label: "In 3 days", value: addDays(today, 3) },
+    { label: "Next week", value: addDays(today, 7) },
+  ];
+  return (
+    <motion.li
+      animate={{ height: "auto", opacity: 1 }}
+      className="overflow-hidden border-b last:border-b-0"
+      exit={{ height: 0, opacity: 0 }}
+      initial={reduce ? false : { height: 0, opacity: 0 }}
+      transition={{ duration: duration.base, ease: ease.out }}
+    >
+      <div className="group flex items-center gap-2.5 px-3 py-1.5">
+        <Checkbox aria-label={t.done ? `Reopen ${t.text}` : `Done: ${t.text}`} checked={!!t.done} onCheckedChange={(v) => onDone(!!v)} />
+        <div className="min-w-0 flex-1 text-sm">
+          <EditableText className={cn(t.done && "text-muted-foreground line-through")} label="Task" onSave={(v) => v && onRename(v)} value={t.text} />
+        </div>
+        {t.owner && <GradientAvatar aria-label={t.owner} className="shrink-0 max-sm:hidden" name={t.owner} size="xs" />}
+        <Menu>
+          <MenuTrigger
+            aria-label={`Due ${due.label}`}
+            disabled={t.done}
+            render={
+              <button
+                className={cn(
+                  "focus-ring flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs tabular-nums transition-colors duration-(--duration-fast) hover:bg-accent disabled:pointer-events-none",
+                  t.done ? "text-muted-foreground" : due.tone === "late" ? "text-destructive" : due.tone === "today" ? "text-warning-foreground" : "text-muted-foreground",
+                )}
+                type="button"
+              />
+            }
+          >
+            <CalendarIcon className="size-3" />
+            {due.label}
+          </MenuTrigger>
+          <MenuContent align="end" className="w-44">
+            {picks.map((p) => (
+              <MenuItem disabled={p.value === t.due} key={p.label} onSelect={() => onMove(p.value)}>
+                <span className="flex-1">{p.label}</span>
+                <span className="text-muted-foreground text-xs tabular-nums">{formatDay(p.value)}</span>
+              </MenuItem>
+            ))}
+          </MenuContent>
+        </Menu>
+        <Button
+          aria-label={`Delete ${t.text}`}
+          className="shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+          onClick={onRemove}
+          size="icon-xs"
+          variant="ghost"
+        >
+          <Trash2Icon />
+        </Button>
+      </div>
+    </motion.li>
+  );
+}
+
 /** A labelled field in the needs card, with an optional note on the right of the label. */
 function NeedField({ id, label, aside, children }: { id: string; label: string; aside?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -1721,7 +2213,19 @@ function ActivityRow({ entry: a, onRemove }: { entry: LeadActivity; onRemove?: (
  * leaving the field saves, Escape puts it back. A value that fails `check`
  * stays open, marked, and is not saved.
  */
-function EditableText({ label, value, onSave, check }: { label: string; value: string; onSave: (value: string) => void; check?: (value: string) => boolean }) {
+function EditableText({
+  label,
+  value,
+  onSave,
+  check,
+  className,
+}: {
+  label: string;
+  value: string;
+  onSave: (value: string) => void;
+  check?: (value: string) => boolean;
+  className?: string;
+}) {
   const [draft, setDraft] = React.useState<string | null>(null);
   const ok = draft === null || !check || check(draft.trim());
   const commit = () => {
@@ -1755,7 +2259,7 @@ function EditableText({ label, value, onSave, check }: { label: string; value: s
   return (
     <button
       aria-label={`${label}: ${value || "empty"}`}
-      className="focus-ring -mx-1.5 min-h-7 w-full min-w-0 cursor-text rounded-md px-1.5 text-left transition-colors duration-(--duration-fast) hover:bg-accent [overflow-wrap:anywhere]"
+      className={cn("focus-ring -mx-1.5 min-h-7 w-full min-w-0 cursor-text rounded-md px-1.5 text-left transition-colors duration-(--duration-fast) hover:bg-accent [overflow-wrap:anywhere]", className)}
       onClick={() => setDraft(value)}
       type="button"
     >

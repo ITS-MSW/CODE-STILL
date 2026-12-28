@@ -43,6 +43,16 @@ export const leadRecord: Omit<LeadRecordProps, "className"> = {
   me: "Salma Idrissi",
   mustHaveOptions: ["Parking", "Phone booths", "24/7 access", "Lockers", "Bike storage", "Natural light", "Showers"],
   owners: team.map((p) => p.name),
+  quotes: [
+    { expires: "2027-01-27", id: "q2", monthly: 5600, number: "Q-2026-0418", plan: "Private office", seats: 14, status: "draft" },
+    { expires: "2026-12-30", id: "q1", monthly: 4980, number: "Q-2026-0391", plan: "Dedicated desks", seats: 12, sent: "2026-12-22", status: "viewed" },
+  ],
+  tasks: [
+    { due: "2026-12-27", id: "t1", owner: "Salma Idrissi", text: "Send floor plans for the Canal Studio 3rd floor" },
+    { due: "2026-12-28", id: "t2", owner: "Salma Idrissi", text: "Check parking for 3 cars with the building" },
+    { due: "2027-01-05", id: "t3", owner: "Noah Berger", text: "Ask about lab paperwork storage rules" },
+    { done: true, due: "2026-12-22", id: "t4", owner: "Salma Idrissi", text: "Call to qualify" },
+  ],
   today: "2026-12-28",
   tours: [
     { date: "2026-12-29", end: 11 * 60, label: "Brightloom", location: "Canal Studio", start: 10 * 60 },

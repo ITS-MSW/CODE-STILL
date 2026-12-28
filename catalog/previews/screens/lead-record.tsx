@@ -14,6 +14,7 @@ export default function LeadRecordPreview() {
       onEmail={() => {}}
       onNewQuote={() => {}}
       onOpenClient={() => {}}
+      onOpenQuote={() => {}}
     />
   );
 }

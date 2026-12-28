@@ -130,6 +130,17 @@ export function RoomBoard({
   const [toast, setToast] = React.useState<{ id: number; text: string; undo?: Record<string, RoomBooking[]> } | null>(null);
   const drag = React.useRef<Drag | null>(null);
   const counter = React.useRef(0);
+  const boardRef = React.useRef<HTMLDivElement>(null);
+  const asideRef = React.useRef<HTMLElement>(null);
+  // Opens the details; when they stack under the board (narrow widths), brings them into view.
+  const show = (next: Panel) => {
+    setPanel(next);
+    requestAnimationFrame(() => {
+      const aside = asideRef.current;
+      const board = boardRef.current;
+      if (aside && board && aside.getBoundingClientRect().top >= board.getBoundingClientRect().bottom) aside.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "nearest" });
+    });
+  };
 
   const loc = locations.find((l) => l.id === locId) ?? locations[0];
   const bookings = all[loc?.id ?? ""] ?? [];
@@ -187,7 +198,7 @@ export function RoomBoard({
     while (taken.has(`new-${counter.current}`)) counter.current++;
     const id = `new-${counter.current++}`;
     change((list) => [...list, { checkedIn: lo <= now, end: hi, id, people, room, start: lo, title: title.trim() || "New booking", who: "You" }], `Booked ${roomOf(room)?.name}, ${clock(lo)} to ${clock(hi)}`);
-    setPanel({ id, kind: "booking" });
+    show({ id, kind: "booking" });
     setDraft(null);
     setTitle("");
   };
@@ -270,10 +281,11 @@ export function RoomBoard({
 
       <div className="grid min-h-0 flex-1 items-start gap-4 xl:grid-cols-[1fr_18rem]">
         <ContentSwap className="flex min-w-0 flex-col gap-3" id={loc?.id ?? ""}>
-          <div className="overflow-x-auto rounded-xl border bg-card">
+          <div className="scrollbar-none overflow-x-auto overflow-y-hidden rounded-xl border bg-card" ref={boardRef}>
             <div className="min-w-[46rem]">
-              <div className="grid grid-cols-[12rem_1fr] border-b">
-                <span className="px-3 py-2 text-muted-foreground text-xs">Room</span>
+              {/* Under 640px the room column narrows and stays put while the hours scroll. */}
+              <div className="grid grid-cols-[12rem_1fr] border-b max-sm:grid-cols-[9rem_1fr]">
+                <span className="px-3 py-2 text-muted-foreground text-xs max-sm:sticky max-sm:left-0 max-sm:z-20 max-sm:bg-card">Room</span>
                 <div className="relative h-8">
                   {hours.slice(0, -1).map((h) => (
                     <span className="absolute top-2 -translate-x-1/2 font-mono text-2xs text-muted-foreground tabular-nums" key={h} style={{ left: pct(h) }}>
@@ -291,29 +303,31 @@ export function RoomBoard({
                   return (
                     <motion.div
                       animate={{ height: "auto", opacity: 1 }}
-                      className="grid grid-cols-[12rem_1fr] border-b last:border-b-0"
+                      className="grid grid-cols-[12rem_1fr] border-b last:border-b-0 max-sm:grid-cols-[9rem_1fr]"
                       data-room={room.id}
                       exit={{ height: 0, opacity: 0 }}
                       initial={reduce ? false : { height: 0, opacity: 0 }}
                       key={room.id}
                       transition={{ duration: duration.base, ease: ease.out }}
                     >
-                      <button
-                        className={cn("focus-ring flex flex-col justify-center gap-0.5 px-3 py-2 text-left hover:bg-accent/40", panel?.kind === "room" && panel.id === room.id && "bg-accent/60")}
-                        onClick={() => setPanel({ id: room.id, kind: "room" })}
-                        type="button"
-                      >
-                        <span className="flex items-center gap-2 truncate font-medium text-sm">
-                          <span className={cn("size-1.5 shrink-0 rounded-full", busyNow(room.id) ? "bg-warning" : "bg-success")} />
-                          {room.name}
-                        </span>
-                        <span className="flex items-center gap-1 text-muted-foreground text-xs">
-                          <UsersIcon className="size-3" variant="stroke" /> {room.seats} · {busyNow(room.id) ? "In use" : next ? `Free until ${clock(next.start)}` : "Free all day"}
-                        </span>
-                        <span aria-hidden className="mt-0.5 h-0.5 w-full overflow-hidden rounded-full bg-muted">
-                          <span className="block h-full rounded-full bg-primary/50" style={{ width: `${(used / span) * 100}%` }} />
-                        </span>
-                      </button>
+                      <div className="max-sm:sticky max-sm:left-0 max-sm:z-20 max-sm:bg-card">
+                        <button
+                          className={cn("focus-ring flex size-full flex-col justify-center gap-0.5 px-3 py-2 text-left hover:bg-accent/40", panel?.kind === "room" && panel.id === room.id && "bg-accent/60")}
+                          onClick={() => show({ id: room.id, kind: "room" })}
+                          type="button"
+                        >
+                          <span className="flex items-center gap-2 truncate font-medium text-sm">
+                            <span className={cn("size-1.5 shrink-0 rounded-full", busyNow(room.id) ? "bg-warning" : "bg-success")} />
+                            {room.name}
+                          </span>
+                          <span className="flex items-center gap-1 text-muted-foreground text-xs">
+                            <UsersIcon className="size-3" variant="stroke" /> {room.seats} · {busyNow(room.id) ? "In use" : next ? `Free until ${clock(next.start)}` : "Free all day"}
+                          </span>
+                          <span aria-hidden className="mt-0.5 h-0.5 w-full overflow-hidden rounded-full bg-muted">
+                            <span className="block h-full rounded-full bg-primary/50" style={{ width: `${(used / span) * 100}%` }} />
+                          </span>
+                        </button>
+                      </div>
                       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- a drawing surface: drag to draft, N books from the keyboard */}
                       <div
                         aria-label={`${room.name} timeline. Press N to book the next free half hour.`}
@@ -380,7 +394,7 @@ export function RoomBoard({
                                       key={mode}
                                       onClick={() => {
                                         if (drag.current?.moved) return;
-                                        setPanel({ id: b.id, kind: "booking" });
+                                        show({ id: b.id, kind: "booking" });
                                       }}
                                       onKeyDown={(event) => {
                                         const ids = rooms.map((r) => r.id);
@@ -526,7 +540,7 @@ export function RoomBoard({
         </ContentSwap>
 
         {/* Details */}
-        <aside aria-label="Details" className="rounded-xl border bg-card">
+        <aside aria-label="Details" className="rounded-xl border bg-card" ref={asideRef}>
           <ContentSwap className="flex flex-col gap-3 p-4" id={panel ? `${panel.kind}-${panel.id}` : "none"}>
             {picked && pickedRoom ? (
               <>

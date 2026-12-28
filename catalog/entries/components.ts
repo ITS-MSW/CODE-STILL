@@ -67,6 +67,10 @@ import PhoneFieldPreview from "../previews/components/phone-field";
 import SignaturePadPreview from "../previews/components/signature-pad";
 import ShortcutHintsPreview from "../previews/components/shortcut-hints";
 import NotchPreview from "../previews/components/notch";
+import DatePickerPreview from "../previews/components/date-picker";
+import TimePickerPreview from "../previews/components/time-picker";
+import DateRangePickerPreview from "../previews/components/date-range-picker";
+import FileTriggerPreview from "../previews/components/file-trigger";
 import type { Entry } from "../types";
 
 const ui = (...names: string[]) => names.map((n) => `components/base/${n}.tsx`);
@@ -153,4 +157,8 @@ export const components: Entry[] = [
   { Preview: SignaturePadPreview, aka: ["sign", "e-signature", "agreement"], category: "Forms", dependencies: ["motion"], description: "Draw with a finger, mouse or pen: slow strokes pool ink. On Sign, the signature draws itself once more.", files: ui("signature-pad"), name: "Signature Pad", noWorstCase: true, section: "components", size: "md", slug: "signature-pad" },
   { Preview: ShortcutHintsPreview, aka: ["keyboard shortcuts", "hotkeys", "key tips"], category: "Overlays", dependencies: ["@ui-sdk/react"], description: "Hold Option and every control with a shortcut shows its key in place; press the letter to use it.", files: ui("shortcut-hints"), name: "Shortcut Hints", noWorstCase: true, section: "components", size: "md", slug: "shortcut-hints" },
   { Preview: NotchPreview, aka: ["toast", "notification", "status", "dynamic island"], category: "Feedback", dependencies: ["motion"], description: "One home at the top centre for saves, uploads, agent status and messages. It grows out to speak and folds back when done.", files: ui("notch"), name: "Notch", noWorstCase: true, section: "components", size: "md", slug: "notch" },
+  { Preview: DatePickerPreview, aka: ["date input", "date field", "day picker", "due date"], category: "Forms", dependencies: base, description: "A day, typed or picked: reads “tomorrow”, “+3d” or “next mon”, with quick picks beside the calendar.", files: ui("date-picker", "calendar"), name: "Date Picker", section: "components", slug: "date-picker", size: "sm", noWorstCase: true, height: 420 },
+  { Preview: TimePickerPreview, aka: ["time input", "time field", "start time", "end time"], category: "Forms", dependencies: base, description: "A time of day, typed like “930” or “9.30pm” or picked from slots, with lengths for an end time.", files: ui("time-picker", "date-picker"), name: "Time Picker", section: "components", slug: "time-picker", size: "sm", noWorstCase: true, height: 380 },
+  { Preview: DateRangePickerPreview, aka: ["date range", "period", "from to", "stay"], category: "Forms", dependencies: base, description: "A span of days across two months, previewed on hover, with presets like Last 7 days and This quarter.", files: ui("date-range-picker", "date-picker", "calendar"), name: "Date Range Picker", section: "components", slug: "date-range-picker", size: "md", noWorstCase: true, height: 460 },
+  { Preview: FileTriggerPreview, aka: ["file input", "upload", "dropzone", "attach"], category: "Forms", dependencies: base, description: "Any button opens the file picker, and a drop zone takes dropped or pasted files for the same handler.", files: ui("file-trigger"), name: "File Trigger", section: "components", slug: "file-trigger", size: "sm", noWorstCase: true },
 ];

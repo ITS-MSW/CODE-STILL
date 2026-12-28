@@ -36,6 +36,7 @@ import ShortcutSheetPreview from "../previews/blocks/shortcut-sheet";
 import DataViewPreview from "../previews/blocks/data-view";
 import StepDialogPreview from "../previews/blocks/step-dialog";
 import ClientWizardPreview from "../previews/blocks/client-wizard";
+import InvoiceListPreview from "../previews/blocks/invoice-list";
 import type { Entry } from "../types";
 
 const block = (...names: string[]) => names.map((n) => `components/blocks/${n}.tsx`);
@@ -85,4 +86,5 @@ export const blocks: Entry[] = [
   { Preview: DataViewPreview, aka: ["data table", "collection", "list view", "saved views", "kanban", "board", "bulk actions", "csv export"], category: "Records", dependencies: ["@ui-sdk/react", "motion"], description: "Any list as a table, list or board: filter, sort, group, saved views, bulk actions, CSV, and cards that drag between columns.", files: block("data-view", "data-view-board"), name: "Data View", section: "blocks", size: "full", slug: "data-view" },
   { Preview: StepDialogPreview, aka: ["wizard", "stepper", "create flow", "multi-step form", "modal"], category: "Work", dependencies: ["@ui-sdk/react", "motion"], description: "A creation flow in steps inside a dialog, with a live preview. Enter continues; closing asks before discarding.", files: block("step-dialog"), name: "Step Dialog", noWorstCase: true, section: "blocks", size: "md", slug: "step-dialog" },
   { Preview: ClientWizardPreview, aka: ["new client", "new customer", "onboarding", "company form"], category: "Records", dependencies: ["@ui-sdk/react", "motion"], description: "Add a client company in five steps; the card beside it grows with each one, with a VAT check and a suggested plan.", files: block("client-wizard"), name: "Client Wizard", noWorstCase: true, section: "blocks", size: "md", slug: "client-wizard" },
+  { Preview: InvoiceListPreview, aka: ["invoices", "billing list", "credit notes", "receivables table", "accounts receivable"], category: "Finance", dependencies: ["@ui-sdk/react", "motion"], description: "Invoices and credit notes by stage, with headline figures, reminders, mark paid, void and undoable deletes.", files: block("invoice-list"), name: "Invoice List", noWorstCase: true, section: "blocks", size: "full", slug: "invoice-list" },
 ];

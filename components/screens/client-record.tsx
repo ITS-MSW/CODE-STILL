@@ -965,7 +965,7 @@ export function ClientRecord(props: ClientRecordProps) {
                   className="ms-auto"
                   onClick={() => setInviting((v) => !v)}
                   size="sm"
-                  variant={inviting ? "secondary" : "outline"}
+                  variant={inviting ? "secondary" : "default"}
                 >
                   <UserPlusIcon />
                   Invite
@@ -1154,7 +1154,7 @@ export function ClientRecord(props: ClientRecordProps) {
                   value={filter}
                 />
                 {onNewInvoice && (
-                  <Button className="ms-auto" onClick={onNewInvoice} size="sm" variant="outline">
+                  <Button className="ms-auto" onClick={onNewInvoice} size="sm">
                     <ReceiptIcon />
                     New invoice
                   </Button>

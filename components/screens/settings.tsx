@@ -1154,7 +1154,7 @@ export function Settings({
                             {billing.price} per seat a month · renews {billing.renews}
                           </p>
                         </div>
-                        <Button onClick={() => (onChangePlan ? onChangePlan() : say("Plans open in a new tab in the real app"))} size="sm" variant="outline">
+                        <Button onClick={() => (onChangePlan ? onChangePlan() : say("Plans open in a new tab in the real app"))} size="sm">
                           Change plan
                         </Button>
                       </div>

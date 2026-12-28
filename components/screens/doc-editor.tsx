@@ -909,7 +909,7 @@ function Editor({
                 </Popover>
 
                 <Popover>
-                  <PopoverTrigger render={<Button size="sm" variant="outline" />}>Share</PopoverTrigger>
+                  <PopoverTrigger render={<Button size="sm" />}>Share</PopoverTrigger>
                   <PopoverContent align="end" className="flex w-80 flex-col gap-3">
                     <form
                       className="flex gap-1.5"

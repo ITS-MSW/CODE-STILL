@@ -34,6 +34,8 @@ import PaymentsPreview from "../previews/screens/payments";
 import AgentSetupPreview from "../previews/screens/agent-setup";
 import ClientRecordPreview from "../previews/screens/client-record";
 import PriceListPreview from "../previews/screens/price-list";
+import LeadRecordPreview from "../previews/screens/lead-record";
+import ContractRecordPreview from "../previews/screens/contract-record";
 import type { Entry } from "../types";
 
 const screen = (n: string) => [`components/screens/${n}.tsx`, `demo/screens/${n}.ts`];
@@ -75,4 +77,6 @@ export const screens: Entry[] = [
   { Preview: MemberPortalPreview, aka: ["member app", "customer portal", "self-service", "guests", "room booking", "team"], category: "Account", dependencies: ["motion"], description: "A member company's own portal: what's next, room hours, booking rooms, guests checking in live, team desks and billing.", files: screen("member-portal"), layout: "fill", name: "Member Portal", noWorstCase: true, section: "screens", size: "full", slug: "member-portal" },
   { Preview: ClientRecordPreview, aka: ["customer", "company page", "account", "crm record", "client"], category: "Records", dependencies: ["motion"], description: "A client's page: what needs attention, payments, people, invoices, a timeline and notes, with details edited in place.", files: screen("client-record"), layout: "fill", name: "Client Record", noWorstCase: true, section: "screens", size: "full", slug: "client-record" },
   { Preview: PriceListPreview, aka: ["products", "pricing", "rate card", "catalog", "price book", "plans and add-ons"], category: "Finance", dependencies: ["motion"], description: "Products and prices by kind, with volume tiers, location prices, scheduled price changes and a client price preview.", files: screen("price-list"), layout: "fill", name: "Price List", noWorstCase: true, section: "screens", size: "full", slug: "price-list" },
+  { Preview: LeadRecordPreview, aka: ["lead", "prospect", "crm", "deal", "opportunity", "sales record"], category: "Sales", dependencies: ["motion"], description: "A sales lead with a live score, stage stepper, tour booking, convert and lost flows, calls, quotes and follow-up tasks.", files: screen("lead-record"), layout: "fill", name: "Lead Record", noWorstCase: true, section: "screens", size: "full", slug: "lead-record" },
+  { Preview: ContractRecordPreview, aka: ["contract", "membership contract", "agreement", "renewal", "amendment", "seats", "signers", "subscription"], category: "Finance", dependencies: ["motion"], description: "A membership contract: details, value and renewal at a glance, seats with pro-rating, amendments, invoices and signers.", files: screen("contract-record"), layout: "fill", name: "Contract Record", noWorstCase: true, section: "screens", size: "full", slug: "contract-record" },
 ];

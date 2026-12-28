@@ -3,19 +3,22 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Button } from "@/components/base/button";
+import { Calendar } from "@/components/base/calendar";
 import { Checkbox } from "@/components/base/checkbox";
 import { ContentSwap } from "@/components/base/content-swap";
 import { Field, FieldLabel } from "@/components/base/field";
-import { PlusIcon, Trash2Icon, XIcon } from "@/components/base/icons";
+import { ArchiveIcon, ArrowRightIcon, CalendarClockIcon, CalendarIcon, CopyIcon, EllipsisIcon, PlusIcon, RotateCcwIcon, Trash2Icon, XIcon } from "@/components/base/icons";
 import { Input } from "@/components/base/input";
 import { Kbd } from "@/components/base/kbd";
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/base/menu";
 import { MoneyInput } from "@/components/base/money-input";
 import { NumberInput } from "@/components/base/number-input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/base/popover";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import { Slider } from "@/components/base/slider";
 import { Switch } from "@/components/base/switch";
 import { StatusDot, StatusPill, type StatusTone } from "@/components/base/status-pill";
-import { DataView, type DataViewColumn, DataViewHighlight, type DataViewState } from "@/components/blocks/data-view";
+import { DataView, type DataViewBulkAction, type DataViewColumn, DataViewHighlight, type DataViewState } from "@/components/blocks/data-view";
 import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -92,6 +95,14 @@ export interface PriceListProps {
   onCreate?: (product: PriceListProduct) => void;
   /** A product's changes were saved: the whole product as it now stands. */
   onUpdate?: (product: PriceListProduct) => void;
+  /** A new price was scheduled for a product, or a scheduled one changed. Null when it was cancelled. */
+  onSchedulePrice?: (id: string, change: PriceListChange | null) => void;
+  /** Products were archived: no longer sold, contracts that bill them carry on. */
+  onArchive?: (ids: string[]) => void;
+  /** Archived products were put back on sale, or an archive was undone. */
+  onRestore?: (ids: string[]) => void;
+  /** A copy was made of a product, with a new id, no contracts and nothing scheduled. */
+  onDuplicate?: (id: string, copy: PriceListProduct) => void;
   className?: string;
 }
 
@@ -178,7 +189,7 @@ const monthly = (p: PriceListProduct) => (p.archived ? 0 : p.cycle === "monthly"
  * costs, how it bills, where it is sold and how many contracts use it.
  * Data comes in as props; every change goes out through callbacks.
  */
-export function PriceList({ products, locations, currency, today, initialState, onStateChange, initialProductId = null, onOpenChange, onCreate, onUpdate, className }: PriceListProps) {
+export function PriceList({ products, locations, currency, today, initialState, onStateChange, initialProductId = null, onOpenChange, onCreate, onUpdate, onSchedulePrice, onArchive, onRestore, onDuplicate, className }: PriceListProps) {
   const [list, setList] = React.useState<readonly PriceListProduct[]>(products);
   const [seen, setSeen] = React.useState(products);
   if (seen !== products) {
@@ -187,6 +198,12 @@ export function PriceList({ products, locations, currency, today, initialState, 
   }
   const reduce = useReducedMotion();
   const root = React.useRef<HTMLDivElement>(null);
+  const money = React.useMemo(() => {
+    const whole = new Intl.NumberFormat("en-IE", { currency, maximumFractionDigits: 0, style: "currency" });
+    const cents = new Intl.NumberFormat("en-IE", { currency, minimumFractionDigits: 2, style: "currency" });
+    return (n: number) => (Number.isInteger(n) ? whole : cents).format(n);
+  }, [currency]);
+
   const [openId, setOpenId] = React.useState<string | null>(initialProductId);
   const opened = openId === NEW ? null : list.find((p) => p.id === openId);
   /* The panel says when its draft has changes; leaving it then asks first, and goes where it was asked to after a discard. */
@@ -221,18 +238,57 @@ export function PriceList({ products, locations, currency, today, initialState, 
       onCreate?.(made);
       say(`${made.name} added`);
     } else {
-      setList((all) => all.map((x) => (x.id === p.id ? p : x)));
-      onUpdate?.(p);
+      const live = list.find((x) => x.id === p.id);
+      const next = { ...p, archived: live?.archived, scheduled: live?.scheduled };
+      setList((all) => all.map((x) => (x.id === p.id ? next : x)));
+      onUpdate?.(next);
       say(`${p.name} saved`);
     }
     open(null);
   };
 
-  const money = React.useMemo(() => {
-    const whole = new Intl.NumberFormat("en-IE", { currency, maximumFractionDigits: 0, style: "currency" });
-    const cents = new Intl.NumberFormat("en-IE", { currency, minimumFractionDigits: 2, style: "currency" });
-    return (n: number) => (Number.isInteger(n) ? whole : cents).format(n);
-  }, [currency]);
+  /* Scheduling, archiving and copying act at once on the list, apart from the draft, and each can be undone. */
+  const patch = (ids: string[], fn: (p: PriceListProduct) => PriceListProduct) => setList((all) => all.map((x) => (ids.includes(x.id) ? fn(x) : x)));
+  const schedule = (p: PriceListProduct, change: PriceListChange | null) => {
+    const before = p.scheduled ?? null;
+    patch([p.id], (x) => ({ ...x, scheduled: change ?? undefined }));
+    onSchedulePrice?.(p.id, change);
+    say(change ? `${p.name}: ${money(change.price)} from ${dayText(change.effective)}` : `${p.name}: change cancelled`, () => {
+      patch([p.id], (x) => ({ ...x, scheduled: before ?? undefined }));
+      onSchedulePrice?.(p.id, before);
+    });
+  };
+  /** Archives or restores, and hands back how to take it back. */
+  const shelve = (ids: string[], archived: boolean) => {
+    const moved = list.filter((x) => ids.includes(x.id) && Boolean(x.archived) !== archived).map((x) => x.id);
+    if (!moved.length) return undefined;
+    patch(moved, (x) => ({ ...x, archived: archived || undefined }));
+    (archived ? onArchive : onRestore)?.(moved);
+    return () => {
+      patch(moved, (x) => ({ ...x, archived: !archived || undefined }));
+      (archived ? onRestore : onArchive)?.(moved);
+    };
+  };
+  const shelveOne = (p: PriceListProduct) => {
+    const undo = shelve([p.id], !p.archived);
+    say(`${p.name} ${p.archived ? "back on sale" : "archived"}`, undo);
+  };
+  const duplicate = (p: PriceListProduct) => {
+    const copy: PriceListProduct = { ...p, archived: undefined, contracts: 0, id: `prod-${Math.random().toString(36).slice(2, 8)}`, name: `${p.name} copy`, scheduled: undefined, sold: 0 };
+    setList((all) => all.flatMap((x) => (x.id === p.id ? [x, copy] : [x])));
+    onDuplicate?.(p.id, copy);
+    setDirty(false);
+    setOpenId(copy.id);
+    onOpenChange?.(copy.id);
+    say(`${copy.name} made`, () => {
+      setList((all) => all.filter((x) => x.id !== copy.id));
+      open(null);
+    });
+  };
+  const bulk: DataViewBulkAction[] = [
+    { icon: <ArchiveIcon className="size-3.5" />, id: "archive", label: "Archive", run: (ids) => shelve(ids, true), tone: "destructive" },
+    { icon: <RotateCcwIcon className="size-3.5" />, id: "restore", label: "Restore", run: (ids) => shelve(ids, false) },
+  ];
 
   const columns = React.useMemo<DataViewColumn<PriceListProduct>[]>(
     () => [
@@ -372,14 +428,14 @@ export function PriceList({ products, locations, currency, today, initialState, 
 
   const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const t = e.target instanceof HTMLElement ? e.target : null;
-    if (!t || t.closest("input, textarea, [contenteditable], [data-editor], [role=dialog], [role=menu]") || e.defaultPrevented) return;
+    if (!t || t.closest("input, textarea, [contenteditable], [role=dialog], [role=menu]") || e.defaultPrevented) return;
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && toast?.undo) {
       e.preventDefault();
       toast.undo();
       setToast(null);
       return;
     }
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || t.closest("[data-editor]")) return;
     if (e.key === "n" || e.key === "N") {
       e.preventDefault();
       request(NEW);
@@ -409,6 +465,7 @@ export function PriceList({ products, locations, currency, today, initialState, 
       </header>
 
       <DataView
+        bulkActions={bulk}
         className="min-h-0 flex-1 rounded-none border-0"
         columns={columns}
         defaultGroup="kind"
@@ -447,8 +504,12 @@ export function PriceList({ products, locations, currency, today, initialState, 
               onDiscard={() => open(leaving ? leaving.to : null)}
               onKeep={() => setLeaving(null)}
               onLeave={() => request(null)}
+              onDuplicate={duplicate}
               onSave={save}
+              onSchedule={schedule}
+              onShelve={shelveOne}
               start={opened ?? blank(locations)}
+              today={today}
             />
           </motion.aside>
         )}
@@ -494,7 +555,7 @@ const blank = (locations: readonly string[]): PriceListProduct => ({ contracts: 
 /* Editor                                                              */
 /* ------------------------------------------------------------------ */
 
-type EditorTab = "details" | "pricing";
+type EditorTab = "details" | "pricing" | "schedule" | "preview";
 
 interface EditorProps {
   start: PriceListProduct;
@@ -509,14 +570,19 @@ interface EditorProps {
   asking: boolean;
   onKeep: () => void;
   onDiscard: () => void;
+  today: string;
+  onSchedule: (p: PriceListProduct, change: PriceListChange | null) => void;
+  onShelve: (p: PriceListProduct) => void;
+  onDuplicate: (p: PriceListProduct) => void;
 }
 
 /** One product's details and prices, kept as a draft until saved. Leaving with changes asks first. */
-function Editor({ start, locations, currency, money, onSave, onLeave, onDirty, asking, onKeep, onDiscard }: EditorProps) {
+function Editor({ start, locations, currency, money, onSave, onLeave, onDirty, asking, onKeep, onDiscard, today, onSchedule, onShelve, onDuplicate }: EditorProps) {
   const isNew = start.id === "";
   const [draft, setDraft] = React.useState(start);
   const [tab, setTab] = React.useState<EditorTab>("details");
-  const dirty = JSON.stringify(draft) !== JSON.stringify(start);
+  /* Scheduling and archiving save on their own, so they don't count as changes to the draft. */
+  const dirty = JSON.stringify({ ...draft, archived: undefined, scheduled: undefined }) !== JSON.stringify({ ...start, archived: undefined, scheduled: undefined });
   React.useEffect(() => onDirty(dirty), [dirty, onDirty]);
   const problems = problemsOf(draft);
   const valid = !problems.name && !problems.locations && Object.keys(problems.tiers).length === 0;
@@ -547,6 +613,13 @@ function Editor({ start, locations, currency, money, onSave, onLeave, onDirty, a
       e.stopPropagation();
       if (asking) onKeep();
       else close();
+    } else if (e.altKey && /^Digit[1-4]$/.test(e.code)) {
+      const tabs: EditorTab[] = isNew ? ["details", "pricing", "preview"] : ["details", "pricing", "schedule", "preview"];
+      const next = tabs[Number(e.code.slice(5)) - 1];
+      if (next) {
+        e.preventDefault();
+        setTab(next);
+      }
     } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       e.stopPropagation();
@@ -567,6 +640,32 @@ function Editor({ start, locations, currency, money, onSave, onLeave, onDirty, a
       <div className="flex items-center gap-2 border-b px-4 py-2.5">
         <StatusDot tone={PRICE_LIST_KINDS[draft.kind].tone} />
         <h2 className="min-w-0 flex-1 truncate font-semibold text-sm">{draft.name.trim() || (isNew ? "New product" : start.name)}</h2>
+        {start.archived && <StatusPill tone="gray">Archived</StatusPill>}
+        {!isNew && (
+          <Menu>
+            <MenuTrigger render={<Button aria-label={`More for ${start.name}`} size="icon-xs" variant="ghost" />}>
+              <EllipsisIcon className="size-3.5" />
+            </MenuTrigger>
+            <MenuContent align="end" className="w-44">
+              <MenuItem disabled={dirty} onSelect={() => onDuplicate(start)}>
+                <CopyIcon />
+                Duplicate
+              </MenuItem>
+              <MenuSeparator />
+              {start.archived ? (
+                <MenuItem onSelect={() => onShelve(start)}>
+                  <RotateCcwIcon />
+                  Restore
+                </MenuItem>
+              ) : (
+                <MenuItem destructive onSelect={() => onShelve(start)}>
+                  <ArchiveIcon />
+                  Archive
+                </MenuItem>
+              )}
+            </MenuContent>
+          </Menu>
+        )}
         <Button aria-label="Close" onClick={close} size="icon-xs" variant="ghost">
           <XIcon className="size-3.5" variant="stroke" />
         </Button>
@@ -581,14 +680,27 @@ function Editor({ start, locations, currency, money, onSave, onLeave, onDirty, a
             Pricing
             {Object.keys(problems.tiers).length > 0 && <StatusDot tone="red" />}
           </SegmentedControlItem>
+          {!isNew && (
+            <SegmentedControlItem size="sm" value="schedule">
+              Schedule
+              {start.scheduled && <StatusDot tone="amber" />}
+            </SegmentedControlItem>
+          )}
+          <SegmentedControlItem size="sm" value="preview">
+            Preview
+          </SegmentedControlItem>
         </SegmentedControl>
       </div>
 
       <ContentSwap className="min-h-0 flex-1 overflow-y-auto" id={tab}>
         {tab === "details" ? (
           <Details draft={draft} isNew={isNew} kind={kind} locations={locations} problems={problems} set={set} />
-        ) : (
+        ) : tab === "pricing" ? (
           <Pricing currency={currency} draft={draft} money={money} problems={problems} set={set} />
+        ) : tab === "schedule" && !isNew ? (
+          <Schedule currency={currency} money={money} onSchedule={(c) => onSchedule(start, c)} product={start} today={today} />
+        ) : (
+          <Preview draft={{ ...draft, scheduled: start.scheduled }} money={money} />
         )}
       </ContentSwap>
 
@@ -857,3 +969,228 @@ const LAYOUTS: ("table" | "list")[] = ["table", "list"];
 const LIST = { meta: ["price", "status"], secondary: ["cycle", "locations"] };
 const NOUN = { one: "product", other: "products" };
 const getId = (p: PriceListProduct) => p.id;
+
+/* ------------------------------------------------------------------ */
+/* Schedule                                                            */
+/* ------------------------------------------------------------------ */
+
+const dayAfter = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+const longDay = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC", year: "numeric" });
+
+/**
+ * A new price from a day on, with who it reaches: the contracts that bill
+ * it and what they pay more or less each month once it starts.
+ */
+function Schedule({ product: p, currency, money, today, onSchedule }: { product: PriceListProduct; currency: string; money: (n: number) => string; today: string; onSchedule: (change: PriceListChange | null) => void }) {
+  const first = dayAfter(today);
+  const [editing, setEditing] = React.useState(!p.scheduled);
+  const [price, setPrice] = React.useState<number | null>(p.scheduled?.price ?? null);
+  const [effective, setEffective] = React.useState(p.scheduled?.effective ?? firstOfNextMonth(today));
+  const [note, setNote] = React.useState(p.scheduled?.note ?? "");
+  const [picking, setPicking] = React.useState(false);
+  const shown = p.scheduled;
+  const target = editing ? price : (shown?.price ?? null);
+  const delta = target === null ? 0 : target - p.price;
+  const perMonth = p.cycle === "monthly" ? delta * p.sold : p.cycle === "yearly" ? (delta * p.sold) / 12 : null;
+  const pct = p.price > 0 && target !== null ? Math.round((delta / p.price) * 1000) / 10 : null;
+  const unit = PRICE_LIST_UNITS[p.unit];
+  const valid = price !== null && price !== p.price && effective > today;
+
+  const impact = (
+    <dl className="grid grid-cols-2 gap-3 rounded-lg border bg-card p-3">
+      <div>
+        <dt className="text-muted-foreground text-xs">Contracts</dt>
+        <dd className="font-semibold text-lg tabular-nums">{p.contracts.toLocaleString("en")}</dd>
+      </div>
+      <div>
+        <dt className="text-muted-foreground text-xs">In use</dt>
+        <dd className="font-semibold text-lg tabular-nums">{plural(p.sold, unit.one, unit.other)}</dd>
+      </div>
+      <div className="col-span-2">
+        <dt className="text-muted-foreground text-xs">{perMonth === null ? `Per ${unit.one}` : "A month, once it starts"}</dt>
+        <dd className={cn("font-semibold text-lg tabular-nums [overflow-wrap:anywhere]", delta > 0 && "text-success", delta < 0 && "text-destructive")}>
+          {target === null || delta === 0 ? "—" : `${delta > 0 ? "+" : "−"}${money(Math.abs(round(perMonth ?? delta)))}`}
+          {pct !== null && delta !== 0 && <span className="ml-1.5 font-normal text-muted-foreground text-xs">{`${delta > 0 ? "+" : ""}${pct}%`}</span>}
+        </dd>
+      </div>
+    </dl>
+  );
+
+  return (
+    <ContentSwap className="flex flex-col gap-5 p-4" id={editing ? "edit" : "shown"}>
+      {!editing && shown ? (
+        <>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="text-lg text-muted-foreground tabular-nums line-through decoration-1">{money(p.price)}</span>
+            <ArrowRightIcon className="size-4 text-muted-foreground" variant="stroke" />
+            <span className="font-semibold text-2xl tabular-nums">{money(shown.price)}</span>
+          </div>
+          <div className="flex items-center gap-2 text-sm">
+            <CalendarClockIcon className="size-4 text-muted-foreground" />
+            <span className="tabular-nums">{longDay.format(new Date(`${shown.effective}T00:00:00Z`))}</span>
+          </div>
+          {shown.note && <p className="text-pretty text-muted-foreground text-sm">{shown.note}</p>}
+          {impact}
+          <div className="flex gap-2">
+            <Button onClick={() => setEditing(true)} size="sm" variant="secondary">
+              Change
+            </Button>
+            <Button onClick={() => onSchedule(null)} size="sm" variant="destructive-outline">
+              Cancel change
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            <Field>
+              <FieldLabel>New price</FieldLabel>
+              <MoneyInput aria-label="New price" currency={currency} min={0} onValueChange={setPrice} value={price} />
+            </Field>
+            <div className="flex flex-col gap-1.5">
+              <span className="font-medium text-sm">From</span>
+              <Popover onOpenChange={setPicking} open={picking}>
+                <PopoverTrigger render={<Button className="justify-start tabular-nums" variant="outline" />}>
+                  <CalendarIcon className="size-3.5 text-muted-foreground" />
+                  {dayText(effective)}
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-auto p-1">
+                  <Calendar
+                    defaultMonth={effective.slice(0, 7)}
+                    min={first}
+                    onValueChange={(v) => {
+                      if (typeof v === "string") setEffective(v);
+                      setPicking(false);
+                    }}
+                    today={today}
+                    value={effective}
+                  />
+                </PopoverContent>
+              </Popover>
+            </div>
+          </div>
+          <Field>
+            <FieldLabel>Note</FieldLabel>
+            <Input onChange={(e) => setNote(e.target.value)} placeholder="Yearly indexation" value={note} />
+          </Field>
+          {impact}
+          <div className="flex gap-2">
+            <Button
+              disabled={!valid}
+              onClick={() => {
+                onSchedule({ effective, note: note.trim() || undefined, price: price ?? p.price });
+                setEditing(false);
+              }}
+              size="sm"
+            >
+              <CalendarClockIcon className="size-3.5" />
+              Schedule
+            </Button>
+            {shown && (
+              <Button onClick={() => setEditing(false)} size="sm" variant="ghost">
+                Back
+              </Button>
+            )}
+          </div>
+        </>
+      )}
+    </ContentSwap>
+  );
+}
+
+/** The first day of the month after `today`, where most price changes land. */
+function firstOfNextMonth(today: string) {
+  const [y, m] = today.split("-").map(Number);
+  return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Preview                                                             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * What a client pays for a quantity at a location, from the draft as it
+ * stands: the tier it reaches, a room's day rate as a cap, VAT, and the
+ * same bill once a scheduled price starts.
+ */
+function Preview({ draft: p, money }: { draft: PriceListProduct; money: (n: number) => string }) {
+  const unit = PRICE_LIST_UNITS[p.unit];
+  const [where, setWhere] = React.useState(p.locations[0] ?? "");
+  const [count, setCount] = React.useState(p.unit === "seat-month" ? 12 : p.unit === "hour" ? 3 : 1);
+  const location = p.locations.includes(where) ? where : p.locations[0];
+  const bill = (base: number) => {
+    const { price, tier } = priceListUnitPrice(p, count, location, base);
+    const day = p.dayRate !== undefined && p.price > 0 ? round(p.dayRate * (base / p.price)) : undefined;
+    const raw = round(count * price);
+    const capped = day !== undefined && p.unit === "hour" && raw > day * Math.ceil(count / 24);
+    const subtotal = capped && day !== undefined ? day * Math.ceil(count / 24) : raw;
+    const vat = round((subtotal * p.vat) / 100);
+    return { capped, price, subtotal, tier, total: round(subtotal + vat), vat };
+  };
+  const now = bill(p.price);
+  const later = p.scheduled ? bill(p.scheduled.price) : null;
+  const per = p.cycle === "monthly" ? " a month" : p.cycle === "yearly" ? " a year" : "";
+  const lines: [string, (b: ReturnType<typeof bill>) => string][] = [
+    [`${plural(count, unit.one, unit.other)} × price`, (b) => (b.capped ? "Day rate" : money(b.price))],
+    ["Subtotal", (b) => money(b.subtotal)],
+    [`VAT ${p.vat}%`, (b) => money(b.vat)],
+  ];
+
+  if (!location) return <p className="p-4 text-muted-foreground text-sm">Not sold anywhere</p>;
+  return (
+    <div className="flex flex-col gap-5 p-4">
+      {p.locations.length > 1 && (
+        <div className="scrollbar-none -mx-1 overflow-x-auto overflow-y-hidden px-1">
+          <SegmentedControl aria-label="Location" onValueChange={(v) => v && setWhere(v)} value={location}>
+            {p.locations.map((l) => (
+              <SegmentedControlItem className="max-w-40" key={l} size="sm" title={l} value={l}>
+                <span className="truncate">{l}</span>
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
+        </div>
+      )}
+      <Field>
+        <FieldLabel>{unit.other[0].toUpperCase() + unit.other.slice(1)}</FieldLabel>
+        <NumberInput className="w-36" max={100_000} min={1} onValueChange={(v) => v !== null && setCount(Math.max(1, Math.round(v)))} value={count} />
+      </Field>
+      <table className="w-full text-sm tabular-nums [overflow-wrap:anywhere]">
+        {later && (
+          <thead className="text-muted-foreground text-xs">
+            <tr>
+              <th className="pb-2 text-left font-normal" scope="col">
+                <span className="sr-only">Line</span>
+              </th>
+              <th className="pb-2 text-right font-normal" scope="col">
+                Today
+              </th>
+              <th className="pb-2 text-right font-normal text-warning-foreground" scope="col">
+                From {dayText(later && p.scheduled ? p.scheduled.effective : "")}
+              </th>
+            </tr>
+          </thead>
+        )}
+        <tbody>
+          {lines.map(([label, read]) => (
+            <tr className="border-b" key={label}>
+              <th className="py-2 text-left font-normal text-muted-foreground" scope="row">
+                {label}
+              </th>
+              <td className="py-2 text-right">{read(now)}</td>
+              {later && <td className="py-2 pl-3 text-right">{read(later)}</td>}
+            </tr>
+          ))}
+          <tr>
+            <th className="pt-3 text-left font-medium" scope="row">
+              Total
+              <span className="font-normal text-muted-foreground">{per}</span>
+            </th>
+            <td className="pt-3 text-right font-semibold text-lg">{money(now.total)}</td>
+            {later && <td className="pt-3 pl-3 text-right font-semibold text-lg">{money(later.total)}</td>}
+          </tr>
+        </tbody>
+      </table>
+      {now.tier > 0 && <p className="text-muted-foreground text-xs">Step {now.tier + 1} of {(p.tiers?.length ?? 0) + 1}</p>}
+    </div>
+  );
+}

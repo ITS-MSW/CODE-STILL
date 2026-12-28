@@ -1262,7 +1262,7 @@ export function DataView<T>({
         )}
       </AnimatePresence>
 
-      <SelectionBar className={cn("absolute inset-x-0 bottom-12 mx-auto w-[min(40rem,calc(100%-2rem))]", peeked && peek && "sm:right-[20.5rem] sm:w-[min(40rem,calc(100%-22.5rem))]")} count={chosen.length} noun={noun.one} onClear={clearPicked} summary={summary && chosenRows.length > 0 ? summary(chosenRows) : undefined}>
+      <SelectionBar className={cn("absolute inset-x-0 bottom-12 mx-auto w-[min(40rem,calc(100%-2rem))]", peeked && peek && "sm:right-[20.5rem] sm:w-[min(40rem,calc(100%-22.5rem))]")} count={chosen.length} noun={noun.one} plural={noun.other} onClear={clearPicked} summary={summary && chosenRows.length > 0 ? summary(chosenRows) : undefined}>
         {bulkActions?.map((a) => (
           <Button
             key={a.id}

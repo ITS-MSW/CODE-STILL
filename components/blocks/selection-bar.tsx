@@ -11,6 +11,8 @@ export interface SelectionBarProps {
   count: number;
   /** What one item is called, like "invoice". An "s" is added for more. */
   noun: string;
+  /** The plural, when adding "s" is wrong ("companies"). */
+  plural?: string;
   /** A short fact about the picked items, like their total. */
   summary?: React.ReactNode;
   onClear: () => void;
@@ -23,13 +25,13 @@ export interface SelectionBarProps {
  * Rises from the bottom of a list once something is picked, says how many,
  * and holds what you can do with all of them. Escape clears the selection.
  */
-export function SelectionBar({ count, noun, summary, onClear, children, className }: SelectionBarProps) {
+export function SelectionBar({ count, noun, plural, summary, onClear, children, className }: SelectionBarProps) {
   const reduce = useReducedMotion();
 
   React.useEffect(() => {
     if (count === 0) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !(event.target as HTMLElement).closest("input, textarea, [role=dialog]")) onClear();
+      if (event.key === "Escape" && !(event.target as HTMLElement).closest("input, textarea, [role=dialog], [role=menu], [role=listbox]")) onClear();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -48,7 +50,7 @@ export function SelectionBar({ count, noun, summary, onClear, children, classNam
         >
           <p aria-live="polite" className="text-sm">
             <span className="font-medium tabular-nums">
-              {count} {count === 1 ? noun : `${noun}s`}
+              {count} {count === 1 ? noun : (plural ?? `${noun}s`)}
             </span>
             {summary && <span className="text-muted-foreground tabular-nums"> · {summary}</span>}
           </p>

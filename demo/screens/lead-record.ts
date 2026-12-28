@@ -44,4 +44,10 @@ export const leadRecord: Omit<LeadRecordProps, "className"> = {
   mustHaveOptions: ["Parking", "Phone booths", "24/7 access", "Lockers", "Bike storage", "Natural light", "Showers"],
   owners: team.map((p) => p.name),
   today: "2026-12-28",
+  tours: [
+    { date: "2026-12-29", end: 11 * 60, label: "Brightloom", location: "Canal Studio", start: 10 * 60 },
+    { date: "2026-12-29", end: 15 * 60, label: "Juniper Ledger", location: "Canal Studio", start: 14 * 60 },
+    { date: "2026-12-30", end: 9 * 60 + 30, label: "Tidewater", location: "Canal Studio", start: 9 * 60 },
+    { date: "2026-12-29", end: 12 * 60, label: "Halvard & Sons", location: "Riverside", start: 11 * 60 },
+  ],
 };

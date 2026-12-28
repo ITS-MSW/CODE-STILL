@@ -4,11 +4,13 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Button } from "@/components/base/button";
 import { ContentSwap } from "@/components/base/content-swap";
-import { DatePicker } from "@/components/base/date-picker";
+import { DatePicker, type DatePickerProps } from "@/components/base/date-picker";
 import { FilterChips } from "@/components/base/filter-chips";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
 import {
+  BanIcon,
   Building2Icon,
+  CalendarIcon,
   CheckIcon,
   ChevronDownIcon,
   CircleCheckIcon,
@@ -25,8 +27,12 @@ import {
   PartyPopperIcon,
   SmartphoneIcon,
   PlusIcon,
+  ReceiptIcon,
+  RotateCcwIcon,
   SearchIcon,
+  SendIcon,
   Trash2Icon,
+  UserRoundCheckIcon,
   UsersIcon,
   XIcon,
 } from "@/components/base/icons";
@@ -36,6 +42,8 @@ import { MoneyInput } from "@/components/base/money-input";
 import { NumberInput } from "@/components/base/number-input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/base/popover";
 import { Property, PropertyEmpty, PropertyList } from "@/components/base/property-list";
+import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
+import { type Slot, SlotPicker } from "@/components/base/slot-picker";
 import { StageStepper } from "@/components/base/stage-stepper";
 import { StatusPill, type StatusTone } from "@/components/base/status-pill";
 import { TagInput } from "@/components/base/tag-input";
@@ -132,6 +140,9 @@ export interface LeadLocation {
   free?: number;
 }
 
+/** A tour someone else already booked, so the picker steers around it. */
+export type LeadBookedTour = LeadTour & { label?: string };
+
 /** What `onUpdate` reports: only what changed. Undo reports the old values the same way. */
 export type LeadUpdate = Partial<Pick<Lead, "stage" | "lostReason" | "lostFrom" | "owner" | "source" | "value" | "website" | "needs" | "next" | "tour" | "tags">> & {
   contact?: Partial<LeadContact>;
@@ -146,6 +157,10 @@ export interface LeadRecordProps {
   locations: LeadLocation[];
   /** Must-haves offered as one-click suggestions. */
   mustHaveOptions?: string[];
+  /** Tours already on the calendar at each location. */
+  tours?: LeadBookedTour[];
+  /** Reasons offered when the lead is marked lost; keys 1–9 pick them. */
+  lostReasons?: string[];
   /** Today, YYYY-MM-DD. */
   today: string;
   /** Who is signed in, for what they log. */
@@ -166,6 +181,20 @@ export interface LeadRecordProps {
   onActivityRestore?: (activity: LeadActivity, index: number) => void | Promise<void>;
   /** Email the contact. */
   onEmail?: (email: string) => void;
+  /** Start a quote for this lead. */
+  onNewQuote?: () => void;
+  /** A tour was booked or moved. Undo reports the old one, or onTourCancel when there was none. */
+  onBookTour?: (tour: LeadTour) => void | Promise<void>;
+  /** The tour was cancelled. Undo books it again with onBookTour. */
+  onTourCancel?: (tour: LeadTour) => void | Promise<void>;
+  /**
+   * Turn the lead into a client. Gets the lead as it stands, already marked
+   * won, with the agreed move-in in `needs.moveIn`. Return a Promise to keep
+   * the button busy; a rejection leaves the lead as it was.
+   */
+  onConvert?: (lead: Lead) => void | Promise<void>;
+  /** Open the client a won lead became. */
+  onOpenClient?: () => void;
   className?: string;
 }
 
@@ -234,6 +263,11 @@ const FIELD_CHECK: Partial<Record<TextField, (v: string) => boolean>> = {
   website: (v) => !v || WEB.test(v.replace(/^[a-z]+:\/\//i, "").replace(/\/.*$/, "")),
 };
 const NO_OPTIONS: string[] = [];
+const NO_TOURS: LeadBookedTour[] = [];
+const LOST_REASONS = ["Price", "Went elsewhere", "Too far", "Timing", "Size didn't fit", "No response"];
+const OPENS = 8 * 60;
+const CLOSES = 19 * 60;
+const WEEKENDS: DatePickerProps["unavailable"] = { weekday: [0, 6] };
 /** Below this width the details panel folds into an overlay. */
 const WIDE = 1000;
 const DAY = 86_400_000;
@@ -253,6 +287,15 @@ const formatDay = (iso: string) => shortDate.format(epoch(iso));
 const formatLong = (iso: string) => longDate.format(epoch(iso));
 /** The time on the clock now, HH:mm. Only call it from events. */
 const clockNow = () => new Date().toTimeString().slice(0, 5);
+const hm = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+const weekDay = new Intl.DateTimeFormat("en", { day: "numeric", month: "short", timeZone: "UTC", weekday: "short" });
+const tourDay = (iso: string) => weekDay.format(epoch(iso));
+/** The next weekday after `iso`. */
+const nextWorkday = (iso: string) => {
+  let d = addDays(iso, 1);
+  while ([0, 6].includes(new Date(epoch(d)).getUTCDay())) d = addDays(d, 1);
+  return d;
+};
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
 
 /** "Today", "Yesterday", "Dec 21". */
@@ -324,7 +367,10 @@ type Toast = { id: number; text: string; undo?: () => void };
 export function LeadRecord(props: LeadRecordProps) {
   const { owners, locations, today, className } = props;
   const { onTabChange, onPanelChange, onUpdate, onActivityAdd, onActivityRemove, onActivityRestore, onEmail } = props;
+  const { onNewQuote, onBookTour, onTourCancel, onConvert, onOpenClient } = props;
   const mustHaveOptions = props.mustHaveOptions ?? NO_OPTIONS;
+  const tours = props.tours ?? NO_TOURS;
+  const lostReasons = props.lostReasons ?? LOST_REASONS;
   const me = props.me ?? "You";
   const reduce = useReducedMotion();
   const root = React.useRef<HTMLDivElement>(null);
@@ -349,6 +395,23 @@ export function LeadRecord(props: LeadRecordProps) {
   const stepRef = React.useRef<HTMLInputElement>(null);
   const focusComposer = React.useRef(false);
   const counter = React.useRef(0);
+  const firstPick = props.lead.needs.locations[0] ?? locations[0]?.name ?? "";
+  const [planning, setPlanning] = React.useState(false);
+  const [plan, setPlan] = React.useState<{ date: string | null; location: string; slot: Slot | null }>({ date: nextWorkday(today), location: firstPick, slot: null });
+  const tourFocus = React.useRef(false);
+  const tourEl = React.useRef<HTMLElement | null>(null);
+  // The planner mounts after the swap; its day strip takes focus when T asked for it.
+  const plannerRef = React.useCallback((node: HTMLDivElement | null) => {
+    if (!node || !tourFocus.current) return;
+    tourFocus.current = false;
+    node.scrollIntoView({ block: "nearest" });
+    node.querySelector<HTMLElement>("[role=slider]")?.focus({ preventScroll: true });
+  }, []);
+  const [losing, setLosing] = React.useState(false);
+  const [converting, setConverting] = React.useState(false);
+  const [moveIn, setMoveIn] = React.useState<string | null>(props.lead.needs.moveIn);
+  /** The lead was converted here, so the won card plays its entrance. */
+  const [justWon, setJustWon] = React.useState(false);
 
   React.useEffect(() => {
     const el = root.current;
@@ -429,8 +492,99 @@ export function LeadRecord(props: LeadRecordProps) {
   const moveStage = (label: string) => {
     const next = STAGES.find((s) => s.label === label)?.id;
     if (!next || next === lead.stage) return;
+    // Winning goes through the convert step, so the client gets made.
+    if (next === "won") {
+      openConvert();
+      return;
+    }
     const entry = log("stage", `Moved to ${STAGE_LABEL[next]}`);
     change({ stage: next }, `Moved to ${STAGE_LABEL[next]}`, { undo: () => unlog(entry) });
+  };
+
+  // Tours: pick a place, a day and a slot; booking moves an early lead to Tour booked.
+  const openPlanner = () => {
+    const t = lead.tour;
+    setPlan(t ? { date: t.date, location: t.location, slot: { end: t.end, start: t.start } } : { date: nextWorkday(today), location: lead.needs.locations[0] ?? firstPick, slot: null });
+    setPlanning(true);
+  };
+  const bookTour = () => {
+    if (!plan.date || !plan.slot || !plan.location) return;
+    const tour: LeadTour = { date: plan.date, end: plan.slot.end, location: plan.location, start: plan.slot.start };
+    const before = lead.tour ?? null;
+    const early = lead.stage === "new" || lead.stage === "contacted";
+    const text = `${before ? "Tour moved to" : "Tour booked"} ${tourDay(tour.date)}, ${hm(tour.start)} at ${tour.location}`;
+    const entry = log("tour", text);
+    setPlanning(false);
+    emit(onBookTour, tour);
+    change(early ? { stage: "tour", tour } : { tour }, before ? `Tour moved to ${tourDay(tour.date)}` : `Tour booked ${tourDay(tour.date)} ${hm(tour.start)}`, {
+      undo: () => {
+        unlog(entry);
+        if (before) emit(onBookTour, before);
+        else emit(onTourCancel, tour);
+      },
+    });
+    refocus();
+  };
+  const cancelTour = () => {
+    const t = lead.tour;
+    if (!t) return;
+    const entry = log("tour", `Tour on ${tourDay(t.date)} cancelled`);
+    emit(onTourCancel, t);
+    change({ tour: null }, "Tour cancelled", {
+      undo: () => {
+        unlog(entry);
+        emit(onBookTour, t);
+      },
+    });
+    refocus();
+  };
+  const planTour = () => {
+    setTab("overview");
+    if (lead.tour && !planning) {
+      // A booked tour: bring it into view; Move is one click away.
+      requestAnimationFrame(() => tourEl.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "nearest" }));
+      return;
+    }
+    tourFocus.current = true;
+    openPlanner();
+  };
+
+  // Lost and back.
+  const markLost = (reason: string, why: string) => {
+    const from = lead.stage;
+    const entries = [log("stage", `Lost: ${reason}`), ...(why ? [log("note", why)] : [])];
+    setLosing(false);
+    change({ lostFrom: from, lostReason: reason, stage: "lost" }, `${lead.name} lost · ${reason}`, { undo: () => entries.forEach(unlog) });
+    refocus();
+  };
+  const reopen = () => {
+    const back = lead.lostFrom && lead.lostFrom !== "lost" ? lead.lostFrom : "contacted";
+    const entry = log("stage", `Reopened at ${STAGE_LABEL[back]}`);
+    change({ lostFrom: null, lostReason: null, stage: back }, "Reopened", { undo: () => unlog(entry) });
+  };
+
+  // Converting makes the client; the lead shows as won once the host has it.
+  const openConvert = () => {
+    if (lost || won || !onConvert) return;
+    setMoveIn(lead.needs.moveIn && lead.needs.moveIn >= today ? lead.needs.moveIn : nextWorkday(today));
+    setConverting(true);
+  };
+  const convert = async () => {
+    if (!onConvert) return;
+    const needs = { ...lead.needs, moveIn: moveIn ?? lead.needs.moveIn };
+    const next: Lead = { ...lead, lostFrom: null, lostReason: null, needs, next: null, stage: "won" };
+    try {
+      await onConvert(next);
+    } catch {
+      // The host said no: the lead stays as it was, the popover stays open.
+      return;
+    }
+    setLead(next);
+    log("stage", `Converted to a client, moving in ${moveIn ? formatLong(moveIn) : "soon"}`);
+    setConverting(false);
+    setJustWon(true);
+    setTab("overview");
+    refocus();
   };
 
   const changeOwner = (next: string) => {
@@ -548,6 +702,18 @@ export function LeadRecord(props: LeadRecordProps) {
     } else if (event.key === "]") {
       event.preventDefault();
       togglePanel();
+    } else if (event.key === "t" && !lost && !won) {
+      event.preventDefault();
+      planTour();
+    } else if (event.key === "q" && onNewQuote && !lost) {
+      event.preventDefault();
+      onNewQuote();
+    } else if (event.key === "c" && onConvert && !lost && !won) {
+      event.preventDefault();
+      openConvert();
+    } else if (event.key === "x" && !lost && !won) {
+      event.preventDefault();
+      setLosing(true);
     }
   };
 
@@ -571,7 +737,6 @@ export function LeadRecord(props: LeadRecordProps) {
             <div className="flex min-w-0 flex-1 basis-60 flex-col gap-1.5">
               <div className="flex min-w-0 items-center gap-2">
                 <h1 className="truncate font-semibold text-xl tracking-tight">{lead.name}</h1>
-                {lost && <StatusPill tone="red">Lost</StatusPill>}
                 {won && <StatusPill tone="green">Won</StatusPill>}
               </div>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground text-sm">
@@ -638,6 +803,59 @@ export function LeadRecord(props: LeadRecordProps) {
                 </PopoverContent>
               </Popover>
               <Action disabled={!onEmail || !lead.contact.email} icon={<MailIcon />} keys="E" label="Email" onClick={email} />
+              <Action disabled={lost || won} icon={<CalendarIcon />} keys="T" label={lead.tour ? "Tour" : "Book a tour"} onClick={planTour} />
+              <Action disabled={!onNewQuote || lost} icon={<ReceiptIcon />} keys="Q" label="Quote" onClick={() => onNewQuote?.()} />
+              {onConvert && !won && !lost && (
+                <Popover
+                  onOpenChange={(next) => {
+                    if (next) openConvert();
+                    else {
+                      setConverting(false);
+                      refocus();
+                    }
+                  }}
+                  open={converting}
+                >
+                  <PopoverTrigger aria-keyshortcuts="C" render={<Button size="sm" />}>
+                    <UserRoundCheckIcon />
+                    <span className="max-md:sr-only">Convert</span>
+                  </PopoverTrigger>
+                  <PopoverContent align="end" className="flex w-72 flex-col gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <GradientAvatar aria-hidden name={lead.logo ?? lead.name} shape={lead.kind === "company" ? "square" : "circle"} size="lg" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-medium">{lead.name}</p>
+                        <p className="truncate text-muted-foreground text-xs">New client</p>
+                      </div>
+                      <span className="shrink-0 font-medium tabular-nums">{money.format(lead.value)}</span>
+                    </div>
+                    <PropertyList className="grid-cols-[minmax(0,5rem)_minmax(0,1fr)] text-sm">
+                      <Property label="Contact">
+                        <span className="truncate">{lead.contact.name || <PropertyEmpty />}</span>
+                      </Property>
+                      <Property label="Team">
+                        <span className="tabular-nums">{plural(lead.needs.teamSize, "person", "people")}</span>
+                      </Property>
+                      <Property label="Space">
+                        <span className="truncate">{lead.needs.kinds.map((k) => KINDS.find((x) => x.id === k)?.label).join(", ") || <PropertyEmpty />}</span>
+                      </Property>
+                      <Property label="Location">
+                        <span className="truncate">{lead.needs.locations[0] ?? <PropertyEmpty />}</span>
+                      </Property>
+                    </PropertyList>
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-muted-foreground text-xs" id="lead-convert-move-in">
+                        Move-in
+                      </span>
+                      <DatePicker aria-labelledby="lead-convert-move-in" clearable={false} min={today} onValueChange={setMoveIn} today={today} value={moveIn} />
+                    </div>
+                    <Button disabled={!moveIn} onClick={convert}>
+                      <UserRoundCheckIcon />
+                      Convert to client
+                    </Button>
+                  </PopoverContent>
+                </Popover>
+              )}
               <Tooltip>
                 <TooltipTrigger render={<Button aria-label="Details" aria-pressed={panelOpen} onClick={togglePanel} size="icon" variant="ghost" />}>
                   <PanelRightIcon />
@@ -667,6 +885,19 @@ export function LeadRecord(props: LeadRecordProps) {
                     <SmartphoneIcon />
                     Copy phone
                   </MenuItem>
+                  {!won && <MenuSeparator />}
+                  {lost ? (
+                    <MenuItem onSelect={reopen}>
+                      <RotateCcwIcon />
+                      Reopen
+                    </MenuItem>
+                  ) : won ? null : (
+                    <MenuItem onSelect={() => setLosing(true)}>
+                      <BanIcon />
+                      Mark lost
+                      <span className="ms-auto font-mono text-muted-foreground text-xs">X</span>
+                    </MenuItem>
+                  )}
                 </MenuContent>
               </Menu>
             </div>
@@ -674,10 +905,53 @@ export function LeadRecord(props: LeadRecordProps) {
 
           <StageStepper
             className={cn("transition-opacity duration-(--duration-base)", lost && "opacity-40")}
-            onChange={lost ? undefined : moveStage}
+            onChange={lost || won ? undefined : moveStage}
             stages={STAGES.map((s) => s.label)}
             value={lost ? STAGE_LABEL[lead.lostFrom ?? "new"] : STAGE_LABEL[lead.stage]}
           />
+          <AnimatePresence initial={false}>
+            {lost && !losing && (
+              <motion.div
+                animate={{ height: "auto", opacity: 1 }}
+                className="-mt-1 overflow-hidden"
+                exit={{ height: 0, opacity: 0 }}
+                initial={reduce ? false : { height: 0, opacity: 0 }}
+                key="lost"
+                transition={{ duration: duration.base, ease: ease.out }}
+              >
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-sm">
+                  <BanIcon className="size-3.5 shrink-0 text-destructive" />
+                  <span className="min-w-0 flex-1 truncate">
+                    Lost at {STAGE_LABEL[lead.lostFrom ?? "new"]}
+                    {lead.lostReason ? <span className="text-muted-foreground"> · {lead.lostReason}</span> : null}
+                  </span>
+                  <Button onClick={reopen} size="xs" variant="outline">
+                    <RotateCcwIcon /> Reopen
+                  </Button>
+                </div>
+              </motion.div>
+            )}
+            {losing && (
+              <motion.div
+                animate={{ height: "auto", opacity: 1 }}
+                className="-mt-1 overflow-hidden"
+                exit={{ height: 0, opacity: 0 }}
+                initial={reduce ? false : { height: 0, opacity: 0 }}
+                key="losing"
+                transition={{ duration: duration.base, ease: ease.out }}
+              >
+                <LostAsk
+                  name={lead.name}
+                  onCancel={() => {
+                    setLosing(false);
+                    refocus();
+                  }}
+                  onConfirm={markLost}
+                  reasons={lostReasons}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
         </header>
 
         <Tabs className="mt-3 gap-0" onValueChange={(v) => v && setTab(v as LeadRecordTab)} value={tab}>
@@ -694,6 +968,35 @@ export function LeadRecord(props: LeadRecordProps) {
         <ContentSwap className="flex min-w-0 flex-col gap-4 p-5" id={tab}>
           {tab === "overview" && (
             <>
+              {won && (
+                <motion.section
+                  animate={{ opacity: 1, scale: 1 }}
+                  aria-label="Won"
+                  className="flex flex-wrap items-center gap-3 rounded-xl border border-success/30 bg-success/6 p-3"
+                  initial={justWon && !reduce ? { opacity: 0, scale: 0.98 } : false}
+                  transition={spring.smooth}
+                >
+                  <motion.span
+                    animate={{ scale: 1 }}
+                    className="flex size-9 shrink-0 items-center justify-center rounded-full bg-success text-white"
+                    initial={justWon && !reduce ? { scale: 0.8 } : false}
+                    transition={{ ...spring.snappy, delay: 0.08 }}
+                  >
+                    <CheckIcon className="size-4" strokeWidth={3} variant="stroke" />
+                  </motion.span>
+                  <div className="min-w-0 flex-1 basis-40">
+                    <p className="truncate font-medium text-sm">Client</p>
+                    <p className="truncate text-muted-foreground text-xs tabular-nums">
+                      {money.format(lead.value)} a month{lead.needs.moveIn ? ` · moves in ${formatLong(lead.needs.moveIn)}` : ""}
+                    </p>
+                  </div>
+                  {onOpenClient && (
+                    <Button onClick={onOpenClient} size="sm" variant="outline">
+                      Open client
+                    </Button>
+                  )}
+                </motion.section>
+              )}
               <section aria-label="Next step" className={cn("flex flex-col gap-2 rounded-xl border p-3", due?.tone === "late" ? "border-destructive/30 bg-destructive/4" : "bg-card")}>
                 <AnimatePresence initial={false} mode="popLayout">
                   {lead.next ? (
@@ -761,6 +1064,78 @@ export function LeadRecord(props: LeadRecordProps) {
                   )}
                 </AnimatePresence>
               </section>
+
+              {!lost && (lead.tour || !won) && (
+                <section aria-labelledby="lead-tour" className="flex flex-col gap-3 rounded-xl border bg-card p-4" ref={tourEl}>
+                  <div className="flex items-center justify-between gap-3">
+                    <h2 className="font-medium text-sm" id="lead-tour">
+                      Tour
+                    </h2>
+                    {planning && (
+                      <Button
+                        aria-label="Close"
+                        className="-me-1.5 text-muted-foreground"
+                        onClick={() => {
+                          setPlanning(false);
+                          refocus();
+                        }}
+                        size="icon-xs"
+                        variant="ghost"
+                      >
+                        <XIcon variant="stroke" />
+                      </Button>
+                    )}
+                  </div>
+                  <ContentSwap id={planning ? "plan" : lead.tour ? `tour-${lead.tour.date}-${lead.tour.start}` : "none"}>
+                    {planning ? (
+                      <TourPlanner
+                        booked={tours}
+                        locations={locations}
+                        mine={lead.tour ?? null}
+                        onBook={bookTour}
+                        onChange={setPlan}
+                        plan={plan}
+                        preferred={lead.needs.locations}
+                        ref={plannerRef}
+                        today={today}
+                        teamSize={lead.needs.teamSize}
+                      />
+                    ) : lead.tour ? (
+                      <div className="flex flex-wrap items-center gap-3">
+                        <span className="flex w-12 shrink-0 flex-col items-center rounded-lg border bg-background py-1 leading-tight">
+                          <span className="text-2xs text-muted-foreground uppercase">{tourDay(lead.tour.date).split(" ")[0]?.replace(",", "")}</span>
+                          <span className="font-semibold text-lg tabular-nums">{new Date(epoch(lead.tour.date)).getUTCDate()}</span>
+                        </span>
+                        <div className="min-w-0 flex-1 basis-40">
+                          <p className="truncate font-medium text-sm tabular-nums">
+                            {hm(lead.tour.start)}–{hm(lead.tour.end)} · {lead.tour.location}
+                          </p>
+                          <p className="truncate text-muted-foreground text-xs">
+                            {daysBetween(today, lead.tour.date) < 0 ? "Toured" : dueOf(lead.tour.date, today).label}
+                          </p>
+                        </div>
+                        {daysBetween(today, lead.tour.date) >= 0 && (
+                          <div className="flex items-center gap-1">
+                            <Button onClick={openPlanner} size="xs" variant="outline">
+                              Move
+                            </Button>
+                            <Button className="text-muted-foreground hover:text-destructive" onClick={cancelTour} size="xs" variant="ghost">
+                              Cancel
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-muted-foreground text-sm">None booked</span>
+                        <Button onClick={openPlanner} size="sm" variant="outline">
+                          <CalendarIcon /> Book a tour
+                        </Button>
+                      </div>
+                    )}
+                  </ContentSwap>
+                </section>
+              )}
 
               <section aria-labelledby="lead-needs" className="flex flex-col gap-4 rounded-xl border bg-card p-4">
                 <h2 className="font-medium text-sm" id="lead-needs">
@@ -1090,6 +1465,142 @@ export function LeadRecord(props: LeadRecordProps) {
     </div>
   );
 }
+
+/**
+ * Books a tour: where, which weekday, then a slot dragged on the day's
+ * strip, which steers around tours already booked there. The lead's own
+ * tour is left out of the blocked times so it can move within its day.
+ */
+function TourPlanner({
+  plan,
+  onChange,
+  onBook,
+  booked,
+  locations,
+  preferred,
+  mine,
+  today,
+  teamSize,
+  ref,
+}: {
+  ref?: React.Ref<HTMLDivElement>;
+  plan: { date: string | null; location: string; slot: Slot | null };
+  onChange: (plan: { date: string | null; location: string; slot: Slot | null }) => void;
+  onBook: () => void;
+  booked: LeadBookedTour[];
+  locations: LeadLocation[];
+  preferred: string[];
+  mine: LeadTour | null;
+  today: string;
+  teamSize: number;
+}) {
+  // Their picks first, in their order, then the rest.
+  const ordered = [...preferred.flatMap((p) => locations.filter((l) => l.name === p)), ...locations.filter((l) => !preferred.includes(l.name))];
+  const taken = booked
+    .filter((b) => b.date === plan.date && b.location === plan.location && !(mine && b.date === mine.date && b.location === mine.location && b.start === mine.start))
+    .map((b) => ({ end: b.end, label: b.label ?? "Tour", start: b.start }));
+  const clash = plan.slot && taken.some((b) => plan.slot && plan.slot.start < b.end && b.start < plan.slot.end);
+  const here = locations.find((l) => l.name === plan.location);
+  return (
+    <div className="flex flex-col gap-3" ref={ref}>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="min-w-0 overflow-x-auto overflow-y-hidden scrollbar-none">
+          <SegmentedControl aria-label="Location" onValueChange={(v) => v && onChange({ ...plan, location: String(v), slot: null })} value={plan.location}>
+            {ordered.map((l) => (
+              <SegmentedControlItem key={l.name} size="sm" value={l.name}>
+                {l.name}
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
+        </div>
+        <DatePicker
+          aria-label="Day"
+          className="w-40"
+          clearable={false}
+          min={today}
+          onValueChange={(v) => onChange({ ...plan, date: v, slot: null })}
+          today={today}
+          unavailable={WEEKENDS}
+          value={plan.date}
+        />
+        {here?.free !== undefined && (
+          <span className={cn("text-xs tabular-nums", here.free < teamSize ? "text-warning-foreground" : "text-muted-foreground")}>{here.free} free</span>
+        )}
+      </div>
+      <SlotPicker
+        aria-label="Tour time"
+        booked={taken}
+        closes={CLOSES}
+        key={`${plan.location}-${plan.date}`}
+        onValueChange={(slot) => onChange({ ...plan, slot })}
+        opens={OPENS}
+        step={30}
+        value={plan.slot}
+      />
+      <Button className="self-end" disabled={!plan.slot || !plan.date || !!clash} onClick={onBook} size="sm">
+        <SendIcon />
+        {plan.slot && plan.date ? `${mine ? "Move to" : "Book"} ${tourDay(plan.date)} ${hm(plan.slot.start)}` : "Pick a time"}
+      </Button>
+    </div>
+  );
+}
+
+/** Why the lead was lost: 1–9 pick a reason, Enter confirms, Escape keeps it open. */
+function LostAsk({ name, reasons, onCancel, onConfirm }: { name: string; reasons: string[]; onCancel: () => void; onConfirm: (reason: string, note: string) => void }) {
+  const [reason, setReason] = React.useState<string | null>(null);
+  const [note, setNote] = React.useState("");
+  return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- keys for the reasons; each is a button too
+    <div
+      aria-label={`Why was ${name} lost?`}
+      className="flex flex-col gap-2.5 rounded-lg border border-destructive/25 bg-destructive/4 p-3 outline-none"
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        const inField = e.target instanceof HTMLInputElement;
+        if (e.key === "Escape") {
+          e.preventDefault();
+          onCancel();
+        } else if (e.key === "Enter" && reason) {
+          e.preventDefault();
+          onConfirm(reason, note.trim());
+        } else if (!inField && /^[1-9]$/.test(e.key) && reasons[Number(e.key) - 1]) setReason(reasons[Number(e.key) - 1] ?? null);
+      }}
+      ref={focusOnMount}
+      role="group"
+      tabIndex={-1}
+    >
+      <p className="font-medium text-sm">Why was it lost?</p>
+      <div className="flex flex-wrap gap-1.5">
+        {reasons.map((r, i) => (
+          <button
+            aria-pressed={reason === r}
+            className={cn(
+              "focus-ring inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border px-2 text-xs transition-colors duration-(--duration-fast)",
+              reason === r ? "border-destructive/50 bg-destructive/8 text-foreground" : "bg-background text-muted-foreground hover:border-border-strong hover:text-foreground",
+            )}
+            key={r}
+            onClick={() => setReason(r)}
+            type="button"
+          >
+            {i < 9 && <span className="font-mono text-2xs opacity-60">{i + 1}</span>}
+            {r}
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input aria-label="Note" className="min-w-0 flex-1 basis-48" onChange={(e) => setNote(e.target.value)} placeholder="Add a note" size="sm" value={note} />
+        <Button onClick={onCancel} size="sm" variant="ghost">
+          Keep it open
+        </Button>
+        <Button disabled={!reason} onClick={() => reason && onConfirm(reason, note.trim())} size="sm" variant="destructive">
+          Mark lost
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+const focusOnMount = (node: HTMLElement | null) => node?.focus({ preventScroll: true });
 
 /** A labelled field in the needs card, with an optional note on the right of the label. */
 function NeedField({ id, label, aside, children }: { id: string; label: string; aside?: React.ReactNode; children: React.ReactNode }) {

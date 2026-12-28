@@ -24,6 +24,8 @@ export interface AuthProps {
   invite: { email: string; from: string; role: string };
   /** Places to open after signing in. */
   workspaces: { id: string; name: string; members: number }[];
+  /** Called when a workspace is picked at the end, to open the app. */
+  onEnter?: (workspace: { id: string; name: string }) => void;
   className?: string;
 }
 
@@ -39,7 +41,7 @@ const first = (who: string) => who.split(" ")[0];
  * invite with a verified email, and a reset that checks strength and
  * that both passwords match. It ends on picking a workspace.
  */
-export function Auth({ product, account, invite, workspaces, className }: AuthProps) {
+export function Auth({ product, account, invite, workspaces, onEnter, className }: AuthProps) {
   const reduce = useReducedMotion();
   const [view, setView] = React.useState<View>("signin");
   const [email, setEmail] = React.useState(account.email);
@@ -431,7 +433,7 @@ export function Auth({ product, account, invite, workspaces, className }: AuthPr
                   <ul className="flex flex-col gap-1">
                     {workspaces.map((w, i) => (
                       <motion.li animate={{ opacity: 1, y: 0 }} initial={reduce ? false : { opacity: 0, y: 6 }} key={w.id} transition={{ delay: 0.06 * i, duration: duration.base, ease: ease.out }}>
-                        <button className="focus-ring group flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors hover:bg-accent" type="button">
+                        <button className="focus-ring group flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors hover:bg-accent" onClick={() => onEnter?.({ id: w.id, name: w.name })} type="button">
                           <span className="grid size-8 place-items-center rounded-md bg-muted font-medium text-sm">{w.name[0]}</span>
                           <span className="flex-1">
                             <span className="block font-medium text-sm">{w.name}</span>

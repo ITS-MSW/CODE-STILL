@@ -19,6 +19,10 @@ export interface Country {
 export interface PhoneFieldProps {
   countries: Country[];
   defaultCountry: string;
+  /** The number in E.164 form, like +33612345678. Leave it out to let the field keep its own. */
+  value?: string;
+  /** The starting number in E.164 form, when `value` is left out. */
+  defaultValue?: string;
   /** Gets the number in E.164 form, like +33612345678. */
   onValueChange?: (e164: string, country: Country) => void;
   id?: string;
@@ -40,23 +44,47 @@ const group = (digits: string, groups: number[]) => {
   return out.join(" ");
 };
 
+/** Splits an E.164 number into its country and national digits, keeping `prefer` when it shares the dial code. */
+const split = (e164: string, byDial: Country[], prefer: Country) => {
+  const all = e164.replace(/\D/g, "");
+  if (!all) return { country: prefer, digits: "" };
+  const match = byDial.find((c) => all.startsWith(c.dial));
+  if (!match) return { country: prefer, digits: all };
+  return { country: match.dial === prefer.dial ? prefer : match, digits: all.slice(match.dial.length) };
+};
+
+const e164Of = (country: Country, digits: string) => `+${country.dial}${digits}`;
+
 /**
  * A phone number with its country. Type a + and a dial code and the
  * country follows on its own, with the flag turning over to the new one;
  * the digits then space themselves the way that country writes them.
  * The country button lets people pick from the list instead.
  */
-export function PhoneField({ countries, defaultCountry, onValueChange, id, className, ...aria }: PhoneFieldProps) {
-  const [country, setCountry] = React.useState(() => countries.find((c) => c.code === defaultCountry) ?? countries[0]);
-  const [digits, setDigits] = React.useState("");
-  const reduce = useReducedMotion();
+export function PhoneField({ countries, defaultCountry, value, defaultValue, onValueChange, id, className, ...aria }: PhoneFieldProps) {
   // Longest dial codes first, so +351 wins over +35.
   const byDial = React.useMemo(() => countries.toSorted((a, b) => b.dial.length - a.dial.length), [countries]);
+  const [start] = React.useState(() => split(value ?? defaultValue ?? "", byDial, countries.find((c) => c.code === defaultCountry) ?? countries[0]));
+  const [country, setCountry] = React.useState(start.country);
+  const [digits, setDigits] = React.useState(start.digits);
+  const reduce = useReducedMotion();
+
+  // A number set from outside moves the field; one that only echoes what
+  // was typed leaves it as it is, country included.
+  const [seen, setSeen] = React.useState(value);
+  if (value !== seen) {
+    setSeen(value);
+    if (value !== undefined && value !== e164Of(country, digits)) {
+      const next = split(value, byDial, country);
+      setCountry(next.country);
+      setDigits(next.digits);
+    }
+  }
 
   const commit = (nextCountry: Country, nextDigits: string) => {
     setCountry(nextCountry);
     setDigits(nextDigits);
-    onValueChange?.(`+${nextCountry.dial}${nextDigits}`, nextCountry);
+    onValueChange?.(e164Of(nextCountry, nextDigits), nextCountry);
   };
 
   const onChange = (event: React.ChangeEvent<HTMLInputElement>) => {

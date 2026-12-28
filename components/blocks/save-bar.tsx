@@ -88,7 +88,7 @@ export function SaveBar({ changes, onSave, onDiscard, className }: SaveBarProps)
                 Discard
               </Button>
               <Button disabled={state === "saving"} onClick={() => void save()} size="sm">
-                {state === "saving" && <Spinner className="size-3.5" />} Save <Kbd className="bg-primary-foreground/15 text-primary-foreground max-sm:hidden">⌘S</Kbd>
+                {state === "saving" && <Spinner className="size-3.5" />} Save <Kbd className="max-sm:hidden">⌘S</Kbd>
               </Button>
             </span>
           )}

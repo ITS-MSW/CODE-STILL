@@ -451,7 +451,7 @@ export function PriceList({ products, locations, currency, today, initialState, 
           <Button onClick={() => request(NEW)} size="sm">
             <PlusIcon className="size-3.5" />
             New product
-            <Kbd className="bg-primary-foreground/15 text-primary-foreground max-sm:hidden">N</Kbd>
+            <Kbd className="max-sm:hidden">N</Kbd>
           </Button>
         </div>
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -724,7 +724,7 @@ function Editor({ start, locations, currency, money, onSave, onLeave, onDirty, a
               </Button>
               <Button disabled={!dirty && !isNew} onClick={save} size="sm">
                 {isNew ? "Add product" : "Save"}
-                <Kbd className="bg-primary-foreground/15 text-primary-foreground max-sm:hidden">⌘↵</Kbd>
+                <Kbd className="max-sm:hidden">⌘↵</Kbd>
               </Button>
             </>
           )}

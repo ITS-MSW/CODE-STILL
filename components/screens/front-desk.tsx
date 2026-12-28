@@ -335,7 +335,7 @@ export function FrontDesk({ location, date, now, opens, capacity, hourly, rooms,
         </label>
         {live && (
           <Button className="ml-auto gap-1.5" onClick={() => setWalkIn((w) => !w)} size="sm" variant={walkIn ? "secondary" : "default"}>
-            <PlusIcon className="size-3.5" variant="stroke" /> Walk-in <Kbd className="border-current/20 bg-transparent text-current">N</Kbd>
+            <PlusIcon className="size-3.5" variant="stroke" /> Walk-in <Kbd>N</Kbd>
           </Button>
         )}
       </div>

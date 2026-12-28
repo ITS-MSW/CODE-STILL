@@ -419,7 +419,7 @@ export function IssueTracker({
           </MenuContent>
         </Menu>
         <Button onClick={() => setAdding(true)} size="sm">
-          <PlusIcon variant="stroke" /> New <Kbd className="bg-primary-foreground/15 text-primary-foreground max-sm:hidden">C</Kbd>
+          <PlusIcon variant="stroke" /> New <Kbd className="max-sm:hidden">C</Kbd>
         </Button>
       </header>
 

@@ -119,10 +119,11 @@ export function CaesuraButton({
           animate={{ borderRadius: pill ? 999 : split ? "8px 3px 3px 8px" : "8px 8px 8px 8px" }}
           className={cn(
             tone,
-            "z-10 overflow-hidden px-3",
+            "group/button z-10 overflow-hidden px-3",
             quiet && "border-input bg-card text-muted-foreground shadow-none hover:not-data-disabled:bg-card",
             disabled && "cursor-not-allowed opacity-50",
           )}
+          data-variant={quiet ? undefined : variant}
           disabled={disabled}
           initial={false}
           layout

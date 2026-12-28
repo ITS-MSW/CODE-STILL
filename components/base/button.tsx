@@ -53,7 +53,11 @@ export type ButtonProps = Omit<React.ComponentProps<typeof ButtonPrimitive>, "ch
  */
 export function Button({ className, variant, size, children, ...props }: ButtonProps) {
   return (
-    <ButtonPrimitive className={cn(buttonVariants({ size, variant }), "group/button", className)} {...props}>
+    <ButtonPrimitive
+      className={cn(buttonVariants({ size, variant }), "group/button", className)}
+      data-variant={variant ?? "default"}
+      {...props}
+    >
       <span className="contents group-data-pending/button:invisible">{children}</span>
       <Loader2Icon aria-hidden className="absolute hidden animate-spin group-data-pending/button:block" />
     </ButtonPrimitive>

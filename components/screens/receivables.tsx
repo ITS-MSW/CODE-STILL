@@ -484,7 +484,7 @@ export function Receivables({
                     </ol>
                     <div className="grid grid-cols-2 gap-1.5">
                       <Button onClick={() => setAction("remind")} size="sm">
-                        <MailIcon className="size-3.5" /> Remind <Kbd className="bg-primary-foreground/15 text-primary-foreground">R</Kbd>
+                        <MailIcon className="size-3.5" /> Remind <Kbd>R</Kbd>
                       </Button>
                       <Button
                         onClick={() => {

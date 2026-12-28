@@ -704,7 +704,7 @@ export function AgentApprovals({
                     </Button>
                   )}
                   <CaesuraButton className={cn(alike.length <= 1 && "ml-auto")} done="Approved" onAct={() => decide([current.id], "approved")} pending="Approving">
-                    <CheckIcon variant="stroke" /> Approve <Kbd className="bg-primary-foreground/15 text-primary-foreground">A</Kbd>
+                    <CheckIcon variant="stroke" /> Approve <Kbd>A</Kbd>
                   </CaesuraButton>
                 </>
               )}

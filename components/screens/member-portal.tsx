@@ -1469,7 +1469,7 @@ function GuestsView({
         </div>
         {!inviting && (
           <Button onClick={() => onInviting(true)} size="sm">
-            <UserPlusIcon className="size-3.5" /> Add a guest <Kbd className="border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground shadow-none">G</Kbd>
+            <UserPlusIcon className="size-3.5" /> Add a guest <Kbd>G</Kbd>
           </Button>
         )}
       </header>

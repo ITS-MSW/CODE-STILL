@@ -737,7 +737,7 @@ export function SearchResults({ items: initialItems, initialQuery = "", recent: 
                       <Button className="justify-start gap-2" data-action key={a.id} onClick={() => act(current, a.id)} size="sm" variant={a.primary ? "default" : "outline"}>
                         {ok ? <CheckIcon className="size-3.5" variant="stroke" /> : <a.Icon className="size-3.5" />}
                         {a.label}
-                        {a.primary && <Kbd className="ml-auto border-primary-foreground/20 bg-primary-foreground/10 text-primary-foreground">⌘↵</Kbd>}
+                        {a.primary && <Kbd className="ml-auto">⌘↵</Kbd>}
                       </Button>
                     );
                   })}

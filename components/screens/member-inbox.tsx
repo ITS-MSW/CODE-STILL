@@ -547,7 +547,7 @@ function Inbox({
                         </Button>
                         {composer.mode === "reply" ? (
                           <CaesuraButton disabled={!composer.text.trim()} done="Sent" onAct={send} pending="Sending" size="sm">
-                            Send <Kbd className="bg-primary-foreground/15 text-primary-foreground">⌘↵</Kbd>
+                            Send <Kbd>⌘↵</Kbd>
                           </CaesuraButton>
                         ) : (
                           <Button disabled={!composer.text.trim()} size="sm" type="submit">
@@ -574,7 +574,7 @@ function Inbox({
                       {folder !== "done" ? (
                         <>
                           <Button onClick={() => startReply("reply")} size="sm">
-                            Reply <Kbd className="bg-primary-foreground/15 text-primary-foreground">R</Kbd>
+                            Reply <Kbd>R</Kbd>
                           </Button>
                           <Button onClick={() => startReply("note")} size="sm" variant="outline">
                             <NotebookPenIcon className="size-3.5" /> Note <Kbd>N</Kbd>

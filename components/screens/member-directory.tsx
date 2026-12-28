@@ -58,11 +58,31 @@ export interface MemberDirectoryProps {
   you: string;
   /** Today, YYYY-MM-DD. */
   today: string;
+  /** Views saved earlier, shown after the built-in ones. */
+  savedViews?: DirectorySavedView[];
+  /** Owner changed for one row or a selection; undo fires it again per restored owner. */
+  onOwnerChange?: (memberIds: string[], owner: string) => void | Promise<void>;
+  /** Tags changed (peek, bulk tag or undo): each member's full new tag list. */
+  onTagsChange?: (changes: { id: string; tags: string[] }[]) => void | Promise<void>;
+  /** The current filters were saved as a view. */
+  onSaveView?: (view: DirectorySavedView) => void | Promise<void>;
+  /** A saved view was removed. */
+  onRemoveView?: (viewId: string) => void | Promise<void>;
+  /** Open profile was pressed in the peek. Without it the button does nothing. */
+  onOpen?: (memberId: string) => void;
   className?: string;
 }
 
 type Facet = "location" | "plan" | "status" | "owner" | "tags";
 type Filters = Record<Facet, string[]>;
+export type DirectoryFilters = Filters;
+export interface DirectorySavedView {
+  id: string;
+  name: string;
+  filters: DirectoryFilters;
+  /** Only members renewing in the next 30 days. */
+  soon?: boolean;
+}
 type Column = "location" | "plan" | "seats" | "mrr" | "renews" | "owner" | "status" | "tags";
 type Sort = { by: "name" | "mrr" | "seats" | "renews"; dir: 1 | -1 };
 type View = { id: string; name: string; filters: Filters; soon?: boolean; custom?: boolean };
@@ -88,6 +108,14 @@ const COLUMNS: { id: Column; label: string }[] = [
 const TONE: Record<DirectoryMember["status"], StatusTone> = { Active: "green", Ending: "orange", Paused: "gray", Trial: "blue" };
 const same = (a: Filters, b: Filters) => FACETS.every((f) => a[f.id].length === b[f.id].length && a[f.id].every((v) => b[f.id].includes(v)));
 const valuesOf = (m: DirectoryMember, f: Facet) => (f === "tags" ? m.tags : [m[f]]);
+const NO_VIEWS: DirectorySavedView[] = [];
+const countMembers = (n: number) => `${n} ${n === 1 ? "member" : "members"}`;
+
+/** Calls a host callback without waiting; a rejected promise leaves the screen as it is. */
+const emit = <A extends unknown[]>(callback: ((...args: A) => void | Promise<void>) | undefined, ...args: A) => {
+  const result = callback?.(...args);
+  if (result instanceof Promise) result.catch(() => {});
+};
 
 /**
  * Every member company in one table. Narrow it with facets that count
@@ -95,7 +123,20 @@ const valuesOf = (m: DirectoryMember, f: Facet) => (f === "tags" ? m.tags : [m[f
  * pick columns and density, and reassign or tag in bulk with undo.
  * Clicking a row opens a peek with the key facts and tags to edit.
  */
-export function MemberDirectory({ currency, members: start, staff, you, today, className }: MemberDirectoryProps) {
+export function MemberDirectory({
+  currency,
+  members: start,
+  staff,
+  you,
+  today,
+  savedViews = NO_VIEWS,
+  onOwnerChange,
+  onTagsChange,
+  onSaveView,
+  onRemoveView,
+  onOpen,
+  className,
+}: MemberDirectoryProps) {
   const reduce = useReducedMotion();
   const [list, setList] = React.useState(start);
   const builtIn = React.useMemo<View[]>(
@@ -107,7 +148,7 @@ export function MemberDirectory({ currency, members: start, staff, you, today, c
     ],
     [you],
   );
-  const [saved, setSaved] = React.useState<View[]>([]);
+  const [saved, setSaved] = React.useState<View[]>(() => savedViews.map((v) => ({ ...v, custom: true })));
   const views = [...builtIn, ...saved];
   const [viewId, setViewId] = React.useState("all");
   const view = views.find((v) => v.id === viewId) ?? builtIn[0];
@@ -175,9 +216,27 @@ export function MemberDirectory({ currency, members: start, staff, you, today, c
   const groups: { key: string; rows: DirectoryMember[] }[] =
     group === "none" ? [{ key: "", rows: shown }] : [...new Set(shown.map((m) => m[group]))].toSorted().map((k) => ({ key: k, rows: shown.filter((m) => m[group] === k) }));
 
+  /** Tells the host what changed between two versions of the list. */
+  const report = (from: DirectoryMember[], to: DirectoryMember[]) => {
+    const old = new Map(from.map((m) => [m.id, m]));
+    const owners = new Map<string, string[]>();
+    const tags: { id: string; tags: string[] }[] = [];
+    for (const m of to) {
+      const was = old.get(m.id);
+      if (!was) continue;
+      if (was.owner !== m.owner) owners.set(m.owner, [...(owners.get(m.owner) ?? []), m.id]);
+      if (JSON.stringify(was.tags) !== JSON.stringify(m.tags)) tags.push({ id: m.id, tags: m.tags });
+    }
+    for (const [owner, ids] of owners) emit(onOwnerChange, ids, owner);
+    if (tags.length) emit(onTagsChange, tags);
+  };
+  const commit = (next: DirectoryMember[]) => {
+    report(list, next);
+    setList(next);
+  };
   const bulk = (fn: (m: DirectoryMember) => DirectoryMember, text: string, ids = chosen) => {
     const before = list;
-    setList((all) => all.map((m) => (ids.has(m.id) ? fn(m) : m)));
+    commit(list.map((m) => (ids.has(m.id) ? fn(m) : m)));
     say(text, before);
   };
   const toggle = (id: string, on: boolean) =>
@@ -195,7 +254,7 @@ export function MemberDirectory({ currency, members: start, staff, you, today, c
     a.download = "members.csv";
     a.click();
     URL.revokeObjectURL(a.href);
-    say(`Exported ${rows.length} members`);
+    say(`Exported ${countMembers(rows.length)}`);
   };
 
   const peeked = list.find((m) => m.id === peek);
@@ -274,6 +333,7 @@ export function MemberDirectory({ currency, members: start, staff, you, today, c
                   className="absolute top-0 -right-1 rounded-full bg-background p-0.5 text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
                   onClick={() => {
                     setSaved((all) => all.filter((x) => x.id !== v.id));
+                    emit(onRemoveView, v.id);
                     if (viewId === v.id) pickView(builtIn[0]);
                   }}
                   type="button"
@@ -294,8 +354,11 @@ export function MemberDirectory({ currency, members: start, staff, you, today, c
                   key="naming"
                   onSubmit={(e) => {
                     e.preventDefault();
+                    while (views.some((x) => x.id === `v${counter.current}`)) counter.current++;
                     const id = `v${counter.current++}`;
-                    setSaved((all) => [...all, { custom: true, filters, id, name: viewName.trim() || `View ${counter.current - 1}`, soon: view.soon }]);
+                    const made: DirectorySavedView = { filters, id, name: viewName.trim() || `View ${counter.current - 1}`, ...(view.soon && { soon: true }) };
+                    setSaved((all) => [...all, { ...made, custom: true }]);
+                    emit(onSaveView, made);
                     setViewId(id);
                     setNaming(false);
                     setViewName("");
@@ -561,10 +624,10 @@ export function MemberDirectory({ currency, members: start, staff, you, today, c
               </dl>
               <div className="flex flex-col gap-1.5">
                 <span className="text-muted-foreground text-xs">Tags</span>
-                <TagInput onValueChange={(tags) => setList((all) => all.map((x) => (x.id === peeked.id ? { ...x, tags } : x)))} placeholder="Add a tag" value={peeked.tags} />
+                <TagInput onValueChange={(tags) => commit(list.map((x) => (x.id === peeked.id ? { ...x, tags } : x)))} placeholder="Add a tag" value={peeked.tags} />
               </div>
               <div className="mt-auto flex items-center gap-2">
-                <Button className="flex-1" size="sm">
+                <Button className="flex-1" onClick={() => onOpen?.(peeked.id)} size="sm">
                   <PanelRightIcon className="size-3.5" /> Open profile
                 </Button>
                 <span className="flex items-center gap-1 text-muted-foreground text-xs">
@@ -584,7 +647,7 @@ export function MemberDirectory({ currency, members: start, staff, you, today, c
           </MenuTrigger>
           <MenuContent>
             {staff.map((s) => (
-              <MenuItem key={s} onSelect={() => bulk((m) => ({ ...m, owner: s }), `${chosen.size} members moved to ${s.split(" ")[0]}`)}>
+              <MenuItem key={s} onSelect={() => bulk((m) => ({ ...m, owner: s }), `${countMembers(chosen.size)} moved to ${s.split(" ")[0]}`)}>
                 <GradientAvatar name={s} size="xs" /> {s}
               </MenuItem>
             ))}
@@ -598,7 +661,7 @@ export function MemberDirectory({ currency, members: start, staff, you, today, c
             <MenuGroup>
               <MenuGroupLabel>Add to {chosen.size}</MenuGroupLabel>
               {allTags.map((t) => (
-                <MenuItem key={t} onSelect={() => bulk((m) => (m.tags.includes(t) ? m : { ...m, tags: [...m.tags, t] }), `Tagged ${chosen.size} as ${t}`)}>
+                <MenuItem key={t} onSelect={() => bulk((m) => (m.tags.includes(t) ? m : { ...m, tags: [...m.tags, t] }), `Tagged ${countMembers(chosen.size)} as ${t}`)}>
                   {t}
                 </MenuItem>
               ))}
@@ -626,7 +689,7 @@ export function MemberDirectory({ currency, members: start, staff, you, today, c
               <button
                 className="font-medium text-primary hover:underline"
                 onClick={() => {
-                  if (toast.undo) setList(toast.undo);
+                  if (toast.undo) commit(toast.undo);
                   setToast(null);
                 }}
                 type="button"

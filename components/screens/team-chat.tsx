@@ -50,6 +50,30 @@ export interface TeamChatProps {
   team: string[];
   online: string[];
   channels: ChatChannel[];
+  /** Conversation showing on first render. */
+  initialChannelId?: string;
+  /** Message whose thread is open on first render, in the first conversation. */
+  initialThreadId?: string;
+  /** Fires when another conversation is opened. */
+  onChannelChange?: (channelId: string) => void;
+  /** Fires when a thread opens or closes (null). */
+  onThreadChange?: (messageId: string | null) => void;
+  /** Fires when you leave a conversation, which clears its "New" line: save it with no `unreadFrom`. */
+  onRead?: (channelId: string) => void;
+  /** Fires when you post a message. */
+  onSend?: (channelId: string, message: ChatMessage) => void;
+  /** Fires when you save an edit that changed the text. The message is then marked edited. */
+  onEdit?: (channelId: string, messageId: string, text: string) => void;
+  /** Fires when a message is deleted. */
+  onDelete?: (channelId: string, messageId: string) => void;
+  /** Fires when Undo puts a deleted message back at `index` in its conversation. */
+  onDeleteUndo?: (channelId: string, message: ChatMessage, index: number) => void;
+  /** Fires when you add (true) or take back (false) a reaction. */
+  onReact?: (channelId: string, messageId: string, emoji: string, reacted: boolean) => void;
+  /** Fires when a message is pinned or unpinned. */
+  onPin?: (channelId: string, messageId: string, pinned: boolean) => void;
+  /** Fires when you reply in a thread. `alsoSent` is the copy posted to the conversation when that box is ticked. */
+  onThreadReply?: (channelId: string, messageId: string, reply: ChatReply, alsoSent?: ChatMessage) => void;
   className?: string;
 }
 
@@ -61,10 +85,28 @@ const EMOJI = ["👍", "🎉", "👀", "🙏", "✅", "❤️", "😂", "🔥"];
  * empty box edits your last message, and ⌘K jumps to any channel. Replies
  * show who is typing, and new messages sit under a "New" line.
  */
-export function TeamChat({ me, team, online, channels: initial, className }: TeamChatProps) {
+export function TeamChat({
+  me,
+  team,
+  online,
+  channels: initial,
+  initialChannelId,
+  initialThreadId,
+  onChannelChange,
+  onThreadChange,
+  onRead,
+  onSend,
+  onEdit,
+  onDelete,
+  onDeleteUndo,
+  onReact,
+  onPin,
+  onThreadReply,
+  className,
+}: TeamChatProps) {
   const [channels, setChannels] = React.useState(initial);
-  const [channelId, setChannelId] = React.useState(initial[0]?.id);
-  const [thread, setThread] = React.useState<string | null>(null);
+  const [channelId, setChannelId] = React.useState(initialChannelId ?? initial[0]?.id);
+  const [thread, setThreadState] = React.useState<string | null>(initialThreadId ?? null);
   const [editing, setEditing] = React.useState<string | null>(null);
   const [typing, setTyping] = React.useState<{ channel: string; who: string } | null>(null);
   const [switcher, setSwitcher] = React.useState(false);
@@ -75,6 +117,12 @@ export function TeamChat({ me, team, online, channels: initial, className }: Tea
   const current = channels.find((c) => c.id === channelId) ?? channels[0];
   const open = current?.messages.find((m) => m.id === thread);
   const pins = current?.messages.filter((m) => m.pinned) ?? [];
+
+  const setThread = (id: string | null) => {
+    if (id === thread) return;
+    setThreadState(id);
+    onThreadChange?.(id);
+  };
 
   const edit = (fn: (m: ChatMessage[]) => ChatMessage[], id = current?.id) => setChannels((all) => all.map((c) => (c.id === id ? { ...c, messages: fn(c.messages) } : c)));
   const patch = (mid: string, p: Partial<ChatMessage>) => edit((msgs) => msgs.map((m) => (m.id === mid ? { ...m, ...p } : m)));
@@ -102,12 +150,15 @@ export function TeamChat({ me, team, online, channels: initial, className }: Tea
   }, [notice]);
 
   const pick = (id: string) => {
-    setChannelId(id);
+    setSwitcher(false);
     setThread(null);
     setEditing(null);
-    setSwitcher(false);
+    if (id === current?.id) return;
+    setChannelId(id);
     // Opening a channel keeps its "New" line until you leave, like most chat apps.
-    setChannels((all) => all.map((c) => (c.id === channelId ? { ...c, unreadFrom: undefined } : c)));
+    setChannels((all) => all.map((c) => (c.id === current?.id ? { ...c, unreadFrom: undefined } : c)));
+    if (current?.unreadFrom !== undefined) onRead?.(current.id);
+    onChannelChange?.(id);
     requestAnimationFrame(() => {
       const line = log.current?.querySelector<HTMLElement>("[data-new-line]");
       if (line) line.scrollIntoView({ block: "center" });
@@ -115,7 +166,9 @@ export function TeamChat({ me, team, online, channels: initial, className }: Tea
     });
   };
 
-  const react = (mid: string, emoji: string) =>
+  const react = (mid: string, emoji: string) => {
+    const was = current?.messages.find((m) => m.id === mid)?.reactions?.[emoji]?.includes(me) ?? false;
+    if (current) onReact?.(current.id, mid, emoji, !was);
     edit((msgs) =>
       msgs.map((m) => {
         if (m.id !== mid) return m;
@@ -123,12 +176,14 @@ export function TeamChat({ me, team, online, channels: initial, className }: Tea
         return { ...m, reactions: { ...m.reactions, [emoji]: who.includes(me) ? who.filter((w) => w !== me) : [...who, me] } };
       }),
     );
+  };
 
   const send = (text: string) => {
     const c = current;
     if (!c) return;
-    const at = clock(c.messages.length);
-    edit((msgs) => [...msgs, { at, author: me, day: "Today", id: `m${Date.now()}`, text }]);
+    const mine: ChatMessage = { at: clock(c.messages.length), author: me, day: "Today", id: `m${Date.now()}`, text };
+    edit((msgs) => [...msgs, mine]);
+    onSend?.(c.id, mine);
     toBottom();
     if (c.answer) {
       const answer = c.answer;
@@ -143,19 +198,32 @@ export function TeamChat({ me, team, online, channels: initial, className }: Tea
   };
 
   const remove = (mid: string) => {
-    const before = current?.messages;
+    const c = current;
+    const index = c?.messages.findIndex((m) => m.id === mid) ?? -1;
+    const gone = c?.messages[index];
+    if (!c || !gone) return;
     edit((msgs) => msgs.filter((m) => m.id !== mid));
+    onDelete?.(c.id, mid);
     if (thread === mid) setThread(null);
-    setNotice({ text: "Message deleted", undo: () => before && edit(() => before) });
+    setNotice({
+      text: "Message deleted",
+      // Put back just that message, so anything posted since stays.
+      undo: () => {
+        edit((msgs) => (msgs.some((m) => m.id === mid) ? msgs : msgs.toSpliced(Math.min(index, msgs.length), 0, gone)), c.id);
+        onDeleteUndo?.(c.id, gone, index);
+      },
+    });
   };
 
   const reply = (text: string, alsoChannel: boolean) => {
     if (!open) return;
-    const r = { at: clock(open.replies?.length ?? 0), author: me, id: `r${Date.now()}`, text };
+    const r: ChatReply = { at: clock(open.replies?.length ?? 0), author: me, id: `r${Date.now()}`, text };
+    const copy: ChatMessage | undefined = alsoChannel ? { at: r.at, author: me, day: "Today", id: `m${Date.now()}`, text } : undefined;
     edit((msgs) => {
       const next = msgs.map((m) => (m.id === open.id ? { ...m, replies: [...(m.replies ?? []), r] } : m));
-      return alsoChannel ? [...next, { at: r.at, author: me, day: "Today", id: `m${Date.now()}`, text }] : next;
+      return copy ? [...next, copy] : next;
     });
+    if (current) onThreadReply?.(current.id, open.id, r, copy);
   };
 
   const lastMine = current?.messages.findLast((m) => m.author === me);
@@ -294,10 +362,14 @@ export function TeamChat({ me, team, online, channels: initial, className }: Tea
                       }}
                       onDelete={() => remove(m.id)}
                       onEdit={() => setEditing(m.id)}
-                      onPin={() => patch(m.id, { pinned: !m.pinned })}
+                      onPin={() => {
+                        patch(m.id, { pinned: !m.pinned });
+                        onPin?.(current.id, m.id, !m.pinned);
+                      }}
                       onReact={(e) => react(m.id, e)}
                       onSave={(text) => {
                         patch(m.id, { edited: text !== m.text || m.edited, text });
+                        if (text !== m.text) onEdit?.(current.id, m.id, text);
                         setEditing(null);
                       }}
                       onThread={() => setThread(m.id)}

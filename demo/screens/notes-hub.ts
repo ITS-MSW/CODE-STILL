@@ -97,5 +97,6 @@ export const notesHub: Omit<NotesHubProps, "className"> = {
   ],
   now: "2026-12-28T10:30",
   records: [northwind, bosphorus, fjord, halden, halcyon, tidewater, kestrel, vistula],
+  staff: ["Salma Idrissi", "Noah Berger", "Inès Laurent", "Karim Haddad", "Lena Fischer", "Yuki Tanaka"],
   you: "Salma Idrissi",
 };

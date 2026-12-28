@@ -3,30 +3,38 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Button } from "@/components/base/button";
+import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/base/combobox";
 import { ContentSwap } from "@/components/base/content-swap";
 import { FilterChips } from "@/components/base/filter-chips";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
+  AtSignIcon,
   Building2Icon,
   CalendarIcon,
+  CheckIcon,
+  FileTextIcon,
   LayoutGridIcon,
   LinkIcon,
   ListIcon,
   LockIcon,
+  MaximizeIcon,
+  MinimizeIcon,
   PinIcon,
+  PlusIcon,
   ScrollTextIcon,
   SearchIcon,
   SmartphoneIcon,
   TelescopeIcon,
+  Trash2Icon,
   UserIcon,
   UsersIcon,
   XIcon,
 } from "@/components/base/icons";
 import { Input } from "@/components/base/input";
 import { Kbd } from "@/components/base/kbd";
-import { Menu, MenuCheckboxItem, MenuContent, MenuTrigger } from "@/components/base/menu";
+import { Menu, MenuCheckboxItem, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/base/menu";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import { StatusPill, type StatusTone } from "@/components/base/status-pill";
 import { daysBetween, formatDate } from "@ui-sdk/react/date";
@@ -69,6 +77,15 @@ export interface NotesHubFilters {
 /** The fields that changed on a note, with their new values. */
 export type NotePatch = Partial<Omit<HubNote, "id">>;
 
+/** A starting point for a new note. In `title`, "{record}" becomes the linked record's name. */
+export interface NoteTemplate {
+  id: string;
+  name: string;
+  kind: NoteKind;
+  title: string;
+  body: string;
+}
+
 export interface NotesHubProps {
   notes: HubNote[];
   /** Who is signed in, for Mine and new notes. */
@@ -77,6 +94,20 @@ export interface NotesHubProps {
   now: string;
   /** Records a note can be linked to or mention. */
   records?: NoteRecord[];
+  /** Staff who can be mentioned with @. */
+  staff?: string[];
+  /** Templates in the editor. Defaults to meeting notes, discovery call and renewal check-in. */
+  templates?: NoteTemplate[];
+  /** The note open in the editor at first. */
+  initialNoteId?: string;
+  /** The editor opened on a note, moved to another, or closed (null). A new note reports its id once it's saved. */
+  onOpenNote?: (id: string | null) => void;
+  /** A new note was saved for the first time. */
+  onCreate?: (note: HubNote) => void | Promise<void>;
+  /** A note was deleted. */
+  onDelete?: (id: string) => void | Promise<void>;
+  /** A deleted note came back with Undo. */
+  onRestore?: (note: HubNote) => void | Promise<void>;
   initialView?: NotesHubView;
   initialTab?: NotesHubTab;
   initialFilters?: Partial<NotesHubFilters>;
@@ -84,7 +115,7 @@ export interface NotesHubProps {
   onTabChange?: (tab: NotesHubTab) => void;
   /** Kind, author or record filters changed. */
   onFiltersChange?: (filters: NotesHubFilters) => void;
-  /** A note changed: pinned, or (in the editor) its title, body, kind or record. */
+  /** A note changed: pinned, or in the editor its title, body, kind or record (saved a moment after typing stops, stamped with `now`). */
   onUpdate?: (id: string, patch: NotePatch) => void | Promise<void>;
   /** A record chip was pressed. */
   onOpenRecord?: (record: NoteRecord) => void;
@@ -104,6 +135,24 @@ const TABS: { id: NotesHubTab; label: string }[] = [
   { id: "pinned", label: "Pinned" },
 ];
 const NO_FILTERS: NotesHubFilters = { authors: [], kinds: [], records: [] };
+const NO_RECORDS: NoteRecord[] = [];
+const NO_STAFF: string[] = [];
+export const DEFAULT_NOTE_TEMPLATES: NoteTemplate[] = [
+  { body: "Who was there\n- \n\nDecided\n- \n\nNext steps\n- ", id: "meeting", kind: "meeting", name: "Meeting notes", title: "Meeting with {record}" },
+  { body: "Team and growth\n- \n\nWhat they need\n- \n\nBudget and timing\n- \n\nNext step\n- ", id: "discovery", kind: "discovery", name: "Discovery call", title: "Discovery call with {record}" },
+  { body: "Happy with\n- \n\nWant to change\n- \n\nTerm and price\n- \n\nNext step\n- ", id: "renewal", kind: "meeting", name: "Renewal check-in", title: "Renewal check-in: {record}" },
+];
+const SAVE_AFTER = 700;
+
+interface Draft {
+  id: string;
+  title: string;
+  body: string;
+  kind: NoteKind;
+  record: NoteRecord | null;
+  pinned: boolean;
+}
+type Mention = { start: number; query: string; active: number };
 
 /** Calls a host callback without waiting; a rejected promise leaves the screen as it is. */
 const emit = <A extends unknown[]>(callback: ((...args: A) => void | Promise<void>) | undefined, ...args: A) => {
@@ -140,13 +189,24 @@ const snippet = (body: string, q: string) => {
  * Notes the team keeps about clients and leads: meeting notes, calls,
  * discovery and internal notes, as a table or as cards. Filter by kind,
  * by who wrote them and by record; search finds words in the body too
- * and shows them in context. Pinned notes stay on top. J and K move,
- * P pins, V switches the view, / searches.
+ * and shows them in context. Pinned notes stay on top. A floating
+ * editor writes and edits notes with bullets, @ mentions and templates,
+ * and saves as you go; deleting has an undo. J and K move, Enter opens,
+ * N writes a new note, P pins, Backspace deletes, V switches the view,
+ * / searches.
  */
 export function NotesHub({
   notes: start,
   you,
   now,
+  records = NO_RECORDS,
+  staff = NO_STAFF,
+  templates = DEFAULT_NOTE_TEMPLATES,
+  initialNoteId,
+  onOpenNote,
+  onCreate,
+  onDelete,
+  onRestore,
   initialView = "table",
   initialTab = "all",
   initialFilters,
@@ -164,9 +224,30 @@ export function NotesHub({
   const [filters, setFilters] = React.useState<NotesHubFilters>(() => ({ ...NO_FILTERS, ...initialFilters }));
   const [query, setQuery] = React.useState("");
   const [sort, setSort] = React.useState<{ by: "updated" | "title"; dir: 1 | -1 }>({ by: "updated", dir: -1 });
-  const [cursor, setCursor] = React.useState<string | null>(null);
+  const [cursor, setCursor] = React.useState<string | null>(() => (start.some((n) => n.id === initialNoteId) ? (initialNoteId as string) : null));
+  const [draft, setDraft] = React.useState<Draft | null>(() => {
+    const n = start.find((x) => x.id === initialNoteId);
+    return n ? toDraft(n) : null;
+  });
+  const [status, setStatus] = React.useState<"idle" | "saving" | "saved">("idle");
+  const [big, setBig] = React.useState(false);
+  const [toast, setToast] = React.useState<{ id: number; text: string; undo?: () => void } | null>(null);
   const root = React.useRef<HTMLDivElement>(null);
   const search = React.useRef<HTMLInputElement>(null);
+  const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The latest notes and draft, for saves that run after typing stops.
+  const live = React.useRef({ draft, notes });
+  React.useEffect(() => {
+    live.current = { draft, notes };
+  });
+  React.useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+  React.useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   React.useEffect(() => {
     if (!cursor) return;
@@ -177,7 +258,112 @@ export function NotesHub({
     setNotes((all) => all.map((n) => (n.id === id ? { ...n, ...change } : n)));
     emit(onUpdate, id, change);
   };
-  const pin = (n: HubNote) => patch(n.id, { pinned: !n.pinned });
+  const pin = (n: HubNote) => {
+    patch(n.id, { pinned: !n.pinned });
+    if (draft?.id === n.id) setDraft({ ...draft, pinned: !n.pinned });
+  };
+  const say = (text: string, undo?: () => void) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo }));
+
+  /** Writes a draft into the list: the first save creates the note, later ones send what changed. */
+  const commit = (d: Draft) => {
+    timer.current = null;
+    const was = live.current.notes.find((n) => n.id === d.id);
+    const title = d.title.trim();
+    if (!was) {
+      if (!title && !d.body.trim()) return setStatus("idle");
+      const note: HubNote = { author: you, body: d.body, id: d.id, kind: d.kind, pinned: d.pinned, record: d.record, title: title || "Untitled", updated: now };
+      setNotes((all) => [note, ...all]);
+      emit(onCreate, note);
+      onOpenNote?.(note.id);
+    } else {
+      const change: NotePatch = {};
+      if ((title || "Untitled") !== was.title) change.title = title || "Untitled";
+      if (d.body !== was.body) change.body = d.body;
+      if (d.kind !== was.kind) change.kind = d.kind;
+      if ((d.record?.id ?? null) !== (was.record?.id ?? null)) change.record = d.record;
+      if (Object.keys(change).length) patch(d.id, { ...change, updated: now });
+    }
+    setStatus("saved");
+  };
+  /** Saves now whatever is waiting to be saved. */
+  const flush = () => {
+    if (!timer.current) return;
+    clearTimeout(timer.current);
+    const d = live.current.draft;
+    if (d) commit(d);
+  };
+  const edit = (change: Partial<Draft>) => {
+    // The latest draft, not this render's: an undo can run after more typing.
+    const base = live.current.draft;
+    if (!base) return;
+    const next = { ...base, ...change };
+    live.current.draft = next;
+    setDraft(next);
+    setStatus("saving");
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => commit(next), SAVE_AFTER);
+  };
+
+  const openNote = (n: HubNote) => {
+    flush();
+    setCursor(n.id);
+    if (draft?.id !== n.id) {
+      setDraft(toDraft(n));
+      setStatus("idle");
+      onOpenNote?.(n.id);
+    }
+  };
+  const newNote = () => {
+    flush();
+    const one = filters.records.length === 1 ? linkedById(filters.records[0]) : null;
+    const kind = filters.kinds.length === 1 ? (filters.kinds[0] as NoteKind) : "meeting";
+    setDraft({ body: "", id: `n-${crypto.randomUUID().slice(0, 8)}`, kind, pinned: false, record: one, title: "" });
+    setStatus("idle");
+    if (draft) onOpenNote?.(null);
+  };
+  const closeEditor = () => {
+    flush();
+    const saved = draft && live.current.notes.some((n) => n.id === draft.id);
+    setDraft(null);
+    setBig(false);
+    if (saved) onOpenNote?.(null);
+    requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
+  };
+  const remove = (n: HubNote) => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    const at = notes.findIndex((x) => x.id === n.id);
+    setNotes((all) => all.filter((x) => x.id !== n.id));
+    emit(onDelete, n.id);
+    if (draft?.id === n.id) {
+      setDraft(null);
+      onOpenNote?.(null);
+      requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
+    }
+    if (cursor === n.id) setCursor(null);
+    say("Note deleted", () => {
+      setNotes((all) => [...all.slice(0, at), n, ...all.slice(at)]);
+      emit(onRestore, n);
+    });
+  };
+  /** Deletes what the editor holds: the note, or a new one that was never saved. */
+  const discard = () => {
+    if (!draft) return;
+    const n = notes.find((x) => x.id === draft.id);
+    if (n) return remove({ ...n, body: draft.body, kind: draft.kind, record: draft.record, title: draft.title.trim() || n.title });
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    setDraft(null);
+    requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
+  };
+  const applyTemplate = (t: NoteTemplate) => {
+    if (!draft) return;
+    const before = { body: draft.body, kind: draft.kind, title: draft.title };
+    const title = draft.title.trim() ? draft.title : t.title.replace("{record}", draft.record?.name ?? "").replace(/[:\s]+$|\s+with\s*$/, "").trim();
+    edit({ body: t.body, kind: t.kind, title });
+    const id = draft.id;
+    if (before.body.trim()) say(`${t.name} applied`, () => live.current.draft?.id === id && edit(before));
+  };
 
   const filter = (next: NotesHubFilters) => {
     setFilters(next);
@@ -211,11 +397,13 @@ export function NotesHub({
   const linked = [...new Map(notes.filter((n) => n.record).map((n) => [n.record?.id ?? "", n.record as NoteRecord])).values()].toSorted((a, b) => a.name.localeCompare(b.name));
   const anyFilter = filters.kinds.length + filters.authors.length + filters.records.length > 0;
   const cursorNote = notes.find((n) => n.id === cursor);
+  const linkedById = (id: string | undefined) => records.find((r) => r.id === id) ?? notes.find((n) => n.record?.id === id)?.record ?? null;
 
   const onKey = (e: React.KeyboardEvent) => {
     if (!(e.target instanceof Node) || !root.current?.contains(e.target)) return;
     if (e.key === "Escape") {
       if (isTyping(e.target)) return (e.target as HTMLElement).blur();
+      if (draft) return closeEditor();
       if (query) return setQuery("");
       return setCursor(null);
     }
@@ -229,9 +417,20 @@ export function NotesHub({
       if (!shown.length) return;
       const i = cursor ? shown.findIndex((n) => n.id === cursor) : -1;
       const down = k === "j" || k === "ArrowDown";
-      setCursor(shown[i < 0 ? 0 : down ? Math.min(shown.length - 1, i + 1) : Math.max(0, i - 1)]?.id ?? null);
+      const next = shown[i < 0 ? 0 : down ? Math.min(shown.length - 1, i + 1) : Math.max(0, i - 1)];
+      // With the editor open, it follows the cursor.
+      if (next && draft) openNote(next);
+      else setCursor(next?.id ?? null);
     } else if (k === "p" && cursorNote) {
       pin(cursorNote);
+    } else if ((k === "Enter" || k === "o" || k === "e") && cursorNote) {
+      e.preventDefault();
+      openNote(cursorNote);
+    } else if (k === "n") {
+      e.preventDefault();
+      newNote();
+    } else if ((k === "Backspace" || k === "Delete") && cursorNote) {
+      remove(cursorNote);
     } else if (k === "v") {
       pickView(view === "table" ? "cards" : "table");
     }
@@ -340,6 +539,9 @@ export function NotesHub({
               </motion.span>
             )}
           </AnimatePresence>
+          <Button onClick={newNote} size="sm">
+            <PlusIcon variant="stroke" /> New note
+          </Button>
           <SegmentedControl aria-label="View" onValueChange={(v) => v && pickView(v as NotesHubView)} value={view}>
             <SegmentedControlItem aria-label="Table" size="sm" value="table">
               <ListIcon className="size-3.5" />
@@ -404,7 +606,7 @@ export function NotesHub({
                       initial={reduce ? false : { opacity: 0 }}
                       key={n.id}
                       layout={reduce ? false : "position"}
-                      onClick={() => setCursor(n.id)}
+                      onClick={() => openNote(n)}
                       transition={{ duration: duration.base, ease: ease.out }}
                     >
                       <td className="py-2 pl-4 pr-4">
@@ -458,7 +660,7 @@ export function NotesHub({
                     initial={reduce ? false : { opacity: 0, scale: 0.98 }}
                     key={n.id}
                     layout={reduce ? false : "position"}
-                    onClick={() => setCursor(n.id)}
+                    onClick={() => openNote(n)}
                     transition={reduce ? { duration: 0 } : spring.snappy}
                   >
                     <header className="flex items-center gap-1.5 text-muted-foreground text-xs">
@@ -497,11 +699,394 @@ export function NotesHub({
         </span>
         <span className="ml-auto hidden items-center gap-1 sm:flex">
           <Kbd>J</Kbd>
-          <Kbd>K</Kbd> move <Kbd>P</Kbd> pin <Kbd>V</Kbd> view
+          <Kbd>K</Kbd> move <Kbd>↵</Kbd> open <Kbd>P</Kbd> pin <Kbd>V</Kbd> view
         </span>
       </footer>
+
+      <AnimatePresence>
+        {draft && (
+          <NoteEditor
+            big={big}
+            draft={draft}
+            onClose={closeEditor}
+            onDelete={discard}
+            onEdit={edit}
+            onPin={() => {
+              const n = notes.find((x) => x.id === draft.id);
+              if (n) pin(n);
+              else setDraft({ ...draft, pinned: !draft.pinned });
+            }}
+            onTemplate={applyTemplate}
+            onToggleSize={() => setBig((b) => !b)}
+            people={staff}
+            records={records}
+            reduce={!!reduce}
+            saved={notes.some((n) => n.id === draft.id)}
+            status={status}
+            templates={templates}
+            updated={notes.find((n) => n.id === draft.id)?.updated}
+            now={now}
+            you={you}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            animate={{ opacity: 1, y: 0 }}
+            className="absolute bottom-12 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-lg border bg-popover px-3 py-1.5 text-sm whitespace-nowrap shadow-md"
+            exit={{ opacity: 0, transition: { duration: duration.fast }, y: 6 }}
+            initial={reduce ? false : { opacity: 0, y: 6 }}
+            key={toast.id}
+            role="status"
+            transition={{ duration: duration.base, ease: ease.out }}
+          >
+            {toast.text}
+            {toast.undo && (
+              <button
+                className="font-medium text-primary hover:underline"
+                onClick={() => {
+                  toast.undo?.();
+                  setToast(null);
+                }}
+                type="button"
+              >
+                Undo
+              </button>
+            )}
+            <button aria-label="Dismiss" className="text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
+              <XIcon className="size-3" variant="stroke" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
+}
+
+function toDraft(n: HubNote): Draft {
+  return { body: n.body, id: n.id, kind: n.kind, pinned: !!n.pinned, record: n.record ?? null, title: n.title };
+}
+
+/** The "@word" being typed just before the caret, if any. */
+function mentionAt(text: string, caret: number) {
+  const m = text.slice(0, caret).match(/(^|\s)@([^\s@]{0,24})$/);
+  return m ? { query: m[2], start: caret - m[2].length - 1 } : null;
+}
+
+/**
+ * The floating editor: title, kind, record, a body where "- " starts a
+ * bullet that Enter carries on, and @ mentions records and people.
+ * Templates fill in the outline. Saves itself a moment after typing
+ * stops, and says so.
+ */
+function NoteEditor({
+  draft,
+  big,
+  status,
+  saved,
+  updated,
+  now,
+  you,
+  records,
+  people,
+  templates,
+  reduce,
+  onEdit,
+  onPin,
+  onTemplate,
+  onDelete,
+  onToggleSize,
+  onClose,
+}: {
+  draft: Draft;
+  big: boolean;
+  status: "idle" | "saving" | "saved";
+  saved: boolean;
+  updated?: string;
+  now: string;
+  you: string;
+  records: NoteRecord[];
+  people: string[];
+  templates: NoteTemplate[];
+  reduce: boolean;
+  onEdit: (change: Partial<Draft>) => void;
+  onPin: () => void;
+  onTemplate: (t: NoteTemplate) => void;
+  onDelete: () => void;
+  onToggleSize: () => void;
+  onClose: () => void;
+}) {
+  const body = React.useRef<HTMLTextAreaElement>(null);
+  const [mention, setMention] = React.useState<Mention | null>(null);
+  const kind = NOTE_KINDS.find((k) => k.id === draft.kind) ?? NOTE_KINDS[0];
+  const KindIcon = kind.icon;
+  const options = draft.record && !records.some((r) => r.id === draft.record?.id) ? [draft.record, ...records] : records;
+
+  const suggestions = mention
+    ? [
+        ...records.map((r) => ({ id: r.id, name: r.name, record: r as NoteRecord | null })),
+        ...people.map((p) => ({ id: `p-${p}`, name: p, record: null as NoteRecord | null })),
+      ]
+        .filter((x) => x.name.toLowerCase().includes(mention.query.toLowerCase()))
+        .slice(0, 6)
+    : [];
+
+  /** Replaces the text and puts the caret where it belongs once React has drawn it. */
+  const write = (text: string, caret: number, change: Partial<Draft> = {}) => {
+    onEdit({ body: text, ...change });
+    requestAnimationFrame(() => {
+      body.current?.setSelectionRange(caret, caret);
+    });
+  };
+  const pick = (s: { name: string; record: NoteRecord | null }) => {
+    if (!mention || !body.current) return;
+    const caret = body.current.selectionStart;
+    const text = `${draft.body.slice(0, mention.start)}@${s.name} ${draft.body.slice(caret)}`;
+    write(text, mention.start + s.name.length + 2, s.record && !draft.record ? { record: s.record } : {});
+    setMention(null);
+  };
+  const track = (el: HTMLTextAreaElement) => {
+    const m = mentionAt(el.value, el.selectionStart);
+    setMention(m ? { ...m, active: 0 } : null);
+  };
+  /** Starts or ends a bullet on the line the caret is on. */
+  const toggleBullet = () => {
+    const el = body.current;
+    if (!el) return;
+    const caret = el.selectionStart;
+    const lineStart = draft.body.lastIndexOf("\n", caret - 1) + 1;
+    const on = /^[-•*] /.test(draft.body.slice(lineStart));
+    const text = on ? draft.body.slice(0, lineStart) + draft.body.slice(lineStart + 2) : `${draft.body.slice(0, lineStart)}- ${draft.body.slice(lineStart)}`;
+    write(text, Math.max(lineStart, caret + (on ? -2 : 2)));
+    el.focus();
+  };
+  const insertAt = () => {
+    const el = body.current;
+    if (!el) return;
+    const caret = el.selectionStart;
+    const before = draft.body.slice(0, caret);
+    const lead = before && !/\s$/.test(before) ? " @" : "@";
+    write(before + lead + draft.body.slice(caret), caret + lead.length);
+    setMention({ active: 0, query: "", start: caret + lead.length - 1 });
+    el.focus();
+  };
+
+  const onBodyKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mention && suggestions.length) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const step = e.key === "ArrowDown" ? 1 : -1;
+        return setMention({ ...mention, active: (mention.active + step + suggestions.length) % suggestions.length });
+      }
+      if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        const s = suggestions[mention.active];
+        return s && pick(s);
+      }
+    }
+    if (e.key === "Escape" && mention) {
+      e.stopPropagation();
+      return setMention(null);
+    }
+    if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
+      const el = e.currentTarget;
+      const caret = el.selectionStart;
+      if (caret !== el.selectionEnd) return;
+      const lineStart = draft.body.lastIndexOf("\n", caret - 1) + 1;
+      const line = draft.body.slice(lineStart, caret);
+      const marker = line.match(/^([-•*]) /);
+      if (!marker) return;
+      e.preventDefault();
+      // Enter on an empty bullet ends the list; on a filled one it starts the next bullet.
+      if (line.trim() === marker[1]) write(draft.body.slice(0, lineStart) + draft.body.slice(caret), lineStart);
+      else write(`${draft.body.slice(0, caret)}\n${marker[1]} ${draft.body.slice(caret)}`, caret + 3);
+    }
+  };
+
+  return (
+    <motion.section
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      aria-label={draft.title || "New note"}
+      className={cn(
+        "absolute z-30 flex origin-bottom-right flex-col overflow-hidden rounded-xl border bg-popover shadow-lg",
+        big ? "inset-3" : "right-3 bottom-3 h-[min(34rem,calc(100%-1.5rem))] w-[min(30rem,calc(100%-1.5rem))]",
+      )}
+      exit={{ opacity: 0, scale: 0.98, transition: { duration: duration.fast }, y: 8 }}
+      initial={reduce ? false : { opacity: 0, scale: 0.98, y: 8 }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          onClose();
+        }
+      }}
+      transition={{ duration: duration.base, ease: ease.out }}
+    >
+      <header className="flex items-center gap-1 border-b px-2 py-1.5">
+        <Menu>
+          <MenuTrigger render={<Button size="sm" variant="ghost" />}>
+            <KindIcon className="size-3.5" /> {kind.label}
+          </MenuTrigger>
+          <MenuContent>
+            <MenuRadioGroup onValueChange={(v) => onEdit({ kind: v as NoteKind })} value={draft.kind}>
+              {NOTE_KINDS.map((k) => (
+                <MenuRadioItem key={k.id} value={k.id}>
+                  <k.icon className="size-3.5" /> {k.label}
+                </MenuRadioItem>
+              ))}
+            </MenuRadioGroup>
+          </MenuContent>
+        </Menu>
+        <Combobox onValueChange={(v) => onEdit({ record: typeof v === "string" ? (options.find((r) => r.id === v) ?? null) : null })} value={draft.record?.id ?? null}>
+          <ComboboxInput aria-label="Linked to" className="h-7 w-44 max-sm:w-32" placeholder="Link a record" showClear />
+          <ComboboxContent>
+            <ComboboxEmpty>No record matches.</ComboboxEmpty>
+            <ComboboxList>
+              {options.map((r) => {
+                const Icon = NOTE_RECORD_ICON[r.kind];
+                return (
+                  <ComboboxItem key={r.id} label={r.name} value={r.id}>
+                    <Icon className="size-3.5 text-muted-foreground" />
+                    <span className="truncate">{r.name}</span>
+                  </ComboboxItem>
+                );
+              })}
+            </ComboboxList>
+          </ComboboxContent>
+        </Combobox>
+        <span aria-live="polite" className="ml-auto flex items-center gap-1 px-1 text-muted-foreground text-xs tabular-nums">
+          <ContentSwap id={status}>
+            {status === "saving" ? (
+              "Saving…"
+            ) : status === "saved" || saved ? (
+              <span className="flex items-center gap-1">
+                <CheckIcon className="size-3" variant="stroke" /> {status === "saved" ? "Saved" : updated ? noteTime(updated, now) : ""}
+              </span>
+            ) : null}
+          </ContentSwap>
+        </span>
+        <Button aria-label={draft.pinned ? "Unpin" : "Pin"} aria-pressed={draft.pinned} className={draft.pinned ? "text-primary" : "text-muted-foreground"} onClick={onPin} size="icon-xs" variant="ghost">
+          <PinIcon />
+        </Button>
+        <Button aria-label={big ? "Make smaller" : "Make bigger"} className="text-muted-foreground max-sm:hidden" onClick={onToggleSize} size="icon-xs" variant="ghost">
+          {big ? <MinimizeIcon /> : <MaximizeIcon />}
+        </Button>
+        <Button aria-label="Delete note" className="text-muted-foreground" onClick={onDelete} size="icon-xs" variant="ghost">
+          <Trash2Icon />
+        </Button>
+        <Button aria-label="Close" className="text-muted-foreground" onClick={onClose} size="icon-xs" variant="ghost">
+          <XIcon variant="stroke" />
+        </Button>
+      </header>
+
+      <ContentSwap className="flex min-h-0 flex-1 flex-col" id={draft.id}>
+        <div className={cn("flex min-h-0 flex-1 flex-col gap-1 px-4 pt-4", big && "mx-auto w-full max-w-2xl")}>
+          <input
+            aria-label="Title"
+            className="bg-transparent font-semibold text-lg tracking-tight outline-none placeholder:text-muted-foreground/60"
+            onChange={(e) => onEdit({ title: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || (e.key === "ArrowDown" && e.currentTarget.selectionStart === e.currentTarget.value.length)) {
+                e.preventDefault();
+                body.current?.focus();
+              }
+            }}
+            placeholder="Title"
+            ref={draft.title ? undefined : focusOnMount}
+            value={draft.title}
+          />
+          <p className="flex items-center gap-1.5 text-muted-foreground text-xs">
+            <GradientAvatar name={you} size="xs" />
+            {draft.record && (
+              <>
+                <span aria-hidden>·</span>
+                <GradientAvatar name={draft.record.name} shape="square" size="xs" />
+                <span className="truncate">{draft.record.name}</span>
+              </>
+            )}
+          </p>
+          <textarea
+            aria-label="Note"
+            className="min-h-0 flex-1 resize-none bg-transparent py-3 text-sm leading-relaxed outline-none placeholder:text-muted-foreground/60"
+            onBlur={() => setMention(null)}
+            onChange={(e) => {
+              onEdit({ body: e.target.value });
+              track(e.currentTarget);
+            }}
+            onClick={(e) => track(e.currentTarget)}
+            onKeyDown={onBodyKey}
+            placeholder="Write, or pick a template"
+            ref={body}
+            value={draft.body}
+          />
+        </div>
+      </ContentSwap>
+
+      <AnimatePresence>
+        {mention && suggestions.length > 0 && (
+          <motion.div
+            animate={{ opacity: 1, y: 0 }}
+            aria-label="Mention"
+            className="surface-popup absolute inset-x-3 bottom-13 z-10 flex max-h-56 flex-col overflow-y-auto p-1"
+            exit={{ opacity: 0, transition: { duration: duration.instant } }}
+            initial={reduce ? false : { opacity: 0, y: 4 }}
+            role="listbox"
+            transition={{ duration: duration.fast, ease: ease.out }}
+          >
+            {suggestions.map((x, i) => (
+              <div
+                aria-selected={i === mention.active}
+                className={cn("item-row w-full cursor-pointer", i === mention.active && "bg-accent")}
+                key={x.id}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  pick(x);
+                }}
+                role="option"
+                tabIndex={-1}
+              >
+                <GradientAvatar name={x.name} shape={x.record ? "square" : "circle"} size="xs" />
+                <span className="min-w-0 flex-1 truncate">{x.name}</span>
+                {x.record && React.createElement(NOTE_RECORD_ICON[x.record.kind], { className: "size-3.5 text-muted-foreground" })}
+              </div>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <footer className="flex items-center gap-1 border-t px-2 py-1.5">
+        <Menu>
+          <MenuTrigger render={<Button size="sm" variant="ghost" />}>
+            <FileTextIcon className="size-3.5" /> Template
+          </MenuTrigger>
+          <MenuContent>
+            {templates.map((t) => {
+              const Icon = NOTE_KINDS.find((k) => k.id === t.kind)?.icon ?? FileTextIcon;
+              return (
+                <MenuItem key={t.id} onSelect={() => onTemplate(t)}>
+                  <Icon /> {t.name}
+                </MenuItem>
+              );
+            })}
+          </MenuContent>
+        </Menu>
+        <Button aria-label="Bullet" className="text-muted-foreground" onClick={toggleBullet} onMouseDown={(e) => e.preventDefault()} size="icon-sm" variant="ghost">
+          <ListIcon />
+        </Button>
+        <Button aria-label="Mention" className="text-muted-foreground" onClick={insertAt} onMouseDown={(e) => e.preventDefault()} size="icon-sm" variant="ghost">
+          <AtSignIcon />
+        </Button>
+        <span className="ml-auto flex items-center gap-1 pr-1 text-muted-foreground text-xs max-sm:hidden">
+          <Kbd>Esc</Kbd> close
+        </span>
+      </footer>
+    </motion.section>
+  );
+}
+
+function focusOnMount(el: HTMLInputElement | null) {
+  el?.focus({ preventScroll: true });
 }
 
 /** A note's body as it reads: paragraphs and bullets. */

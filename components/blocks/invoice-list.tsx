@@ -622,7 +622,7 @@ export function InvoiceList({
                 </EmptyHeader>
                 {onNew && (
                   <EmptyContent>
-                    <Button onClick={onNew} size="sm">
+                    <Button onClick={onNew} size="sm" variant="outline">
                       <PlusIcon className="size-3.5" />
                       New invoice
                     </Button>

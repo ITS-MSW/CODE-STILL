@@ -638,7 +638,7 @@ export function MemberDirectory({
                 <TagInput onValueChange={(tags) => commit(list.map((x) => (x.id === peeked.id ? { ...x, tags } : x)))} placeholder="Add a tag" value={peeked.tags} />
               </div>
               <div className="mt-auto flex items-center gap-2">
-                <Button className="flex-1" onClick={() => onOpen?.(peeked.id)} size="sm">
+                <Button className="flex-1" onClick={() => onOpen?.(peeked.id)} size="sm" variant="outline">
                   <PanelRightIcon className="size-3.5" /> Open profile
                 </Button>
                 <span className="flex items-center gap-1 text-muted-foreground text-xs">

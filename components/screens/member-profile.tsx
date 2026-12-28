@@ -40,6 +40,14 @@ export interface RenewalSignal {
   tone: "good" | "bad";
   /** What to do about it. */
   action: string;
+  /** The next step was ticked off, as onSignalToggle reported it. */
+  done?: boolean;
+}
+
+/** The desk count offered at renewal, as onResizeOffer reports it. */
+export interface ResizeOffer {
+  desks: number;
+  monthly: number;
 }
 
 export type ActivityKind = "invoice" | "ticket" | "booking" | "email" | "note" | "visit";
@@ -56,15 +64,21 @@ export interface MemberProfileProps {
   desks: { paid: number; used: number };
   /** Euros per desk per month. */
   deskPrice: number;
-  people: { name: string; role: string; seen: string }[];
+  /** active: false means the badge is paused, as onBadgeChange reported it. */
+  people: { name: string; role: string; seen: string; active?: boolean }[];
   renewal: { date: string; daysLeft: number };
   signals: RenewalSignal[];
-  invoices: { id: string; amount: string; due: string; status: "paid" | "late" | "open" }[];
+  /** reminded: a reminder went out, as onSendReminder reported it. */
+  invoices: { id: string; amount: string; due: string; status: "paid" | "late" | "open"; reminded?: boolean }[];
   card: { brand: string; last4: string; until: string; expired: boolean };
-  /** Newest first. An id lets a host match notes it pins; without one the position is used. */
-  activity: { id?: string; kind: ActivityKind; text: string; when: string }[];
+  /** Newest first. An id lets a host match notes it pins; without one the position is used. pinned and who restore what onPinNote and onAddNote reported. */
+  activity: { id?: string; kind: ActivityKind; text: string; when: string; pinned?: boolean; who?: string }[];
   tags: string[];
   checkIns: number[][];
+  /** The card update link was already sent (onSendCardLink, cleared by onSendCardLinkUndo). */
+  cardLinkSent?: boolean;
+  /** The renewal offer already holds this desk count, as onResizeOffer last reported it. */
+  resizeOffer?: ResizeOffer | null;
   /** Tab shown first, for restoring the view after a remount. */
   initialTab?: MemberProfileTab;
   /** A different tab was opened. */
@@ -90,13 +104,13 @@ export interface MemberProfileProps {
   /** A renewal signal's next step was ticked off or reopened, by its index in signals. */
   onSignalToggle?: (index: number, done: boolean) => void | Promise<void>;
   /** The renewal offer's desk count was set, or removed (null). */
-  onResizeOffer?: (offer: { desks: number; monthly: number } | null) => void | Promise<void>;
+  onResizeOffer?: (offer: ResizeOffer | null) => void | Promise<void>;
   className?: string;
 }
 
 export type MemberProfileTab = "overview" | "people" | "activity" | "billing";
 type Tab = MemberProfileTab;
-type Item = MemberProfileProps["activity"][number] & { id: string; pinned?: boolean; who?: string };
+type Item = MemberProfileProps["activity"][number] & { id: string };
 
 const BASE = 30;
 const KIND_ICON: Record<ActivityKind, typeof MailIcon> = { booking: CalendarIcon, email: MailIcon, invoice: CreditCardIcon, note: MessageSquareIcon, ticket: WrenchIcon, visit: StarIcon };
@@ -123,19 +137,21 @@ export function MemberProfile(props: MemberProfileProps) {
   const reduce = useReducedMotion();
   const [tab, setTabState] = React.useState<Tab>(props.initialTab ?? "overview");
   const [focus, setFocus] = React.useState<number | null>(null);
-  const [done, setDone] = React.useState<number[]>([]);
-  const [seats, setSeats] = React.useState(desks.paid);
-  const [offer, setOffer] = React.useState<string[]>([]);
+  const [done, setDone] = React.useState<number[]>(() => signals.flatMap((s, i) => (s.done ? [i] : [])));
+  const minSeats = Math.max(1, desks.used - 2);
+  // A stored offer outside the slider's range is clamped into it.
+  const [seats, setSeats] = React.useState(() => Math.min(desks.paid, Math.max(minSeats, props.resizeOffer?.desks ?? desks.paid)));
+  const [offer, setOffer] = React.useState<ResizeOffer | null>(props.resizeOffer ?? null);
   const [owner, setOwner] = React.useState(props.owner);
   const [tags, setTags] = React.useState(initialTags);
-  const [people, setPeople] = React.useState(() => props.people.map((p) => ({ ...p, active: true })));
+  const [people, setPeople] = React.useState(() => props.people.map((p) => ({ ...p, active: p.active ?? true })));
   const [primary, setPrimary] = React.useState(contact.name);
   const [who, setWho] = React.useState("");
   const [items, setItems] = React.useState<Item[]>(() => props.activity.map((a, i) => ({ ...a, id: a.id ?? `a${i}` })));
   const [kinds, setKinds] = React.useState<ActivityKind[]>([]);
   const [note, setNote] = React.useState("");
-  const [reminded, setReminded] = React.useState<string[]>([]);
-  const [cardSent, setCardSent] = React.useState(false);
+  const [reminded, setReminded] = React.useState<string[]>(() => invoices.filter((i) => i.reminded).map((i) => i.id));
+  const [cardSent, setCardSent] = React.useState(props.cardLinkSent ?? false);
   const [copied, setCopied] = React.useState(false);
   const [toast, setToast] = React.useState<{ id: number; text: string; undo?: () => void } | null>(null);
   const counter = React.useRef(0);
@@ -151,6 +167,7 @@ export function MemberProfile(props: MemberProfileProps) {
   const shownPeople = people.filter((p) => !who || `${p.name} ${p.role}`.toLowerCase().includes(who.toLowerCase()));
   const shownItems = items.filter((a) => !kinds.length || kinds.includes(a.kind)).toSorted((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
   const late = invoices.filter((i) => i.status === "late");
+  const unreminded = late.filter((i) => !reminded.includes(i.id)).length;
   // Ticking the next step counts as sending the link, and the other way round.
   const sent = cardSent || done.includes(1);
 
@@ -227,7 +244,7 @@ export function MemberProfile(props: MemberProfileProps) {
           Activity
         </SegmentedControlItem>
         <SegmentedControlItem size="sm" value="billing">
-          Billing {late.length > reminded.length && <span className="size-1.5 rounded-full bg-destructive" />}
+          Billing {unreminded > 0 && <span className="size-1.5 rounded-full bg-destructive" />}
         </SegmentedControlItem>
       </SegmentedControl>
 
@@ -317,7 +334,7 @@ export function MemberProfile(props: MemberProfileProps) {
 
               <section aria-label="Try a smaller plan" className="flex flex-col gap-3 rounded-xl border bg-card p-4">
                 <Field>
-                  <Slider format={{ maximumFractionDigits: 0 }} max={desks.paid} min={Math.max(1, desks.used - 2)} onValueChange={(v) => setSeats(typeof v === "number" ? v : (v[0] ?? desks.paid))} step={1} value={seats}>
+                  <Slider format={{ maximumFractionDigits: 0 }} max={desks.paid} min={minSeats} onValueChange={(v) => setSeats(typeof v === "number" ? v : (v[0] ?? desks.paid))} step={1} value={seats}>
                     <div className="flex items-center justify-between text-sm">
                       <FieldLabel>Try a smaller plan</FieldLabel>
                       <span className="flex items-baseline gap-1 tabular-nums">
@@ -332,10 +349,11 @@ export function MemberProfile(props: MemberProfileProps) {
                   {seats < desks.used && <span className="text-warning-foreground">fewer than the {desks.used} they use</span>}
                   <Button
                     className="ml-auto"
-                    disabled={seats === desks.paid || offer.includes(`${seats} desks for ${euro(seats * deskPrice)} a month`)}
+                    disabled={seats === desks.paid || offer?.desks === seats}
                     onClick={() => {
-                      setOffer((o) => [...o.filter((x) => !x.includes("desks for")), `${seats} desks for ${euro(seats * deskPrice)} a month`]);
-                      emit(onResizeOffer, { desks: seats, monthly: seats * deskPrice });
+                      const next = { desks: seats, monthly: seats * deskPrice };
+                      setOffer(next);
+                      emit(onResizeOffer, next);
                       markDone(0);
                       say(`Added ${seats} desks to the renewal offer`);
                     }}
@@ -583,21 +601,24 @@ export function MemberProfile(props: MemberProfileProps) {
               )}
             </ul>
             <AnimatePresence initial={false}>
-              {offer.length > 0 && (
+              {offer && (
                 <motion.div animate={{ height: "auto", opacity: 1 }} className="overflow-hidden" exit={{ height: 0, opacity: 0 }} initial={reduce ? false : { height: 0, opacity: 0 }} transition={{ duration: duration.base, ease: ease.out }}>
                   <div className="mt-1 rounded-lg bg-primary/5 p-2.5 text-xs">
                     <p className="font-medium">Renewal offer</p>
-                    {offer.map((o) => (
-                      <p className="flex items-center gap-1 text-muted-foreground" key={o}>
-                        {o}
-                        <button aria-label={`Remove ${o}`} className="ml-auto rounded p-0.5 hover:text-foreground" onClick={() => {
-                            setOffer((all) => all.filter((x) => x !== o));
-                            emit(onResizeOffer, null);
-                          }} type="button">
-                          <XIcon className="size-2.5" variant="stroke" />
-                        </button>
-                      </p>
-                    ))}
+                    <p className="flex items-center gap-1 text-muted-foreground tabular-nums">
+                      {offer.desks} desks for {euro(offer.monthly)} a month
+                      <button
+                        aria-label="Remove from the renewal offer"
+                        className="ml-auto rounded p-0.5 hover:text-foreground"
+                        onClick={() => {
+                          setOffer(null);
+                          emit(onResizeOffer, null);
+                        }}
+                        type="button"
+                      >
+                        <XIcon className="size-2.5" variant="stroke" />
+                      </button>
+                    </p>
                   </div>
                 </motion.div>
               )}
@@ -668,7 +689,7 @@ export function MemberProfile(props: MemberProfileProps) {
               {copied ? <CheckIcon className="size-3.5 text-success" variant="stroke" /> : <CopyIcon className="size-3.5" />}
             </Button>
           </section>
-          {late.length > reminded.length && tab !== "billing" && (
+          {unreminded > 0 && tab !== "billing" && (
             <button className="focus-ring flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-left text-sm" onClick={() => setTab("billing")} type="button">
               <CircleAlertIcon className="size-4 shrink-0 text-destructive" />
               {late.length} late invoice{late.length === 1 ? "" : "s"}. Open billing.

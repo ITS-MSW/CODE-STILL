@@ -63,7 +63,9 @@ export const calendarDayClass = cn(
   "focus-ring relative size-8 cursor-pointer rounded-md p-0 text-center align-middle text-sm tabular-nums transition-colors duration-(--duration-fast)",
   "hover:bg-accent data-outside:text-subtle-foreground data-today:font-semibold data-today:text-highlight",
   "data-selected:bg-primary data-selected:text-primary-foreground data-selected:hover:bg-primary",
+  // Inside a picked range only the ends are solid; the days between take the soft selection tint.
   "data-range-middle:rounded-none data-range-middle:bg-accent data-range-middle:text-foreground",
+  "data-range-middle:data-selected:bg-selected data-range-middle:data-selected:text-foreground data-range-middle:data-selected:hover:bg-selected",
   "data-range-start:rounded-e-none data-range-end:rounded-s-none data-[range-start][data-range-end]:rounded-md",
   "data-preview:bg-accent data-disabled:pointer-events-none data-disabled:opacity-40 data-unavailable:line-through data-unavailable:opacity-50",
 );

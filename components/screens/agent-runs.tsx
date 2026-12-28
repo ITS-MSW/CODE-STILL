@@ -78,6 +78,22 @@ export interface AgentRunsProps {
   incoming?: AgentRun[];
   /** Called with the email as approved, edits included. Resolve when sent. */
   onApprove: (draft: Draft) => Promise<void>;
+  /** Agent showing on first render. */
+  initialAgentId?: string;
+  /** Run open on first render. */
+  initialRunId?: string;
+  /** Agents that start paused, by id. */
+  initialPaused?: Record<string, boolean>;
+  /** Fires when another agent is picked. */
+  onSelectAgent?: (agentId: string) => void;
+  /** Fires when a run is opened. */
+  onSelectRun?: (runId: string) => void;
+  /** Fires when a run starts: Run now, Run again, Retry, or a live run arriving. */
+  onRunStart?: (run: AgentRun) => void;
+  /** Fires as a run moves on or stops: each step reached, a gate, done, failed, cancelled or skipped. */
+  onRunUpdate?: (runId: string, patch: Pick<AgentRun, "status"> & Partial<Pick<AgentRun, "reached">>) => void;
+  /** Fires when an agent is paused or resumed. */
+  onPause?: (agentId: string, paused: boolean) => void;
   className?: string;
 }
 
@@ -117,14 +133,30 @@ const clock = () => new Date().toLocaleTimeString("en-GB", { hour: "2-digit", mi
  * approve. Retry a failed run, cancel a running one, run an agent now or
  * pause it.
  */
-export function AgentRuns({ agents, runs: initial, incoming = NONE, onApprove, className }: AgentRunsProps) {
+export function AgentRuns({
+  agents,
+  runs: initial,
+  incoming = NONE,
+  onApprove,
+  initialAgentId,
+  initialRunId,
+  initialPaused,
+  onSelectAgent,
+  onSelectRun,
+  onRunStart,
+  onRunUpdate,
+  onPause,
+  className,
+}: AgentRunsProps) {
   const reduce = useReducedMotion();
   const [runs, setRuns] = React.useState(initial);
-  const [agentId, setAgentId] = React.useState(initial.find((r) => r.status === "waiting")?.agent ?? agents[0]?.id ?? "");
-  const [runId, setRunId] = React.useState<string | undefined>(initial.find((r) => r.status === "waiting")?.id);
+  const [agentId, setAgentId] = React.useState(
+    () => initialAgentId ?? initial.find((r) => r.id === initialRunId)?.agent ?? initial.find((r) => r.status === "waiting")?.agent ?? agents[0]?.id ?? "",
+  );
+  const [runId, setRunId] = React.useState<string | undefined>(initialRunId ?? (initialAgentId ? undefined : initial.find((r) => r.status === "waiting")?.id));
   const [filter, setFilter] = React.useState<RunStatus | "all">("all");
   const [query, setQuery] = React.useState("");
-  const [paused, setPaused] = React.useState<Record<string, boolean>>({});
+  const [paused, setPaused] = React.useState<Record<string, boolean>>(initialPaused ?? {});
   const [drafts, setDrafts] = React.useState<Record<string, Draft>>({});
   const [editing, setEditing] = React.useState(false);
   const [open, setOpen] = React.useState<string | null>(null);
@@ -133,11 +165,21 @@ export function AgentRuns({ agents, runs: initial, incoming = NONE, onApprove, c
   const pausedRef = React.useRef(paused);
   const counter = React.useRef(0);
 
+  // Timers fire long after render, so they reach the host through the latest callbacks.
+  const hooks = React.useRef({ onRunStart, onRunUpdate });
+  React.useEffect(() => {
+    hooks.current = { onRunStart, onRunUpdate };
+  });
+
   React.useEffect(() => {
     pausedRef.current = paused;
   }, [paused]);
 
-  const patch = React.useCallback((id: string, p: Partial<AgentRun>) => setRuns((all) => all.map((r) => (r.id === id ? { ...r, ...p } : r))), []);
+  const patch = React.useCallback((id: string, p: Pick<AgentRun, "status"> & Partial<Pick<AgentRun, "reached">>) => {
+    setRuns((all) => all.map((r) => (r.id === id ? { ...r, ...p } : r)));
+    hooks.current.onRunUpdate?.(id, p);
+  }, []);
+  const advance = React.useCallback((id: string, reached: number) => setRuns((all) => all.map((r) => (r.id === id ? { ...r, reached } : r))), []);
 
   /** Plays a run's steps from `from` on, stopping at a gate. */
   const play = React.useCallback(
@@ -153,11 +195,19 @@ export function AgentRuns({ agents, runs: initial, incoming = NONE, onApprove, c
         }
         at += reduce ? 60 : Math.min(step.ms, 2400);
         const done = i === run.steps.length - 1;
-        list.push(setTimeout(() => patch(run.id, done ? { reached: i + 1, status: step.kind === "fail" ? "failed" : "done" } : { reached: i + 1 }), at));
+        list.push(
+          setTimeout(() => {
+            if (done) patch(run.id, { reached: i + 1, status: step.kind === "fail" ? "failed" : "done" });
+            else {
+              advance(run.id, i + 1);
+              hooks.current.onRunUpdate?.(run.id, { reached: i + 1, status: "running" });
+            }
+          }, at),
+        );
       }
       timers.current.set(run.id, list);
     },
-    [patch, reduce],
+    [advance, patch, reduce],
   );
 
   // Live runs arrive while you watch, unless their agent is paused.
@@ -169,6 +219,7 @@ export function AgentRuns({ agents, runs: initial, incoming = NONE, onApprove, c
           if (pausedRef.current[run.agent]) return;
           const live = { ...run, reached: 0, started: clock() };
           setRuns((r) => [live, ...r]);
+          hooks.current.onRunStart?.(live);
           play(live, 0);
         },
         6000 * (i + 1),
@@ -197,10 +248,12 @@ export function AgentRuns({ agents, runs: initial, incoming = NONE, onApprove, c
   const changed = run?.draft && draft ? draft.body.split("\n").filter((line, i) => line !== run.draft?.body.split("\n")[i]).length + (draft.subject !== run.draft.subject ? 1 : 0) : 0;
 
   const start = (template: AgentRun, title: string, steps = template.steps, trigger: RunTrigger = "manual") => {
-    const id = `run-${counter.current++}`;
+    const id = `run-${Date.now()}-${counter.current++}`;
     const fresh: AgentRun = { ...template, error: undefined, id, reached: 0, started: clock(), status: "running", steps, title, trigger };
     setRuns((all) => [fresh, ...all]);
+    onRunStart?.(fresh);
     setRunId(id);
+    onSelectRun?.(id);
     setFilter("all");
     play(fresh, 0);
   };
@@ -243,6 +296,7 @@ export function AgentRuns({ agents, runs: initial, incoming = NONE, onApprove, c
                 aria-current={agentId === a.id}
                 className="focus-ring flex min-w-0 flex-1 flex-col rounded text-left after:absolute after:inset-0"
                 onClick={() => {
+                  if (a.id !== agentId) onSelectAgent?.(a.id);
                   setAgentId(a.id);
                   setRunId(undefined);
                   setFilter("all");
@@ -286,7 +340,11 @@ export function AgentRuns({ agents, runs: initial, incoming = NONE, onApprove, c
             </div>
             <label className="flex items-center gap-2 text-muted-foreground text-xs">
               {paused[agent?.id ?? ""] ? "Paused" : "Active"}
-              <Switch aria-label={`Pause ${agent?.name}`} checked={!paused[agent?.id ?? ""]} onCheckedChange={(on) => agent && setPaused((p) => ({ ...p, [agent.id]: !on }))} />
+              <Switch aria-label={`Pause ${agent?.name}`} checked={!paused[agent?.id ?? ""]} onCheckedChange={(on) => {
+                  if (!agent) return;
+                  setPaused((p) => ({ ...p, [agent.id]: !on }));
+                  onPause?.(agent.id, !on);
+                }} />
             </label>
             <Button
               disabled={!!paused[agent?.id ?? ""] || !mine[0]}
@@ -332,6 +390,7 @@ export function AgentRuns({ agents, runs: initial, incoming = NONE, onApprove, c
                     <button
                       className={cn("focus-ring relative grid w-full grid-cols-[5.5rem_1fr_auto] items-center gap-3 overflow-hidden rounded-lg px-3 py-2 text-left", run?.id === r.id ? "bg-accent" : "hover:bg-accent/50")}
                       onClick={() => {
+                        if (r.id !== run?.id) onSelectRun?.(r.id);
                         setRunId(r.id);
                         setEditing(false);
                         setOpen(null);

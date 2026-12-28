@@ -37,6 +37,9 @@ export interface FlowNode {
   /** Where it starts on the canvas: column and row, from 0. */
   col: number;
   row: number;
+  /** Exact spot in canvas pixels once someone moved it; wins over col and row. */
+  x?: number;
+  y?: number;
   /** Next steps. A check has two, labelled. */
   to?: { node: string; label?: string }[];
 }
@@ -57,10 +60,32 @@ export interface FlowRun {
   test?: boolean;
 }
 
+export type FlowRunFilter = FlowRun["outcome"] | "all";
+
 export interface WorkflowReplayProps {
   name: string;
   nodes: FlowNode[];
   runs: FlowRun[];
+  /** Run replayed on first render. */
+  initialRunId?: string;
+  /** Run filter on first render. */
+  initialFilter?: FlowRunFilter;
+  /** Whether the workflow is on. Read once, then kept by the screen. */
+  enabled?: boolean;
+  /** Fires when the workflow is switched on or off. When set, the header shows the switch. */
+  onEnabledChange?: (enabled: boolean) => void;
+  /** Fires when another run is picked for replay. */
+  onSelectRun?: (runId: string) => void;
+  /** Fires when the run filter changes. */
+  onFilterChange?: (filter: FlowRunFilter) => void;
+  /** Fires when a step's new name is committed (blur or Enter). */
+  onRename?: (nodeId: string, title: string) => void;
+  /** Fires when a step is dropped somewhere new, by drag or arrow keys, in canvas pixels. */
+  onMove?: (nodeId: string, at: { x: number; y: number }) => void;
+  /** Fires when a failed run is retried, with the run as it now stands. */
+  onRetry?: (run: FlowRun) => void;
+  /** Fires when a test run is made, with the new run (it is added first in the list). */
+  onTestRun?: (run: FlowRun) => void;
   className?: string;
 }
 
@@ -83,26 +108,43 @@ const snap = (v: number) => Math.round(v / 8) * 8;
  * how often each path is taken, drag steps around, rename them, retry a
  * failed run from where it broke, or try your own answers in a test run.
  */
-export function WorkflowReplay({ name, nodes, runs: initial, className }: WorkflowReplayProps) {
+export function WorkflowReplay({
+  name,
+  nodes,
+  runs: initial,
+  initialRunId,
+  initialFilter = "all",
+  enabled: initialEnabled = true,
+  onEnabledChange,
+  onSelectRun,
+  onFilterChange,
+  onRename,
+  onMove,
+  onRetry,
+  onTestRun,
+  className,
+}: WorkflowReplayProps) {
   const reduce = useReducedMotion();
   const [runs, setRuns] = React.useState(initial);
-  const [runId, setRunId] = React.useState(initial[0]?.id);
+  const [runId, setRunId] = React.useState(initialRunId ?? initial[0]?.id);
+  const [enabled, setEnabled] = React.useState(initialEnabled);
   const [step, setStep] = React.useState(0);
   const [playing, setPlaying] = React.useState(true);
   const [zoom, setZoom] = React.useState(1);
   const [traffic, setTraffic] = React.useState(false);
-  const [pos, setPos] = React.useState(() => Object.fromEntries(nodes.map((n) => [n.id, { x: n.col * COL, y: n.row * ROW }])) as Record<string, { x: number; y: number }>);
+  const [pos, setPos] = React.useState(() => Object.fromEntries(nodes.map((n) => [n.id, { x: n.x ?? n.col * COL, y: n.y ?? n.row * ROW }])) as Record<string, { x: number; y: number }>);
   const [titles, setTitles] = React.useState<Record<string, string>>({});
   const [picked, setPicked] = React.useState<string | null>(null);
   const [tab, setTab] = React.useState("runs");
-  const [filter, setFilter] = React.useState<FlowRun["outcome"] | "all">("all");
+  const [filter, setFilterState] = React.useState<FlowRunFilter>(initialFilter);
   const [answers, setAnswers] = React.useState<Record<string, string>>(() =>
     Object.fromEntries(nodes.filter((n) => n.kind === "check").map((n) => [n.id, n.to?.[0]?.label ?? ""])),
   );
-  const drag = React.useRef<{ id: string; x: number; y: number; ox: number; oy: number; moved: boolean } | null>(null);
+  const drag = React.useRef<{ id: string; x: number; y: number; ox: number; oy: number; moved: boolean; at?: { x: number; y: number } } | null>(null);
   const pan = React.useRef<{ x: number; y: number; sl: number; st: number } | null>(null);
   const canvas = React.useRef<HTMLDivElement>(null);
-  const counter = React.useRef(0);
+  // The last name each step was saved under, so a blur without a change stays quiet.
+  const named = React.useRef<Record<string, string>>({});
 
   const current = runs.find((r) => r.id === runId) ?? runs[0];
   const path = current?.path ?? [];
@@ -136,7 +178,25 @@ export function WorkflowReplay({ name, nodes, runs: initial, className }: Workfl
   const shownRuns = runs.filter((r) => filter === "all" || r.outcome === filter);
   const node = picked ? byId.get(picked) : undefined;
 
+  const setFilter = (f: FlowRunFilter) => {
+    if (f === filter) return;
+    setFilterState(f);
+    onFilterChange?.(f);
+  };
+  const rename = (id: string) => {
+    const typed = titles[id];
+    if (typed === undefined) return;
+    const had = named.current[id] ?? byId.get(id)?.title ?? id;
+    const t = typed.trim();
+    // An empty name goes back to the one it had.
+    if (t !== typed || !t) setTitles((all) => ({ ...all, [id]: t || had }));
+    if (!t || t === had) return;
+    named.current[id] = t;
+    onRename?.(id, t);
+  };
+
   const open = (id: string) => {
+    if (id !== current?.id) onSelectRun?.(id);
     setRunId(id);
     setStep(0);
     setPlaying(true);
@@ -153,8 +213,9 @@ export function WorkflowReplay({ name, nodes, runs: initial, className }: Workfl
   };
   const retry = (r: FlowRun) => {
     if (!r.retry) return;
-    const fixed = [...r.path.slice(0, -1), ...r.retry];
-    setRuns((all) => all.map((x) => (x.id === r.id ? { ...x, error: undefined, outcome: "done", path: fixed, retry: undefined } : x)));
+    const fixed: FlowRun = { ...r, error: undefined, outcome: "done", path: [...r.path.slice(0, -1), ...r.retry], retry: undefined };
+    setRuns((all) => all.map((x) => (x.id === r.id ? fixed : x)));
+    onRetry?.(fixed);
     setStep(r.path.length - 1);
     setPlaying(true);
   };
@@ -166,11 +227,12 @@ export function WorkflowReplay({ name, nodes, runs: initial, className }: Workfl
       steps.push({ at: "Test", node: at.id, note: at.kind === "check" ? `Answered ${choice?.label ?? "?"}` : at.kind === "trigger" ? "Started by you" : "Would run" });
       at = choice ? byId.get(choice.node) : undefined;
     }
-    const id = `test-${counter.current++}`;
-    setRuns((all) => [{ at: "Now", id, label: `Test run ${counter.current}`, outcome: "done", path: steps, test: true }, ...all]);
+    const fresh: FlowRun = { at: "Now", id: `test-${Date.now()}`, label: `Test run ${runs.filter((r) => r.test).length + 1}`, outcome: "done", path: steps, test: true };
+    setRuns((all) => [fresh, ...all]);
+    onTestRun?.(fresh);
     setTab("runs");
     setFilter("all");
-    open(id);
+    open(fresh.id);
   };
   const zoomBy = (dir: 1 | -1) => setZoom((z) => ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(z) + dir))] ?? z);
 
@@ -198,6 +260,19 @@ export function WorkflowReplay({ name, nodes, runs: initial, className }: Workfl
             <h1 className="truncate font-semibold text-lg tracking-tight">{name}</h1>
             <p className="truncate text-muted-foreground text-sm">{current?.label}</p>
           </div>
+          {onEnabledChange && (
+            <div className="flex items-center gap-2 text-muted-foreground text-xs">
+              <span aria-hidden className="w-5">{enabled ? "On" : "Off"}</span>
+              <Switch
+                aria-label="Workflow on"
+                checked={enabled}
+                onCheckedChange={(on) => {
+                  setEnabled(on);
+                  onEnabledChange(on);
+                }}
+              />
+            </div>
+          )}
           <div className="flex items-center gap-2 text-muted-foreground text-xs">
             <span aria-hidden>Show traffic</span>
             <Switch aria-label="Show traffic" checked={traffic} onCheckedChange={setTraffic} />
@@ -312,7 +387,9 @@ export function WorkflowReplay({ name, nodes, runs: initial, className }: Workfl
                       const dy = event.key === "ArrowUp" ? -by : event.key === "ArrowDown" ? by : 0;
                       if (!dx && !dy) return;
                       event.preventDefault();
-                      setPos((all) => ({ ...all, [n.id]: { x: Math.max(0, p.x + dx), y: Math.max(0, p.y + dy) } }));
+                      const at = { x: Math.max(0, p.x + dx), y: Math.max(0, p.y + dy) };
+                      setPos((all) => ({ ...all, [n.id]: at }));
+                      if (at.x !== p.x || at.y !== p.y) onMove?.(n.id, at);
                     }}
                     onPointerDown={(event) => {
                       event.currentTarget.setPointerCapture(event.pointerId);
@@ -325,9 +402,13 @@ export function WorkflowReplay({ name, nodes, runs: initial, className }: Workfl
                       const dy = (event.clientY - d.y) / zoom;
                       if (!d.moved && Math.hypot(dx, dy) < 4) return;
                       d.moved = true;
-                      setPos((all) => ({ ...all, [n.id]: { x: Math.max(0, snap(d.ox + dx)), y: Math.max(0, snap(d.oy + dy)) } }));
+                      d.at = { x: Math.max(0, snap(d.ox + dx)), y: Math.max(0, snap(d.oy + dy)) };
+                      const at = d.at;
+                      setPos((all) => ({ ...all, [n.id]: at }));
                     }}
                     onPointerUp={() => {
+                      const d = drag.current;
+                      if (d?.at && (d.at.x !== d.ox || d.at.y !== d.oy)) onMove?.(n.id, d.at);
                       // Let the click see whether this was a drag, then forget it.
                       requestAnimationFrame(() => {
                         drag.current = null;
@@ -469,7 +550,15 @@ export function WorkflowReplay({ name, nodes, runs: initial, className }: Workfl
                 <p className="flex items-center gap-2 text-muted-foreground text-xs">
                   {React.createElement(ICON[node.kind], { className: "size-3.5", variant: "stroke" })} {KIND[node.kind]}
                 </p>
-                <Input aria-label="Step name" onChange={(e) => setTitles((t) => ({ ...t, [node.id]: e.target.value }))} value={titleOf(node.id)} />
+                <Input
+                  aria-label="Step name"
+                  onBlur={() => rename(node.id)}
+                  onChange={(e) => setTitles((t) => ({ ...t, [node.id]: e.target.value }))}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.currentTarget.blur();
+                  }}
+                  value={titleOf(node.id)}
+                />
                 {node.does && <p className="text-pretty text-muted-foreground text-sm">{node.does}</p>}
                 <dl className="grid grid-cols-2 gap-2 rounded-lg border bg-card p-3 text-xs tabular-nums">
                   <div>

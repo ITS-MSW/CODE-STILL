@@ -59,20 +59,48 @@ export interface AgentDecision {
   by: string;
   when: string;
   reason?: string;
+  /** The draft as approved, when someone edited it. */
+  draft?: string;
+  /** The changed value as approved, when someone edited it. */
+  value?: string;
 }
+
+/** Something an agent may do without asking. */
+export type AgentRule = { id: string; agent: string; action: string; label: string };
+export type AgentApprovalsView = "open" | "snoozed" | "decided";
 
 export interface AgentApprovalsProps {
   proposals: AgentProposal[];
   /** Proposals already decided today, by id. */
   decided?: AgentDecision[];
+  /** Proposals snoozed earlier, by id. */
+  snoozed?: string[];
+  /** Rules already in place. */
+  rules?: AgentRule[];
   /** Proposals that arrive while the screen is open. */
   incoming?: AgentProposal[];
+  /** Tab showing on first render. */
+  initialView?: AgentApprovalsView;
+  /** Fires when the Open, Snoozed or Decided tab changes. */
+  onViewChange?: (view: AgentApprovalsView) => void;
+  /** Fires when proposals are approved or rejected, by you or by a rule, one decision each with any edits. */
+  onDecide?: (decisions: AgentDecision[]) => void;
+  /** Fires when proposals are snoozed. */
+  onSnooze?: (ids: string[]) => void;
+  /** Fires when a snoozed proposal is brought back. */
+  onReopen?: (id: string) => void;
+  /** Fires when "Always allow" adds a rule (onDecide fires for what it approved). */
+  onRuleAdd?: (rule: AgentRule) => void;
+  /** Fires when a rule is removed. */
+  onRuleRemove?: (ruleId: string) => void;
+  /** Fires when Undo takes the last change back, with every decision, snooze and rule as they now stand. */
+  onUndo?: (state: { decided: AgentDecision[]; snoozed: string[]; rules: AgentRule[] }) => void;
   className?: string;
 }
 
 type Status = { status: "open" | "snoozed" | "approved" | "rejected"; by?: string; when?: string; reason?: string; seq?: number };
-type Rule = { id: string; agent: string; action: string; label: string };
-type View = "open" | "snoozed" | "decided";
+type Rule = AgentRule;
+type View = AgentApprovalsView;
 
 const RISK: Record<ProposalRisk, { dot: string; label: string; badge: string }> = {
   high: { badge: "bg-destructive/10 text-destructive", dot: "bg-destructive", label: "High risk" },
@@ -97,15 +125,33 @@ const focusEnd = (el: HTMLTextAreaElement | HTMLInputElement | null) => {
  * a batch, or let an agent do one kind of thing without asking: new
  * proposals that fit the rule are approved as they arrive.
  */
-export function AgentApprovals({ proposals, decided = NONE, incoming = NONE, className }: AgentApprovalsProps) {
+export function AgentApprovals({
+  proposals,
+  decided = NONE,
+  snoozed = NONE,
+  rules: initialRules = NONE,
+  incoming = NONE,
+  initialView = "open",
+  onViewChange,
+  onDecide,
+  onSnooze,
+  onReopen,
+  onRuleAdd,
+  onRuleRemove,
+  onUndo,
+  className,
+}: AgentApprovalsProps) {
   const reduce = useReducedMotion();
   const [list, setList] = React.useState(proposals);
-  const [st, setSt] = React.useState<Record<string, Status>>(() =>
-    Object.fromEntries(decided.map((d, i) => [d.id, { by: d.by, reason: d.reason, seq: i, status: d.verdict, when: d.when }])),
+  const [st, setSt] = React.useState<Record<string, Status>>(() => ({
+    ...Object.fromEntries(snoozed.map((id) => [id, { status: "snoozed", when: "Back at 21:00" } satisfies Status])),
+    ...Object.fromEntries(decided.map((d, i) => [d.id, { by: d.by, reason: d.reason, seq: i, status: d.verdict, when: d.when } satisfies Status])),
+  }));
+  const [edits, setEdits] = React.useState<Record<string, { draft?: string; value?: string }>>(() =>
+    Object.fromEntries(decided.filter((d) => d.draft !== undefined || d.value !== undefined).map((d) => [d.id, { draft: d.draft, value: d.value }])),
   );
-  const [edits, setEdits] = React.useState<Record<string, { draft?: string; value?: string }>>({});
-  const [rules, setRules] = React.useState<Rule[]>([]);
-  const [view, setView] = React.useState<View>("open");
+  const [rules, setRules] = React.useState<Rule[]>(initialRules);
+  const [view, setView] = React.useState<View>(initialView);
   const [agent, setAgent] = React.useState<string | null>(null);
   const [sort, setSort] = React.useState<"urgent" | "newest">("urgent");
   const [focus, setFocus] = React.useState<string | undefined>();
@@ -119,9 +165,12 @@ export function AgentApprovals({ proposals, decided = NONE, incoming = NONE, cla
   const rulesRef = React.useRef(rules);
   const root = React.useRef<HTMLDivElement>(null);
 
+  // Arrivals fire on a timer, so they reach the host through the latest callback.
+  const decideHook = React.useRef(onDecide);
   React.useEffect(() => {
     rulesRef.current = rules;
-  }, [rules]);
+    decideHook.current = onDecide;
+  });
 
   // New proposals arrive while you work; a rule that fits approves them on the spot.
   React.useEffect(() => {
@@ -131,7 +180,10 @@ export function AgentApprovals({ proposals, decided = NONE, incoming = NONE, cla
           const ruled = rulesRef.current.some((r) => r.agent === p.agent && r.action === p.action);
           setList((all) => (all.some((x) => x.id === p.id) ? all : [p, ...all]));
           setFresh((f) => [...f, p.id]);
-          if (ruled) setSt((s) => ({ ...s, [p.id]: { by: "Your rule", seq: Math.max(0, ...Object.values(s).map((x) => x.seq ?? 0)) + 1, status: "approved", when: "Just now" } }));
+          if (ruled) {
+            setSt((s) => ({ ...s, [p.id]: { by: "Your rule", seq: Math.max(0, ...Object.values(s).map((x) => x.seq ?? 0)) + 1, status: "approved", when: "Just now" } }));
+            decideHook.current?.([{ by: "Your rule", id: p.id, verdict: "approved", when: "Just now" }]);
+          }
         },
         9000 * (i + 1),
       ),
@@ -168,28 +220,45 @@ export function AgentApprovals({ proposals, decided = NONE, incoming = NONE, cla
       let seq = Math.max(0, ...Object.values(s).map((x) => x.seq ?? 0));
       return { ...s, ...Object.fromEntries(ids.map((id) => [id, { ...next, seq: ++seq }])) };
     });
+  /** A decision as a host keeps it, with any edits made before approving. */
+  const decision = (id: string, s: Status): AgentDecision => ({
+    by: s.by ?? "You",
+    id,
+    reason: s.reason,
+    verdict: s.status === "rejected" ? "rejected" : "approved",
+    when: s.when ?? "",
+    ...(s.status === "approved" ? edits[id] : undefined),
+  });
   const decide = (ids: string[], verdict: "approved" | "rejected", why?: string) => {
     if (!ids.length) return;
     snapshot(`${ids.length} ${verdict}`, ids.length);
-    mark(ids, { by: "You", reason: why, status: verdict, when: "Just now" });
+    const next: Status = { by: "You", reason: why, status: verdict, when: "Just now" };
+    mark(ids, next);
+    onDecide?.(ids.map((id) => decision(id, next)));
     after(ids);
   };
   const snooze = (ids: string[]) => {
     if (!ids.length) return;
     snapshot(`${ids.length} snoozed`, ids.length);
     mark(ids, { status: "snoozed", when: "Back at 21:00" });
+    onSnooze?.(ids);
     after(ids);
   };
   const reopen = (id: string) => {
     snapshot("Reopened", 1);
     setSt((s) => ({ ...s, [id]: { status: "open" } }));
+    onReopen?.(id);
     setFocus(id);
   };
   const allow = (p: AgentProposal) => {
     const ids = inView("open").filter((x) => x.agent === p.agent && x.action === p.action).map((x) => x.id);
     snapshot(`Rule added, ${ids.length} approved`, ids.length);
-    setRules((r) => [...r, { action: p.action, agent: p.agent, id: `${p.agent}-${p.action}`, label: ruleLabel(p) }]);
-    mark(ids, { by: "Your rule", status: "approved", when: "Just now" });
+    const rule: Rule = { action: p.action, agent: p.agent, id: `${p.agent}-${p.action}`, label: ruleLabel(p) };
+    setRules((r) => (r.some((x) => x.id === rule.id) ? r : [...r, rule]));
+    onRuleAdd?.(rule);
+    const next: Status = { by: "Your rule", status: "approved", when: "Just now" };
+    mark(ids, next);
+    if (ids.length) onDecide?.(ids.map((id) => decision(id, next)));
     after(ids);
   };
   const takeBack = () => {
@@ -197,6 +266,12 @@ export function AgentApprovals({ proposals, decided = NONE, incoming = NONE, cla
     setSt(undo.snap.st);
     setRules(undo.snap.rules);
     setUndo(null);
+    const entries = Object.entries(undo.snap.st);
+    onUndo?.({
+      decided: entries.filter(([, s]) => s.status === "approved" || s.status === "rejected").map(([id, s]) => decision(id, s)),
+      rules: undo.snap.rules,
+      snoozed: entries.filter(([, s]) => s.status === "snoozed").map(([id]) => id),
+    });
   };
   const togglePick = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
 
@@ -265,7 +340,10 @@ export function AgentApprovals({ proposals, decided = NONE, incoming = NONE, cla
                   {rules.map((r) => (
                     <li className="flex items-start gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent" key={r.id}>
                       <span className="flex-1">{r.label}</span>
-                      <Button aria-label={`Remove: ${r.label}`} onClick={() => setRules((all) => all.filter((x) => x.id !== r.id))} size="icon-xs" variant="ghost">
+                      <Button aria-label={`Remove: ${r.label}`} onClick={() => {
+                          setRules((all) => all.filter((x) => x.id !== r.id));
+                          onRuleRemove?.(r.id);
+                        }} size="icon-xs" variant="ghost">
                         <XIcon className="size-3" variant="stroke" />
                       </Button>
                     </li>
@@ -280,6 +358,7 @@ export function AgentApprovals({ proposals, decided = NONE, incoming = NONE, cla
             aria-label="Show"
             onValueChange={(v) => {
               if (!v) return;
+              if (v !== view) onViewChange?.(v as View);
               setView(v as View);
               setPicked([]);
               setRejecting(false);

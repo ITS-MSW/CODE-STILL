@@ -30,6 +30,23 @@ export interface Receivable {
   reminded?: string;
   status?: ReceivableStatus;
   note?: string;
+  /** What has been recorded as paid so far. */
+  paid?: number;
+  /** What happened on it since it was sent, oldest first. */
+  history?: ReceivableEvent[];
+}
+
+export interface ReceivableEvent {
+  when: string;
+  text: string;
+}
+
+export type ReminderTone = "friendly" | "firm" | "final";
+
+export interface PlanInstallment {
+  /** When it is due, as shown. */
+  due: string;
+  amount: number;
 }
 
 export interface ReceivablesProps {
@@ -38,11 +55,29 @@ export interface ReceivablesProps {
   invoices: Receivable[];
   /** Today, as YYYY-MM-DD, to work out due dates. */
   today: string;
+  /** The invoice open in the panel, to restore after a remount. */
+  initialInvoiceId?: string;
+  /** The panel opened another invoice, or closed (null). */
+  onSelect?: (invoiceId: string | null) => void;
+  /** Reminders went out. tone is the one picked in the panel; absent for a bulk send. */
+  onRemind?: (invoiceIds: string[], tone?: ReminderTone) => void;
+  /** A payment was recorded; paidInFull means the invoice is now paid. */
+  onRecordPayment?: (invoiceId: string, amount: number, paidInFull: boolean) => void;
+  /** What is owed was split into a payment plan. */
+  onPlan?: (invoiceId: string, installments: PlanInstallment[]) => void;
+  /** The invoice was marked disputed, with the reason picked. */
+  onDispute?: (invoiceId: string, reason: string) => void;
+  /** A dispute was resolved and the invoice is open again. */
+  onResolveDispute?: (invoiceId: string) => void;
+  /** What is owed was written off as a loss. */
+  onWriteOff?: (invoiceId: string, amount: number) => void;
+  /** Undo put these invoices back as they were before the last change; save them as given. */
+  onUndo?: (invoices: Receivable[]) => void;
   className?: string;
 }
 
-type Row = Receivable & { status: ReceivableStatus; paid: number; history: { when: string; text: string }[] };
-type Tone = "friendly" | "firm" | "final";
+type Row = Receivable & { status: ReceivableStatus; paid: number; history: ReceivableEvent[] };
+type Tone = ReminderTone;
 type SortKey = "late" | "amount" | "customer";
 
 const BUCKETS = [
@@ -53,6 +88,8 @@ const BUCKETS = [
   { id: "90", label: "Over 90 days", max: Number.POSITIVE_INFINITY, odds: 0.1, text: "text-status-red", tone: "bg-status-red" },
 ] as const;
 const DISPUTES = ["Wrong amount", "Service problem", "Already paid", "Not their invoice"];
+const PLAN_DATES = ["Jan 24", "Feb 24", "Mar 24"];
+const planOf = (owed: number): PlanInstallment[] => PLAN_DATES.map((d, i) => ({ amount: i < PLAN_DATES.length - 1 ? Math.floor(owed / 3) : owed - 2 * Math.floor(owed / 3), due: d }));
 
 type BucketId = (typeof BUCKETS)[number]["id"];
 const bucketOf = (late: number) => BUCKETS.find((b) => late <= b.max) ?? BUCKETS[4];
@@ -68,22 +105,36 @@ const isTyping = (el: EventTarget) => el instanceof HTMLElement && ["INPUT", "TE
  * (whole or part), split it into a plan, mark it disputed or write it
  * off. Tick several to remind together, with a breath you can stop.
  */
-export function Receivables({ currency, invoices, today, className }: ReceivablesProps) {
+export function Receivables({
+  currency,
+  invoices,
+  today,
+  initialInvoiceId,
+  onSelect,
+  onRemind,
+  onRecordPayment,
+  onPlan,
+  onDispute,
+  onResolveDispute,
+  onWriteOff,
+  onUndo,
+  className,
+}: ReceivablesProps) {
   const reduce = useReducedMotion();
-  const [list, setList] = React.useState<Row[]>(() => invoices.map((i) => ({ ...i, history: [], paid: 0, status: i.status ?? "open" })));
+  const [list, setList] = React.useState<Row[]>(() => invoices.map((i) => ({ ...i, history: i.history ?? [], paid: i.paid ?? 0, status: i.status ?? "open" })));
   const [bucket, setBucket] = React.useState<BucketId | null>(null);
   const [place, setPlace] = React.useState<string | null>(null);
   const [query, setQuery] = React.useState("");
   const [sort, setSort] = React.useState<{ key: SortKey; dir: 1 | -1 }>({ dir: -1, key: "late" });
   const [byMember, setByMember] = React.useState(false);
   const [chosen, setChosen] = React.useState<Set<string>>(() => new Set());
-  const [openId, setOpenId] = React.useState<string | null>(null);
+  const [openId, setOpenIdState] = React.useState<string | null>(initialInvoiceId ?? null);
   const [action, setAction] = React.useState<"remind" | "pay" | "plan" | "dispute" | "off" | null>(null);
   const [tone, setTone] = React.useState<Tone>("friendly");
   const [payAmount, setPayAmount] = React.useState("");
   const [reason, setReason] = React.useState(DISPUTES[0] ?? "");
   const [toast, setToast] = React.useState<{ id: number; text: string; undo?: Row[] } | null>(null);
-  const [last, setLast] = React.useState<Row[] | null>(null);
+  const [last, setLast] = React.useState<Row[]>([]);
   const searchRef = React.useRef<HTMLInputElement>(null);
 
   const money = (n: number) => `${currency}${Math.round(n).toLocaleString("en-US")}`;
@@ -95,9 +146,19 @@ export function Receivables({ currency, invoices, today, className }: Receivable
   const owed = (r: Row) => r.amount - r.paid;
   const say = (text: string, before?: Row[]) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo: before }));
   const change = (fn: (r: Row) => Row, ids: string[], text: string) => {
-    const before = list;
+    const before = list.filter((r) => ids.includes(r.id));
     setList((all) => all.map((r) => (ids.includes(r.id) ? fn(r) : r)));
     say(text, before);
+  };
+  // Undo puts back only the invoices the change touched, then tells the host.
+  const restore = (rows: Row[]) => {
+    if (!rows.length) return;
+    setList((all) => all.map((r) => rows.find((x) => x.id === r.id) ?? r));
+    onUndo?.(rows);
+  };
+  const setOpenId = (id: string | null) => {
+    setOpenIdState(id);
+    if (id !== openId) onSelect?.(id);
   };
 
   const open = list.filter((r) => r.status !== "paid" && r.status !== "written-off");
@@ -430,7 +491,14 @@ export function Receivables({ currency, invoices, today, className }: Receivable
                         Payment plan
                       </Button>
                       {row.status === "disputed" ? (
-                        <Button onClick={() => change((r) => ({ ...r, history: [...r.history, { text: "Dispute resolved", when: "Just now" }], note: undefined, status: "open" }), [row.id], `${row.number} back to open`)} size="sm" variant="outline">
+                        <Button
+                          onClick={() => {
+                            change((r) => ({ ...r, history: [...r.history, { text: "Dispute resolved", when: "Just now" }], note: undefined, status: "open" }), [row.id], `${row.number} back to open`);
+                            onResolveDispute?.(row.id);
+                          }}
+                          size="sm"
+                          variant="outline"
+                        >
                           Resolve dispute
                         </Button>
                       ) : (
@@ -470,6 +538,7 @@ export function Receivables({ currency, invoices, today, className }: Receivable
                       <Button
                         onClick={() => {
                           change((r) => ({ ...r, history: [...r.history, { text: `${tone === "final" ? "Final notice" : `${tone[0]?.toUpperCase()}${tone.slice(1)} reminder`} sent`, when: "Just now" }], reminded: "Just now" }), [row.id], `Reminder sent to ${row.contact}`);
+                          onRemind?.([row.id], tone);
                           setAction(null);
                         }}
                         size="sm"
@@ -489,6 +558,7 @@ export function Receivables({ currency, invoices, today, className }: Receivable
                       if (!n) return;
                       const full = n >= owed(row);
                       change((r) => ({ ...r, history: [...r.history, { text: `Paid ${money(n)}`, when: "Just now" }], paid: r.paid + n, status: full ? "paid" : r.status }), [row.id], full ? `${row.number} paid in full` : `${money(n)} recorded on ${row.number}`);
+                      onRecordPayment?.(row.id, n, full);
                       if (full) close();
                       else setAction(null);
                     }}
@@ -513,10 +583,10 @@ export function Receivables({ currency, invoices, today, className }: Receivable
                   <>
                     <p className="text-sm">Split {money(owed(row))} into three monthly payments.</p>
                     <ol className="flex flex-col gap-1 rounded-lg border bg-background p-2.5 text-sm tabular-nums">
-                      {["Jan 24", "Feb 24", "Mar 24"].map((d, i) => (
-                        <li className="flex justify-between" key={d}>
-                          <span className="text-muted-foreground">{d}</span>
-                          <span>{money(i < 2 ? Math.floor(owed(row) / 3) : owed(row) - 2 * Math.floor(owed(row) / 3))}</span>
+                      {planOf(owed(row)).map((d) => (
+                        <li className="flex justify-between" key={d.due}>
+                          <span className="text-muted-foreground">{d.due}</span>
+                          <span>{money(d.amount)}</span>
                         </li>
                       ))}
                     </ol>
@@ -527,6 +597,7 @@ export function Receivables({ currency, invoices, today, className }: Receivable
                       <Button
                         onClick={() => {
                           change((r) => ({ ...r, history: [...r.history, { text: "Plan: 3 monthly payments from Jan 24", when: "Just now" }], status: "plan" }), [row.id], `${row.number} split into 3 payments`);
+                          onPlan?.(row.id, planOf(owed(row)));
                           setAction(null);
                         }}
                         size="sm"
@@ -561,6 +632,7 @@ export function Receivables({ currency, invoices, today, className }: Receivable
                       <Button
                         onClick={() => {
                           change((r) => ({ ...r, history: [...r.history, { text: `Disputed: ${reason.toLowerCase()}`, when: "Just now" }], note: reason, status: "disputed" }), [row.id], `${row.number} marked disputed`);
+                          onDispute?.(row.id, reason);
                           setAction(null);
                         }}
                         size="sm"
@@ -583,6 +655,7 @@ export function Receivables({ currency, invoices, today, className }: Receivable
                       <Button
                         onClick={() => {
                           change((r) => ({ ...r, status: "written-off" }), [row.id], `${row.number} written off`);
+                          onWriteOff?.(row.id, owed(row));
                           close();
                         }}
                         size="sm"
@@ -609,10 +682,12 @@ export function Receivables({ currency, invoices, today, className }: Receivable
           done={`${picked.filter((r) => r.status !== "disputed").length} reminders sent`}
           key={picked.length}
           onAct={() => {
-            setLast(list);
+            const sent = list.filter((r) => chosen.has(r.id) && r.status !== "disputed");
+            setLast(sent);
             setList((all) => all.map((r) => (chosen.has(r.id) && r.status !== "disputed" ? { ...r, history: [...r.history, { text: "Reminder sent", when: "Just now" }], reminded: "Just now" } : r)));
+            if (sent.length) onRemind?.(sent.map((r) => r.id));
           }}
-          onUndo={() => last && setList(last)}
+          onUndo={() => restore(last)}
           pending={`Sending ${picked.length} ${picked.length === 1 ? "reminder" : "reminders"}`}
           size="sm"
         >
@@ -636,7 +711,7 @@ export function Receivables({ currency, invoices, today, className }: Receivable
               <button
                 className="font-medium text-primary hover:underline"
                 onClick={() => {
-                  if (toast.undo) setList(toast.undo);
+                  if (toast.undo) restore(toast.undo);
                   setToast(null);
                 }}
                 type="button"

@@ -225,7 +225,7 @@ export function MemberProfile(props: MemberProfileProps) {
             <span>Member since {memberSince}</span>
           </p>
         </div>
-        <div className="flex flex-col items-end gap-1">
+        <div className="flex flex-col items-end gap-1 max-sm:w-full max-sm:flex-row max-sm:items-center max-sm:gap-2">
           <span className={cn("rounded-full px-2.5 py-1 font-medium text-xs", level === "High" ? "bg-destructive/10 text-destructive" : level === "Some" ? "bg-warning/12 text-warning-foreground" : "bg-success/10 text-success")}>
             {level} renewal risk
           </span>
@@ -392,7 +392,7 @@ export function MemberProfile(props: MemberProfileProps) {
                     </div>
                     {primary !== p.name && (
                       <Button
-                        className="text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                        className="text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
                         onClick={() => {
                           setPrimary(p.name);
                           emit(onMainContactChange, p.name);
@@ -400,7 +400,9 @@ export function MemberProfile(props: MemberProfileProps) {
                         size="xs"
                         variant="ghost"
                       >
-                        Make main contact
+                        {/* Touch has no hover: the action stays visible there, as a star. */}
+                        <StarIcon className="hidden size-3.5 pointer-coarse:block" />
+                        <span className="pointer-coarse:sr-only">Make main contact</span>
                       </Button>
                     )}
                     <Switch
@@ -539,9 +541,9 @@ export function MemberProfile(props: MemberProfileProps) {
               </div>
               <ul className="flex flex-col rounded-xl border bg-card">
                 {invoices.map((inv) => (
-                  <li className="flex items-center gap-3 border-b px-3 py-2 last:border-b-0" key={inv.id}>
-                    <span className="flex flex-1 flex-col">
-                      <span className="font-mono text-xs">{inv.id}</span>
+                  <li className="flex items-center gap-3 border-b px-3 py-2 last:border-b-0 max-sm:flex-wrap max-sm:gap-y-2" key={inv.id}>
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="whitespace-nowrap font-mono text-xs">{inv.id}</span>
                       <span className="text-muted-foreground text-xs">Due {inv.due}</span>
                     </span>
                     <span className="text-sm tabular-nums">{inv.amount}</span>
@@ -555,7 +557,7 @@ export function MemberProfile(props: MemberProfileProps) {
                     </span>
                     {inv.status === "late" ? (
                       <Button
-                        className="w-28"
+                        className="w-28 max-sm:w-full"
                         disabled={reminded.includes(inv.id)}
                         onClick={() => {
                           setReminded((r) => [...r, inv.id]);
@@ -569,7 +571,7 @@ export function MemberProfile(props: MemberProfileProps) {
                         {reminded.includes(inv.id) ? "Reminder sent" : "Send reminder"}
                       </Button>
                     ) : (
-                      <span className="w-28" />
+                      <span className="w-28 max-sm:hidden" />
                     )}
                   </li>
                 ))}

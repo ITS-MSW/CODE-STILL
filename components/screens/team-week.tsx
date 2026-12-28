@@ -41,6 +41,20 @@ export interface TeamWeekProps {
   away?: { person: string; day: number; note: string }[];
   /** Who new events are for by default. */
   you?: string;
+  /** An event was added: dragged out, booked from a free time, copied, or New. */
+  onCreate?: (event: WeekEvent) => void;
+  /** An event moved to another day or time (drag, arrow keys, undo). */
+  onMove?: (id: string, to: Pick<WeekEvent, "day" | "start" | "end">) => void;
+  /** An event's length changed (bottom edge, − and +, undo). */
+  onResize?: (id: string, to: Pick<WeekEvent, "start" | "end">) => void;
+  /** An event's title, kind or people changed; only the changed fields. Titles settle after typing stops. */
+  onUpdate?: (id: string, fields: Partial<Pick<WeekEvent, "title" | "kind" | "people">>) => void;
+  /** An event was deleted, or an undo took back an added one. */
+  onDelete?: (id: string) => void;
+  /** An undo brought back a deleted event. */
+  onRestore?: (event: WeekEvent) => void;
+  /** Replaces what New and N do (add a 30-minute event in the next free slot). */
+  onNew?: () => void;
   className?: string;
 }
 
@@ -57,6 +71,29 @@ const KIND_LABEL: Record<WeekEventKind, string> = { event: "Event", focus: "Focu
 const NO_AWAY: NonNullable<TeamWeekProps["away"]> = [];
 const overlaps = (a: Pick<WeekEvent, "day" | "start" | "end">, b: Pick<WeekEvent, "day" | "start" | "end">) => a.day === b.day && a.start < b.end && a.end > b.start;
 const hoursOf = (m: number) => `${Math.round((m / 60) * 10) / 10} h`;
+const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+type Report = Pick<TeamWeekProps, "onCreate" | "onMove" | "onResize" | "onUpdate" | "onDelete" | "onRestore">;
+
+/** Tells a host what changed between two versions of the week. */
+function reportChanges(before: WeekEvent[], after: WeekEvent[], cb: Report, restoring: boolean) {
+  const was = new Map(before.map((e) => [e.id, e]));
+  const now = new Map(after.map((e) => [e.id, e]));
+  for (const e of before) if (!now.has(e.id)) cb.onDelete?.(e.id);
+  for (const e of after) {
+    const old = was.get(e.id);
+    if (!old) {
+      (restoring ? cb.onRestore : cb.onCreate)?.(e);
+      continue;
+    }
+    if (old.day !== e.day || (old.start !== e.start && old.end - old.start === e.end - e.start)) cb.onMove?.(e.id, { day: e.day, end: e.end, start: e.start });
+    else if (old.start !== e.start || old.end !== e.end) cb.onResize?.(e.id, { end: e.end, start: e.start });
+    const fields: Partial<Pick<WeekEvent, "title" | "kind" | "people">> = {};
+    if (old.title !== e.title) fields.title = e.title;
+    if (old.kind !== e.kind) fields.kind = e.kind;
+    if (!same(old.people, e.people)) fields.people = e.people;
+    if (Object.keys(fields).length) cb.onUpdate?.(e.id, fields);
+  }
+}
 
 /**
  * The location team's week. Drag on empty space to add an event, drag an
@@ -66,9 +103,26 @@ const hoursOf = (m: number) => `${Math.round((m / 60) * 10) / 10} h`;
  * or delete it. Pick people to see only their week, or to find a time
  * when all of them are free, away days included. Changes can be undone.
  */
-export function TeamWeek({ week, days, opens, closes, today, now, team, events: initial, away = NO_AWAY, you, className }: TeamWeekProps) {
+export function TeamWeek({ week, days, opens, closes, today, now, team, events: initial, away = NO_AWAY, you, onCreate, onMove, onResize, onUpdate, onDelete, onRestore, onNew, className }: TeamWeekProps) {
   const reduce = useReducedMotion();
   const [events, setEvents] = React.useState(initial);
+  // What the host was last told, so every change can be reported as a diff.
+  const latest = React.useRef(initial);
+  const titling = React.useRef<{ id: string; title: string; timer: number } | null>(null);
+  const updateRef = React.useRef(onUpdate);
+  React.useEffect(() => {
+    updateRef.current = onUpdate;
+  });
+  React.useEffect(
+    () => () => {
+      const t = titling.current;
+      if (t) {
+        window.clearTimeout(t.timer);
+        updateRef.current?.(t.id, { title: t.title });
+      }
+    },
+    [],
+  );
   const [moving, setMoving] = React.useState<{ id: string; day: number; start: number; end: number } | null>(null);
   const [making, setMaking] = React.useState<{ day: number; from: number; to: number } | null>(null);
   const [picked, setPicked] = React.useState<string | null>(null);
@@ -122,12 +176,44 @@ export function TeamWeek({ week, days, opens, closes, today, now, team, events: 
       })
     : [];
 
+  const report: Report = { onCreate, onDelete, onMove, onResize, onRestore, onUpdate };
+  const flushTitle = () => {
+    const t = titling.current;
+    if (!t) return;
+    window.clearTimeout(t.timer);
+    titling.current = null;
+    onUpdate?.(t.id, { title: t.title });
+  };
+  const commit = (next: WeekEvent[], restoring = false) => {
+    flushTitle();
+    reportChanges(latest.current, next, report, restoring);
+    latest.current = next;
+    setEvents(next);
+  };
   const change = (fn: (all: WeekEvent[]) => WeekEvent[], text: string) => {
-    const before = events;
-    setEvents(fn);
+    const before = latest.current;
+    commit(fn(before));
     setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo: before }));
   };
-  const patch = (id: string, p: Partial<WeekEvent>) => setEvents((all) => all.map((e) => (e.id === id ? { ...e, ...p } : e)));
+  const patch = (id: string, p: Partial<WeekEvent>) => commit(latest.current.map((e) => (e.id === id ? { ...e, ...p } : e)));
+  // Titles are reported once typing settles, not on every key.
+  const retitle = (id: string, title: string) => {
+    const next = latest.current.map((e) => (e.id === id ? { ...e, title } : e));
+    latest.current = next;
+    setEvents(next);
+    if (titling.current?.id === id) window.clearTimeout(titling.current.timer);
+    else flushTitle();
+    titling.current = {
+      id,
+      timer: window.setTimeout(() => {
+        titling.current = null;
+        updateRef.current?.(id, { title });
+      }, 500),
+      title,
+    };
+  };
+  // A week without today adds to its first day.
+  const home = today >= 0 && today < days.length ? today : 0;
   const create = (day: number, from: number, to: number, people = you ? [you] : [], title = "New event") => {
     const id = `new-${counter.current++}`;
     change((all) => [...all, { day, end: to, id, kind: "meeting", people, start: from, title }], `Added ${title} on ${days[day]} at ${clock(from)}`);
@@ -143,11 +229,18 @@ export function TeamWeek({ week, days, opens, closes, today, now, team, events: 
     return { day, end: start + span, start };
   };
   const nextSlot = () => {
-    for (let t = Math.max(opens, Math.ceil((now ?? opens) / 30) * 30); t + 30 <= closes; t += 30) {
-      if (!placed.some((e) => (you ? e.people.includes(you) : true) && overlaps(e, { day: today, end: t + 30, start: t }))) return t;
+    const from = home === today ? (now ?? opens) : opens;
+    for (let t = Math.max(opens, Math.ceil(from / 30) * 30); t + 30 <= closes; t += 30) {
+      if (!placed.some((e) => (you ? e.people.includes(you) : true) && overlaps(e, { day: home, end: t + 30, start: t }))) return t;
     }
     return null;
   };
+  const addNext = () => {
+    if (onNew) return onNew();
+    const t = nextSlot();
+    if (t !== null) create(home, t, t + 30);
+  };
+  const cols = { gridTemplateColumns: `3rem repeat(${days.length}, minmax(0, 1fr))` };
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- N and Delete work anywhere on the week; both have buttons too
@@ -157,8 +250,8 @@ export function TeamWeek({ week, days, opens, closes, today, now, team, events: 
         const el = e.target as HTMLElement;
         if (["INPUT", "TEXTAREA"].includes(el.tagName)) return;
         if (e.key.toLowerCase() === "n" && !e.metaKey && !e.ctrlKey) {
-          const t = nextSlot();
-          if (t !== null) create(today, t, t + 30);
+          e.preventDefault();
+          addNext();
         } else if ((e.key === "Delete" || e.key === "Backspace") && chosen) {
           change((all) => all.filter((x) => x.id !== chosen.id), `Deleted ${chosen.title}`);
           setPicked(null);
@@ -187,21 +280,14 @@ export function TeamWeek({ week, days, opens, closes, today, now, team, events: 
               </button>
             ))}
           </div>
-          <Button
-            onClick={() => {
-              const t = nextSlot();
-              if (t !== null) create(today, t, t + 30);
-            }}
-            size="sm"
-            variant="outline"
-          >
+          <Button onClick={addNext} size="sm" variant="outline">
             <PlusIcon className="size-3.5" variant="stroke" /> New <Kbd>N</Kbd>
           </Button>
         </header>
 
         <div className="overflow-x-auto rounded-xl border bg-card">
           <div className="min-w-[42rem]">
-            <div className="grid grid-cols-[3rem_repeat(5,1fr)] border-b">
+            <div className="grid border-b" style={cols}>
               <span />
               {days.map((d, i) => (
                 <span className={cn("px-2 py-2 text-center text-xs", i === today ? "font-semibold text-primary" : "text-muted-foreground")} key={d}>
@@ -210,7 +296,7 @@ export function TeamWeek({ week, days, opens, closes, today, now, team, events: 
               ))}
             </div>
             {/* Away days */}
-            <div className="grid grid-cols-[3rem_repeat(5,1fr)] border-b">
+            <div className="grid border-b" style={cols}>
               <span className="py-1 pr-2 text-right text-2xs text-muted-foreground">Away</span>
               {days.map((d, day) => (
                 <div className="flex min-h-7 flex-col gap-0.5 border-l p-1" key={d}>
@@ -225,7 +311,7 @@ export function TeamWeek({ week, days, opens, closes, today, now, team, events: 
               ))}
             </div>
             <div
-              className="relative grid cursor-crosshair touch-none grid-cols-[3rem_repeat(5,1fr)] select-none"
+              className="relative grid cursor-crosshair touch-none select-none"
               onPointerDown={(e) => {
                 if ((e.target as HTMLElement).closest("[data-event],[data-free]")) return;
                 const box = e.currentTarget.getBoundingClientRect();
@@ -246,7 +332,7 @@ export function TeamWeek({ week, days, opens, closes, today, now, team, events: 
                 if (to - from >= SNAP) create(making.day, from, to);
               }}
               ref={grid}
-              style={{ height: top(closes) }}
+              style={{ ...cols, height: top(closes) }}
             >
               <div className="relative">
                 {hours.map((h) => (
@@ -398,7 +484,7 @@ export function TeamWeek({ week, days, opens, closes, today, now, team, events: 
             (chosen ? (
               <>
                 <div className="flex items-center gap-2">
-                  <Input aria-label="Title" className="flex-1 font-medium" onChange={(x) => patch(chosen.id, { title: x.target.value })} value={chosen.title} />
+                  <Input aria-label="Title" className="flex-1 font-medium" onChange={(x) => retitle(chosen.id, x.target.value)} value={chosen.title} />
                   <Button aria-label="Close" onClick={() => setPicked(null)} size="icon-xs" variant="ghost">
                     <XIcon className="size-3" variant="stroke" />
                   </Button>
@@ -473,7 +559,7 @@ export function TeamWeek({ week, days, opens, closes, today, now, team, events: 
                 </div>
               </>
             ) : (
-              <p className="py-8 text-center text-muted-foreground text-sm">Click an chosen, or drag on empty space to add one.</p>
+              <p className="py-8 text-center text-muted-foreground text-sm">Click an event, or drag on empty space to add one.</p>
             ))}
 
           {tab === "find" && (
@@ -558,7 +644,7 @@ export function TeamWeek({ week, days, opens, closes, today, now, team, events: 
             <button
               className="font-medium text-primary hover:underline"
               onClick={() => {
-                setEvents(toast.undo);
+                commit(toast.undo, true);
                 setToast(null);
               }}
               type="button"

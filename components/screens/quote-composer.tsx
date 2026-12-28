@@ -8,11 +8,13 @@ import { ContentSwap } from "@/components/base/content-swap";
 import { Field, FieldLabel } from "@/components/base/field";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
 import { CheckIcon, CircleAlertIcon, CopyIcon, EyeIcon, MinusIcon, MonitorIcon, PlusIcon, ShieldCheckIcon, SmartphoneIcon, StarIcon, Trash2Icon, XIcon } from "@/components/base/icons";
+import { Input } from "@/components/base/input";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/base/menu";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import { Slider, SliderValue } from "@/components/base/slider";
 import { Spinner } from "@/components/base/spinner";
 import { Switch } from "@/components/base/switch";
+import { Textarea } from "@/components/base/textarea";
 import { duration, ease, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -44,12 +46,53 @@ export interface QuoteComposerProps {
   approver: string;
   /** Today, as YYYY-MM-DD, for the expiry date. */
   today: string;
+  /** A saved quote to open instead of one option built from `lines`. */
+  initialDraft?: QuoteComposerDraft;
+  initialStatus?: QuoteStatus;
+  initialVersion?: number;
+  /** The draft changed: fires once an edit settles, not on every keystroke or slider step. `monthly` is the recommended option's total a month after discounts; `margin` is the lowest margin of all options (0 to 1). */
+  onChange?: (draft: QuoteComposerDraft, figures: { monthly: number; margin: number }) => void;
+  /** The quote went to the member. */
+  onSend?: (version: number, draft: QuoteComposerDraft) => void;
+  /** The send was undone from its button. */
+  onUnsend?: () => void;
+  /** Edits after sending became a new version, back in draft. */
+  onNewVersion?: (version: number) => void;
+  /** A quote under the margin floor was sent to the approver. */
+  onAskApproval?: () => void;
+  /** Any status change, the approver's answer included. */
+  onStatusChange?: (status: QuoteStatus) => void;
   className?: string;
 }
 
-type Line = QuoteLine & { off?: boolean; listPrice: number };
-type Option = { id: string; name: string; lines: Line[] };
-type Status = "draft" | "asked" | "approved" | "sent";
+/** A line on an option: a catalog line with its agreed price and quantity. */
+export type QuoteDraftLine = QuoteLine & {
+  /** An optional line the member leaves out. */
+  off?: boolean;
+  /** The catalog price, shown struck through when the price differs. */
+  listPrice: number;
+};
+export interface QuoteOption {
+  id: string;
+  name: string;
+  lines: QuoteDraftLine[];
+}
+export interface QuoteComposerDraft {
+  /** One to three options. */
+  options: QuoteOption[];
+  /** Id of the recommended option. */
+  recommended: string;
+  /** 0 to 0.3, on every option. */
+  discount: number;
+  yearly: boolean;
+  validDays: 7 | 14 | 30;
+  note: string;
+}
+export type QuoteStatus = "draft" | "asked" | "approved" | "sent";
+
+type Line = QuoteDraftLine;
+type Option = QuoteOption;
+type Status = QuoteStatus;
 
 const NOTES = ["Happy to walk you through it on a call.", "Prices hold if you sign before the expiry date.", "We can start you on a smaller plan and grow."];
 const fromCatalog = (l: QuoteLine): Line => ({ ...l, listPrice: l.price });
@@ -62,25 +105,27 @@ const fromCatalog = (l: QuoteLine): Line => ({ ...l, listPrice: l.price });
  * meter watches the floor; under it, the quote waits for approval. Once
  * sent, edits become a new version and you see when the member opens it.
  */
-export function QuoteComposer({ currency, customer, contact, reference, catalog, lines: firstLines, floor, approver, today, className }: QuoteComposerProps) {
+export function QuoteComposer(props: QuoteComposerProps) {
+  const { currency, customer, contact, reference, catalog, lines: firstLines, floor, approver, today, initialDraft, initialStatus = "draft", initialVersion = 1, className } = props;
   const reduce = useReducedMotion();
-  const [options, setOptions] = React.useState<Option[]>(() => [
-    { id: "o1", lines: firstLines.map((id) => catalog.find((c) => c.id === id)).filter((l): l is QuoteLine => !!l).map(fromCatalog), name: "Option 1" },
-  ]);
-  const [activeId, setActiveId] = React.useState("o1");
-  const [recommended, setRecommended] = React.useState("o1");
-  const [discount, setDiscount] = React.useState(0.08);
-  const [yearly, setYearly] = React.useState(false);
-  const [valid, setValid] = React.useState("14");
-  const [note, setNote] = React.useState("");
-  const [status, setStatus] = React.useState<Status>("draft");
-  const [version, setVersion] = React.useState(1);
-  const [sentAs, setSentAs] = React.useState<string | null>(null);
-  const [events, setEvents] = React.useState<string[]>([]);
+  const noteId = React.useId();
+  const [options, setOptions] = React.useState<Option[]>(
+    () => initialDraft?.options ?? [{ id: "o1", lines: firstLines.map((id) => catalog.find((c) => c.id === id)).filter((l): l is QuoteLine => !!l).map(fromCatalog), name: "Option 1" }],
+  );
+  const [activeId, setActiveId] = React.useState(() => options[0]?.id ?? "o1");
+  const [recommended, setRecommended] = React.useState(() => initialDraft?.recommended ?? options[0]?.id ?? "o1");
+  const [discount, setDiscount] = React.useState(initialDraft?.discount ?? 0.08);
+  const [yearly, setYearly] = React.useState(initialDraft?.yearly ?? false);
+  const [valid, setValid] = React.useState(String(initialDraft?.validDays ?? 14));
+  const [note, setNote] = React.useState(initialDraft?.note ?? "");
+  const [status, setStatusState] = React.useState<Status>(initialStatus);
+  const [version, setVersion] = React.useState(initialVersion);
+  const [events, setEvents] = React.useState<string[]>(() => (initialStatus === "sent" ? [`Version ${initialVersion} sent to ${contact}`] : []));
   const [editing, setEditing] = React.useState<string | null>(null);
   const [device, setDevice] = React.useState<"desktop" | "phone">("desktop");
   const timers = React.useRef<ReturnType<typeof setTimeout>[]>([]);
-  const counter = React.useRef(2);
+  // New option ids start after the highest one a saved draft holds.
+  const counter = React.useRef(Math.max(1, ...options.map((o) => Number(o.id.replace(/\D/g, "")) || 0)) + 1);
   React.useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
   const money = (n: number) => `${currency}${Math.round(n).toLocaleString("en-US")}`;
@@ -98,6 +143,8 @@ export function QuoteComposer({ currency, customer, contact, reference, catalog,
   const under = worst < floor;
   const ceiling = f.list > 0 ? Math.max(0, 1 - f.cost / (f.list * (1 - floor) * (1 - yearlyOff))) : 0;
   const snapshot = JSON.stringify([options, discount, yearly, valid, note, recommended]);
+  // A quote that opens as sent counts as sent the way it opens.
+  const [sentAs, setSentAs] = React.useState<string | null>(() => (initialStatus === "sent" ? snapshot : null));
   const changedSinceSent = sentAs !== null && sentAs !== snapshot;
   const expires = (() => {
     const d = new Date(`${today}T12:00:00Z`);
@@ -106,14 +153,60 @@ export function QuoteComposer({ currency, customer, contact, reference, catalog,
   })();
 
   const later = (ms: number, fn: () => void) => timers.current.push(setTimeout(fn, reduce ? 0 : ms));
+
+  // The host's callbacks, read from timers without going stale.
+  const host = React.useRef(props);
+  React.useEffect(() => {
+    host.current = props;
+  });
+  const draftNow = (): QuoteComposerDraft => ({ discount, note, options, recommended, validDays: Number(valid) as QuoteComposerDraft["validDays"], yearly });
+  const pick = options.find((o) => o.id === recommended) ?? options[0];
+  const figuresNow = { margin: Number.isFinite(worst) ? worst : 0, monthly: pick ? figures(pick).total : 0 };
+  const latest = React.useRef({ draft: draftNow(), figures: figuresNow, snapshot });
+  React.useEffect(() => {
+    latest.current = { draft: draftNow(), figures: figuresNow, snapshot };
+  });
+  /** Tells the host about the draft once edits settle; a price being typed waits for its field to close. */
+  const reported = React.useRef(snapshot);
+  const settle = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+  const report = React.useCallback(() => {
+    clearTimeout(settle.current);
+    const now = latest.current;
+    if (now.snapshot === reported.current) return;
+    reported.current = now.snapshot;
+    host.current.onChange?.(now.draft, now.figures);
+  }, []);
+  React.useEffect(() => {
+    if (snapshot === reported.current || editing) return;
+    settle.current = setTimeout(report, 400);
+    return () => clearTimeout(settle.current);
+  }, [snapshot, editing, report]);
+  React.useEffect(() => report, [report]);
+  // A quote that opens waiting for approval gets its answer, as one asked here would.
+  const [openedAs] = React.useState(initialStatus);
+  React.useEffect(() => {
+    if (openedAs !== "asked") return;
+    const t = setTimeout(() => {
+      setStatusState("approved");
+      host.current.onStatusChange?.("approved");
+    }, 2600);
+    return () => clearTimeout(t);
+  }, [openedAs]);
+  const setStatus = (next: Status) => {
+    setStatusState(next);
+    host.current.onStatusChange?.(next);
+  };
   const patchLine = (id: string, p: Partial<Line>) => setOptions((all) => all.map((o) => (o.id === activeId ? { ...o, lines: o.lines.map((l) => (l.id === id ? { ...l, ...p } : l)) } : o)));
   const ask = () => {
     setStatus("asked");
+    host.current.onAskApproval?.();
     later(2600, () => setStatus("approved"));
   };
   const send = () => {
+    report();
     setStatus("sent");
     setSentAs(snapshot);
+    host.current.onSend?.(version, draftNow());
     setEvents([`Version ${version} sent to ${contact}`]);
     later(2200, () => setEvents((e) => [...e, `${contact.split(" ")[0]} opened the quote`]));
     if (options.length > 1) later(4200, () => setEvents((e) => [...e, `${contact.split(" ")[0]} looked at ${options.at(-1)?.name} twice`]));
@@ -124,11 +217,13 @@ export function QuoteComposer({ currency, customer, contact, reference, catalog,
     setStatus(under ? "approved" : "draft");
     setSentAs(null);
     setEvents([]);
+    host.current.onUnsend?.();
   };
   const newVersion = () => {
-    setVersion((v) => v + 1);
-    setStatus(under ? "draft" : "draft");
+    setVersion(version + 1);
+    setStatus("draft");
     setSentAs(null);
+    host.current.onNewVersion?.(version + 1);
   };
 
   return (
@@ -216,15 +311,15 @@ export function QuoteComposer({ currency, customer, contact, reference, catalog,
                         }}
                       >
                         {currency}
-                        <input
+                        <Input
                           aria-label={`Price per ${l.unit}`}
-                          className="h-5 w-16 rounded border bg-background px-1 tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          className="h-5 w-16 px-1 tabular-nums"
                           inputMode="numeric"
                           onBlur={() => setEditing(null)}
                           onChange={(e) => patchLine(l.id, { price: Math.max(0, Number(e.target.value.replace(/\D/g, "")) || 0) })}
                           onKeyDown={(e) => e.key === "Escape" && setEditing(null)}
                           ref={focusSelect}
-                          value={l.price}
+                          value={String(l.price)}
                         />
                         per {l.unit}
                       </form>
@@ -331,12 +426,11 @@ export function QuoteComposer({ currency, customer, contact, reference, catalog,
             </div>
           </div>
           <div className="flex flex-col gap-1.5">
-            <label className="text-sm" htmlFor="quote-note">
+            <label className="text-sm" htmlFor={noteId}>
               Note to {contact.split(" ")[0]}
             </label>
-            <textarea
-              className="min-h-16 resize-y rounded-lg border bg-background px-2.5 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25"
-              id="quote-note"
+            <Textarea
+              id={noteId}
               onChange={(e) => setNote(e.target.value)}
               placeholder="A line or two above the prices"
               value={note}

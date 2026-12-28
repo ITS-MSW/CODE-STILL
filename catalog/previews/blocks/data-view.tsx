@@ -1,6 +1,8 @@
 "use client";
 
+import * as React from "react";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
+import { CirclePauseIcon, Repeat2Icon } from "@/components/base/icons";
 import { StatusPill, type StatusTone } from "@/components/base/status-pill";
 import { DataView, type DataViewColumn, DataViewHighlight, type DataViewSavedView, type DataViewState } from "@/components/blocks/data-view";
 import type { PreviewProps } from "@/catalog/types";
@@ -109,16 +111,84 @@ const views: DataViewSavedView[] = [
   { id: "key", name: "Key accounts", state: { ...look, density: "dense", filters: { tags: { type: "select", values: ["Key account"] } }, hidden: ["health"], sort: [{ dir: "desc", id: "mrr" }] } },
 ];
 
+function Peek({ company: c }: { company: MemberCompany }) {
+  const d = days(c.renews);
+  return (
+    <div className="flex flex-col gap-4 text-sm">
+      <div className="flex items-center gap-2">
+        <StatusPill tone={STATUS_TONE[c.status]}>{c.status}</StatusPill>
+        <span className="text-muted-foreground text-xs">
+          {c.plan} · {c.location}
+        </span>
+      </div>
+      <dl className="grid grid-cols-2 gap-3">
+        <div>
+          <dt className="text-muted-foreground text-xs">Monthly</dt>
+          <dd className="font-semibold text-lg tabular-nums">{euro.format(c.mrr)}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground text-xs">Renews</dt>
+          <dd className="font-semibold text-lg tabular-nums">{d < 0 ? "Overdue" : d <= 60 ? `${d} days` : shortDate(c.renews)}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground text-xs">Seats</dt>
+          <dd className="tabular-nums">
+            {c.seats} of {c.paid}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground text-xs">Health</dt>
+          <dd className={HEALTH_TONE[c.health]}>{c.health}</dd>
+        </div>
+        <div className="col-span-2">
+          <dt className="text-muted-foreground text-xs">Owner</dt>
+          <dd className="mt-1 flex items-center gap-1.5">
+            <GradientAvatar name={c.owner} size="xs" /> {c.owner}
+          </dd>
+        </div>
+      </dl>
+      {c.tags.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {c.tags.map((t) => (
+            <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs" key={t}>
+              {t}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const renderPeek = (c: MemberCompany) => <Peek company={c} />;
+
 export default function DataViewPreview({ data }: PreviewProps) {
-  const rows = data === "worst" ? worstMemberCompanies : memberCompanies;
+  const [rows, setRows] = React.useState(() => (data === "worst" ? worstMemberCompanies : memberCompanies));
+  const [shownFor, setShownFor] = React.useState(data);
+  if (shownFor !== data) {
+    setShownFor(data);
+    setRows(data === "worst" ? worstMemberCompanies : memberCompanies);
+  }
+  /** Sets a status and hands back how to put the old ones back. */
+  const setStatus = (ids: string[], status: CompanyStatus) => {
+    const before = new Map(rows.filter((c) => ids.includes(c.id)).map((c) => [c.id, c.status]));
+    setRows((all) => all.map((c) => (ids.includes(c.id) ? { ...c, status } : c)));
+    return () => setRows((all) => all.map((c) => ({ ...c, status: before.get(c.id) ?? c.status })));
+  };
   return (
     <DataView
+      bulkActions={[
+        { icon: <Repeat2Icon className="size-3.5" />, id: "renew", label: "Start renewal", run: (ids) => setStatus(ids, "Renewing") },
+        { icon: <CirclePauseIcon className="size-3.5" />, id: "pause", label: "Pause", run: (ids) => setStatus(ids, "Paused"), tone: "destructive" },
+      ]}
       className="h-[640px] w-full"
       columns={columns}
       defaultSort={[{ dir: "desc", id: "mrr" }]}
+      exportName="meridian-members"
       getId={(c) => c.id}
       initialViews={views}
       noun={{ one: "member", other: "members" }}
+      peek={renderPeek}
       quickFilter="status"
       rows={rows}
       summary={(list) => `${euro.format(list.reduce((n, c) => n + c.mrr, 0))} a month`}

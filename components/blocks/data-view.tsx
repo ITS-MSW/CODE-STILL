@@ -10,10 +10,12 @@ import {
   ArrowRightIcon,
   ArrowUpIcon,
   BookmarkIcon,
+  DownloadIcon,
   EllipsisIcon,
   GripVerticalIcon,
   LayersIcon,
   ListFilterIcon,
+  PanelRightIcon,
   PanelsTopLeftIcon,
   PlusIcon,
   RotateCcwIcon,
@@ -23,6 +25,7 @@ import {
 } from "@/components/base/icons";
 import { Input } from "@/components/base/input";
 import { Kbd } from "@/components/base/kbd";
+import { SelectionBar } from "@/components/blocks/selection-bar";
 import { Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from "@/components/base/menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/base/popover";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
@@ -74,6 +77,18 @@ export interface DataViewSavedView {
   id: string;
   name: string;
   state: DataViewState;
+}
+
+/** An action on the selected rows, shown in the selection bar. */
+export interface DataViewBulkAction {
+  id: string;
+  label: string;
+  icon?: React.ReactNode;
+  tone?: "default" | "destructive";
+  /** Runs on the selected ids. Return a promise to show progress on the button, and a function to offer Undo. */
+  run: (ids: string[]) => void | (() => void) | Promise<void | (() => void)>;
+  /** Keep the rows selected afterwards. They are cleared by default. */
+  keepSelection?: boolean;
 }
 
 export interface DataViewCellContext {
@@ -143,8 +158,18 @@ export interface DataViewProps<T> {
   initialViewId?: string;
   /** Another view was opened (picked, saved or its view deleted). */
   onViewChange?: (viewId: string) => void;
-  /** A row was clicked or Enter was pressed on it. */
+  /** A row was clicked or Enter was pressed on it. Without it, both open the peek. */
   onOpen?: (row: T) => void;
+  /** A side panel about one row. Space opens it on the row under the cursor; J and K move it along. */
+  peek?: (row: T, ctx: { close: () => void }) => React.ReactNode;
+  /** Actions for the selection bar. Export is always there. */
+  bulkActions?: DataViewBulkAction[];
+  /** The selection changed. */
+  onSelectionChange?: (ids: string[]) => void;
+  /** Takes over Export: gets the rows (the selection, or the view when nothing is picked) and their CSV. Without it the CSV downloads. */
+  onExport?: (rows: T[], csv: string) => void;
+  /** The downloaded file's name, without .csv. Defaults to the noun. */
+  exportName?: string;
   /** A line under the rows about the rows in view, like their total. */
   summary?: (rows: readonly T[]) => React.ReactNode;
   /** Shown when there are no rows at all. */
@@ -274,6 +299,11 @@ export function DataView<T>({
   initialViewId = DATA_VIEW_ALL,
   onViewChange,
   onOpen,
+  peek,
+  bulkActions,
+  onSelectionChange,
+  onExport,
+  exportName,
   summary,
   empty,
   className,
@@ -292,10 +322,14 @@ export function DataView<T>({
   const [state, setState] = React.useState<DataViewState>(() => ({ ...(active?.state ?? base), ...initialState }));
   const [applied, setApplied] = React.useState(activeId);
   const [folded, setFolded] = React.useState<string[]>([]);
+  const [picked, setPicked] = React.useState<ReadonlySet<string>>(() => new Set());
+  const [cursor, setCursor] = React.useState<string | null>(null);
+  const [peekId, setPeekId] = React.useState<string | null>(null);
   if (applied !== activeId) {
     setApplied(activeId);
     setState(active?.state ?? base);
     setFolded([]);
+    setPicked(new Set());
   }
   const { filters, sort, group, order, hidden, density } = state;
   const update = (fn: (s: DataViewState) => Partial<DataViewState>) => setState((s) => ({ ...s, ...fn(s) }));
@@ -328,6 +362,8 @@ export function DataView<T>({
   const say = (text: string, undo?: () => void) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo }));
   const [editing, setEditing] = React.useState<string | null>(null);
   const [edge, setEdge] = React.useState(false);
+  const anchor = React.useRef<string | null>(null);
+  const root = React.useRef<HTMLDivElement>(null);
   const search = React.useRef<HTMLInputElement>(null);
   const uid = React.useId();
   const reduce = useReducedMotion();
@@ -399,6 +435,81 @@ export function DataView<T>({
   }, [groupCol, shown, sort]);
   const groupable = columns.filter((c) => c.group);
   const fold = (key: string) => setFolded((all) => (all.includes(key) ? all.filter((k) => k !== key) : [...all, key]));
+
+  /* Selection, cursor and peek. Ids that left the rows drop out on their own. */
+  const rowById = React.useMemo(() => new Map(rows.map((r) => [getId(r), r])), [rows, getId]);
+  const chosen = React.useMemo(() => [...picked].filter((id) => rowById.has(id)), [picked, rowById]);
+  const chosenRows = chosen.map((id) => rowById.get(id) as T);
+  const flat = groups.flatMap((g) => (groupCol && folded.includes(g.key) ? [] : g.rows));
+  const flatIds = flat.map(getId);
+  const peeked = peekId ? rowById.get(peekId) : undefined;
+  const allIn = flatIds.length > 0 && flatIds.every((id) => picked.has(id));
+  const someIn = !allIn && flatIds.some((id) => picked.has(id));
+  const selectionListener = React.useRef(onSelectionChange);
+  const chosenKey = chosen.join();
+  const reportedSelection = React.useRef(chosenKey);
+  React.useEffect(() => {
+    selectionListener.current = onSelectionChange;
+  });
+  React.useEffect(() => {
+    if (reportedSelection.current === chosenKey) return;
+    reportedSelection.current = chosenKey;
+    selectionListener.current?.(chosenKey ? chosenKey.split(",") : []);
+  }, [chosenKey]);
+
+  const pick = (ids: string[], on: boolean) =>
+    setPicked((all) => {
+      const next = new Set(all);
+      for (const id of ids) {
+        if (on) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+  /** Toggles one row, or with Shift every row from the last one toggled. */
+  const choose = (id: string, range: boolean) => {
+    const on = !picked.has(id);
+    const from = anchor.current ? flatIds.indexOf(anchor.current) : -1;
+    const to = flatIds.indexOf(id);
+    if (range && from >= 0 && to >= 0) pick(flatIds.slice(Math.min(from, to), Math.max(from, to) + 1), picked.has(anchor.current as string));
+    else pick([id], on);
+    anchor.current = id;
+  };
+  const clearPicked = React.useCallback(() => setPicked(new Set()), []);
+  const reveal = (id: string) =>
+    requestAnimationFrame(() => root.current?.querySelector(`[data-row="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest" }));
+  /** Closes the peek; if focus was inside it, keys go back to the view. */
+  const closePeek = () => {
+    const el = document.activeElement;
+    if (el instanceof HTMLElement && el.closest("[data-peek]")) el.closest<HTMLElement>("[data-slot=data-view]")?.focus({ preventScroll: true });
+    setPeekId(null);
+  };
+  const openRow = (r: T) => {
+    const id = getId(r);
+    setCursor(id);
+    if (onOpen) onOpen(r);
+    else if (peek) setPeekId(id);
+  };
+  /** What a row does when pressed: Shift picks a range, Cmd or Ctrl toggles, a plain press opens. */
+  const press = (r: T) => (e: React.MouseEvent) => {
+    const id = getId(r);
+    if (e.shiftKey) choose(id, true);
+    else if (e.metaKey || e.ctrlKey) choose(id, false);
+    else return openRow(r);
+    setCursor(id);
+  };
+
+  /* CSV of the columns in view, as they read, with a BOM so spreadsheets keep accents. */
+  const toCsv = (list: readonly T[]) =>
+    [visible.map((c) => c.label), ...list.map((r) => visible.map((c) => (c.csv ? c.csv(r) : csvText(c.value(r)))))]
+      .map((line) => line.map(csvCell).join(","))
+      .join("\n");
+  const exportRows = (list: readonly T[]) => {
+    const csv = toCsv(list);
+    if (onExport) onExport([...list], csv);
+    else download(`${exportName ?? noun.other}.csv`, csv);
+    say(`Exported ${list.length} ${list.length === 1 ? noun.one : noun.other}`);
+  };
 
   const setFilter = (id: string, f: DataViewFilter | null) =>
     setFilters((all) => {
@@ -482,16 +593,52 @@ export function DataView<T>({
       setToast(null);
       return;
     }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") {
+      e.preventDefault();
+      pick(flatIds, true);
+      return;
+    }
+    if (e.key === "Escape") {
+      if (peekId) {
+        e.stopPropagation();
+        closePeek();
+      } else if (chosen.length === 0) setCursor(null);
+      return;
+    }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const onControl = e.target !== e.currentTarget && e.target instanceof HTMLElement && e.target.closest("button, a, [role=checkbox], [role=radio], [role=tab], [role=menuitem], [role=option], [role=slider]");
+    const at = cursor ? flatIds.indexOf(cursor) : -1;
+    const down = e.key === "j" || e.key === "J" || e.key === "ArrowDown";
+    const up = e.key === "k" || e.key === "K" || e.key === "ArrowUp";
     if (e.key === "/") {
       e.preventDefault();
       search.current?.focus();
+    } else if (down || up) {
+      if (!flatIds.length || (onControl && e.key.startsWith("Arrow"))) return;
+      e.preventDefault();
+      const next = flatIds[at < 0 ? 0 : Math.max(0, Math.min(flatIds.length - 1, at + (down ? 1 : -1)))];
+      if (e.shiftKey) {
+        pick([cursor ?? next, next], true);
+        anchor.current = next;
+      }
+      setCursor(next);
+      if (peekId) setPeekId(next);
+      reveal(next);
+    } else if ((e.key === "x" || e.key === "X") && cursor && at >= 0) {
+      choose(cursor, e.shiftKey);
+    } else if (e.key === "Enter" && !onControl && cursor && rowById.has(cursor)) {
+      e.preventDefault();
+      openRow(rowById.get(cursor) as T);
+    } else if (e.key === " " && !onControl && peek && cursor && rowById.has(cursor)) {
+      e.preventDefault();
+      if (peekId === cursor) closePeek();
+      else setPeekId(cursor);
     }
   };
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
-    <div className={cn("relative flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-background outline-none", className)} onKeyDown={onKey} tabIndex={-1}>
+    <div className={cn("relative flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-background outline-none", className)} data-slot="data-view" onKeyDown={onKey} ref={root} tabIndex={-1}>
       {/* Views */}
       <div className="flex items-end gap-2 border-b px-3 sm:px-4">
         <div className="scrollbar-none -mb-px flex min-w-0 flex-1 items-end gap-0.5 overflow-x-auto overflow-y-hidden pt-2">
@@ -661,6 +808,9 @@ export function DataView<T>({
           </Menu>
         )}
         <div className="ml-auto flex items-center gap-1">
+          <Button aria-label={chosen.length ? `Export ${chosen.length} selected` : "Export view"} disabled={shown.length === 0} onClick={() => exportRows(chosen.length ? chosenRows : shown)} size="icon-sm" title={chosen.length ? `Export ${chosen.length} selected` : "Export view"} variant="ghost">
+            <DownloadIcon className="size-3.5" />
+          </Button>
           {groupable.length > 0 && (
             <Menu>
               <MenuTrigger render={<Button size="sm" variant={groupCol ? "secondary" : "ghost"} />}>
@@ -771,6 +921,9 @@ export function DataView<T>({
           <table className="w-full border-separate border-spacing-0 text-sm">
             <thead className="sticky top-0 z-10 bg-background/95 text-left text-muted-foreground text-xs backdrop-blur">
               <tr>
+                <th className="sticky left-0 z-1 w-10 border-b bg-background py-2 pl-4" scope="col">
+                  <Checkbox aria-label="Select all in view" checked={allIn ? true : someIn ? "indeterminate" : false} onCheckedChange={(on) => pick(flatIds, on === true || someIn)} />
+                </th>
                 {visible.map((c, i) => (
                   <HeaderCell column={c} edge={edge} first={i === 0} key={c.id} onSort={(add) => sortBy(c, add)} sort={sort} />
                 ))}
@@ -782,7 +935,7 @@ export function DataView<T>({
                 <tbody key={g.key || "none"}>
                   {groupCol && (
                     <tr>
-                      <td className="border-b bg-muted/40 py-1.5" colSpan={visible.length}>
+                      <td className="border-b bg-muted/40 py-1.5" colSpan={visible.length + 1}>
                         <button aria-expanded={!closed} className="focus-ring sticky left-4 inline-flex items-center gap-2 rounded text-xs" onClick={() => fold(g.key)} type="button">
                           <ArrowRightIcon className={cn("size-3 text-muted-foreground transition-transform duration-(--duration-fast) ease-out", !closed && "rotate-90")} variant="stroke" />
                           <span className="font-medium">{g.key ? (groupCol.renderValue?.(g.key) ?? g.key) : "None"}</span>
@@ -795,12 +948,38 @@ export function DataView<T>({
                     </tr>
                   )}
                   {!closed &&
-                    g.rows.map((r) => (
-                      <tr className={cn("group/row transition-colors duration-(--duration-fast) hover:bg-accent/50", onOpen && "cursor-pointer")} key={getId(r)} onClick={() => onOpen?.(r)}>
+                    g.rows.map((r) => {
+                      const id = getId(r);
+                      const on = picked.has(id);
+                      const tint = on ? "bg-selected/60" : id === peekId || id === cursor ? "bg-accent" : "";
+                      return (
+                      <tr
+                        className={cn("group/row scroll-mt-9 scroll-mb-2 cursor-pointer", tint || "hover:bg-accent/50")}
+                        data-row={id}
+                        key={id}
+                        onClick={press(r)}
+                        onMouseDown={(e) => e.shiftKey && e.preventDefault()}
+                      >
+                        <td className={cn("sticky left-0 z-1 w-10 border-b bg-background pl-4", dense ? "py-1.5" : "py-2.5")}>
+                          <span aria-hidden className={cn("pointer-events-none absolute inset-0", tint || "group-hover/row:bg-accent/50")} />
+                          {id === cursor && <span aria-hidden className="absolute inset-y-1 left-0 w-0.5 rounded-full bg-primary" />}
+                          {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- only keeps the row from opening */}
+                          <span
+                            className="relative flex"
+                            onClick={(e) => e.stopPropagation()}
+                            onClickCapture={(e) => {
+                              if (!e.shiftKey) return;
+                              e.stopPropagation();
+                              choose(id, true);
+                            }}
+                          >
+                            <Checkbox aria-label={`Select ${dataViewText(primary.value(r))}`} checked={on} onCheckedChange={() => choose(id, false)} />
+                          </span>
+                        </td>
                         {visible.map((c, i) =>
                           i === 0 ? (
-                            <td className={cn("sticky left-0 z-1 border-r border-b bg-background pr-5 pl-4 font-medium transition-[border-color] duration-(--duration-fast)", dense ? "py-1.5" : "py-2.5", edge ? "border-r-border" : "border-r-transparent")} key={c.id} style={c.width ? { minWidth: c.width } : undefined}>
-                              <span aria-hidden className="pointer-events-none absolute inset-0 transition-colors duration-(--duration-fast) group-hover/row:bg-accent/50" />
+                            <td className={cn("sticky left-10 z-1 border-r border-b bg-background pr-5 font-medium transition-[border-color] duration-(--duration-fast)", dense ? "py-1.5" : "py-2.5", edge ? "border-r-border" : "border-r-transparent")} key={c.id} style={c.width ? { minWidth: c.width } : undefined}>
+                              <span aria-hidden className={cn("pointer-events-none absolute inset-0", tint || "group-hover/row:bg-accent/50")} />
                               <div className="relative max-w-80 truncate">
                                 <Cell column={c} ctx={ctx} row={r} />
                               </div>
@@ -812,7 +991,8 @@ export function DataView<T>({
                           ),
                         )}
                       </tr>
-                    ))}
+                      );
+                    })}
                 </tbody>
               );
             })}
@@ -826,13 +1006,73 @@ export function DataView<T>({
           {shown.length === rows.length ? shown.length : `${shown.length} of ${rows.length}`} {rows.length === 1 ? noun.one : noun.other}
         </span>
         {summary && shown.length > 0 && <span className="tabular-nums">· {summary(shown)}</span>}
+        <span className="ml-auto hidden items-center gap-1 sm:flex">
+          <Kbd>J</Kbd>
+          <Kbd>K</Kbd>
+          <Kbd>X</Kbd>
+          {peek && <Kbd>Space</Kbd>}
+        </span>
       </footer>
+
+      <AnimatePresence>
+        {peeked && peek && (
+          <motion.aside
+            animate={{ opacity: 1, x: 0 }}
+            aria-label={dataViewText(primary.value(peeked))}
+            data-peek=""
+            className="absolute inset-y-2 right-2 z-30 flex w-80 flex-col overflow-hidden rounded-xl border bg-popover shadow-lg max-sm:left-2 max-sm:w-auto"
+            exit={{ opacity: 0, transition: { duration: duration.fast }, x: reduce ? 0 : 16 }}
+            initial={reduce ? { opacity: 0 } : { opacity: 0, x: 16 }}
+            transition={{ duration: duration.slow, ease: ease.out }}
+          >
+            <div className="flex items-center gap-2 border-b px-3 py-2">
+              <div className="min-w-0 flex-1 truncate font-medium text-sm">
+                <Cell column={primary} ctx={ctx} row={peeked} />
+              </div>
+              {onOpen && (
+                <Button aria-label="Open" onClick={() => onOpen(peeked)} size="icon-xs" variant="ghost">
+                  <PanelRightIcon className="size-3.5" />
+                </Button>
+              )}
+              <Button aria-label="Close" onClick={closePeek} size="icon-xs" variant="ghost">
+                <XIcon className="size-3.5" variant="stroke" />
+              </Button>
+            </div>
+            <ContentSwap className="min-h-0 flex-1 overflow-y-auto p-3" id={peekId ?? ""}>
+              {peek(peeked, { close: closePeek })}
+            </ContentSwap>
+          </motion.aside>
+        )}
+      </AnimatePresence>
+
+      <SelectionBar className="absolute inset-x-0 bottom-12 mx-auto w-[min(40rem,calc(100%-2rem))]" count={chosen.length} noun={noun.one} onClear={clearPicked} summary={summary && chosenRows.length > 0 ? summary(chosenRows) : undefined}>
+        {bulkActions?.map((a) => (
+          <Button
+            key={a.id}
+            onClick={async () => {
+              const ids = chosen;
+              const undo = await a.run(ids);
+              if (!a.keepSelection) clearPicked();
+              if (typeof undo === "function") say(`${a.label} · ${ids.length} ${ids.length === 1 ? noun.one : noun.other}`, undo);
+            }}
+            size="sm"
+            variant={a.tone === "destructive" ? "destructive-outline" : "secondary"}
+          >
+            {a.icon}
+            <span className={cn(a.icon && "max-sm:sr-only")}>{a.label}</span>
+          </Button>
+        ))}
+        <Button aria-label="Export" onClick={() => exportRows(chosenRows)} size="sm" variant="secondary">
+          <DownloadIcon className="size-3.5" />
+          <span className="max-sm:sr-only">Export</span>
+        </Button>
+      </SelectionBar>
 
       <AnimatePresence>
         {toast && (
           <motion.div
             animate={{ opacity: 1, y: 0 }}
-            className="absolute right-3 bottom-12 z-40 flex max-w-[calc(100%-1.5rem)] items-center gap-3 rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md"
+            className={cn("absolute right-3 z-40 flex", chosen.length ? "bottom-28" : "bottom-12", "max-w-[calc(100%-1.5rem)] items-center gap-3 rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md")}
             exit={{ opacity: 0, transition: { duration: duration.fast }, y: 6 }}
             initial={{ opacity: 0, y: 6 }}
             key={toast.id}
@@ -884,7 +1124,7 @@ function HeaderCell<T>({ column: c, first, edge, sort, onSort }: { column: DataV
       aria-sort={key ? (key.dir === "asc" ? "ascending" : "descending") : undefined}
       className={cn(
         "whitespace-nowrap border-b py-2 pr-5 font-normal",
-        first && "sticky left-0 z-1 border-r bg-background pl-4 transition-[border-color] duration-(--duration-fast)",
+        first && "sticky left-10 z-1 border-r bg-background transition-[border-color] duration-(--duration-fast)",
         first && (edge ? "border-r-border" : "border-r-transparent"),
         end && "text-right",
       )}
@@ -1118,6 +1358,21 @@ function ColumnsPanel<T>({
       )}
     </div>
   );
+}
+
+/** A value for CSV: tags joined with semicolons, the rest as plain text. */
+const csvText = (v: DataViewValue) => (Array.isArray(v) ? v.join("; ") : dataViewText(v));
+const csvCell = (v: string | number) => {
+  const text = String(v);
+  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+};
+
+function download(name: string, text: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([`\uFEFF${text}`], { type: "text/csv;charset=utf-8" }));
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
 }
 
 /** Focuses a field as it mounts and selects its text, for naming in place. */

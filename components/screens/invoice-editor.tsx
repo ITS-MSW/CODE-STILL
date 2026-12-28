@@ -187,6 +187,8 @@ export interface InvoiceEditorProps {
   onSaveDraft?: (invoice: InvoiceDocument) => void;
   /** It was sent, or sent again, once the send's pause ran out. */
   onSend?: (invoice: InvoiceDocument) => void;
+  /** The member opened it (simulated a moment after the first send); status is sent and viewed. */
+  onViewed?: (invoice: InvoiceDocument) => void;
   /** The send's Undo took it back; status says whether it is a draft again. */
   onSendUndo?: (invoice: InvoiceDocument) => void;
   /** It was scheduled; status holds the day and time. */
@@ -308,6 +310,7 @@ export function InvoiceEditor({
   onSaveDraft,
   onSend,
   onSendUndo,
+  onViewed,
   onSchedule,
   onCancelSchedule,
   onCorrect,
@@ -462,7 +465,11 @@ export function InvoiceEditor({
     setSends((n) => n + 1);
     if (status.kind === "sent") return onSend?.(doc);
     setStatus({ kind: "sent", viewed: false });
-    later(2800, () => setStatus((st) => (st.kind === "sent" ? { kind: "sent", viewed: true } : st)));
+    // Undo and correcting clear this timer, so it only lands while the invoice is still sent.
+    later(2800, () => {
+      setStatus({ kind: "sent", viewed: true });
+      onViewed?.({ ...doc, status: { kind: "sent", viewed: true } });
+    });
     onSend?.({ ...doc, status: { kind: "sent", viewed: false } });
   };
   const unsend = () => {

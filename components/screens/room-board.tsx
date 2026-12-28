@@ -48,6 +48,26 @@ export interface RoomBoardProps {
   opens: number;
   closes: number;
   now: number;
+  /** Location shown first, for restoring the view after a remount. */
+  initialLocationId?: string;
+  /** Another location was opened. */
+  onLocationChange?: (locationId: string) => void;
+  /** A booking was made from a drafted stretch. */
+  onCreate?: (booking: RoomBooking, locationId: string) => void | Promise<void>;
+  /** A booking moved in time or to another room, at the same length; undo fires it again with the old place. */
+  onMove?: (bookingId: string, place: Pick<RoomBooking, "room" | "start" | "end">) => void | Promise<void>;
+  /** A booking's length changed: edge drag, extend or end now; undo fires it again with the old times. */
+  onResize?: (bookingId: string, times: Pick<RoomBooking, "start" | "end">) => void | Promise<void>;
+  /** Someone checked in at the door. */
+  onCheckIn?: (bookingId: string) => void | Promise<void>;
+  /** A booking was cancelled. */
+  onCancel?: (bookingId: string) => void | Promise<void>;
+  /** Undo took away a booking that was just made. */
+  onCreateUndo?: (bookingId: string) => void | Promise<void>;
+  /** Undo brought a cancelled booking back. */
+  onCancelUndo?: (booking: RoomBooking, locationId: string) => void | Promise<void>;
+  /** Undo took back a check-in. */
+  onCheckInUndo?: (bookingId: string) => void | Promise<void>;
   className?: string;
 }
 
@@ -62,6 +82,12 @@ const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${S
 const length = (m: number) => (m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}`);
 const snapTo = (m: number) => Math.round(m / SNAP) * SNAP;
 
+/** Calls a host callback without waiting; a rejected promise leaves the screen as it is. */
+const emit = <A extends unknown[]>(callback: ((...args: A) => void | Promise<void>) | undefined, ...args: A) => {
+  const result = callback?.(...args);
+  if (result instanceof Promise) result.catch(() => {});
+};
+
 /**
  * A location's meeting rooms on one board. Drag across a free stretch to
  * draft a booking; if the group won't fit, it offers a room that does.
@@ -72,9 +98,26 @@ const snapTo = (m: number) => Math.round(m / SNAP) * SNAP;
  * N books a row's next free half hour, arrows move a booking, Delete
  * cancels it, and every change can be undone.
  */
-export function RoomBoard({ locations, date, opens, closes, now, className }: RoomBoardProps) {
+export function RoomBoard({
+  locations,
+  date,
+  opens,
+  closes,
+  now,
+  initialLocationId,
+  onLocationChange,
+  onCreate,
+  onMove,
+  onResize,
+  onCheckIn,
+  onCancel,
+  onCreateUndo,
+  onCancelUndo,
+  onCheckInUndo,
+  className,
+}: RoomBoardProps) {
   const reduce = useReducedMotion();
-  const [locId, setLocId] = React.useState(locations[0]?.id ?? "");
+  const [locId, setLocId] = React.useState(() => (locations.some((l) => l.id === initialLocationId) ? (initialLocationId as string) : (locations[0]?.id ?? "")));
   const [all, setAll] = React.useState(() => Object.fromEntries(locations.map((l) => [l.id, l.bookings])) as Record<string, RoomBooking[]>);
   const [draft, setDraft] = React.useState<Draft | null>(null);
   const [title, setTitle] = React.useState("");
@@ -108,13 +151,40 @@ export function RoomBoard({ locations, date, opens, closes, now, className }: Ro
   const better = tooSmall ? loc?.rooms.filter((r) => r.seats >= people && !clash(r.id, lo, hi)).toSorted((a, b) => a.seats - b.seats)[0] : undefined;
 
   const say = (text: string, undo?: Record<string, RoomBooking[]>) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo }));
+  /** Tells the host what changed between two versions of one location's bookings. */
+  const report = (from: RoomBooking[], to: RoomBooking[], locationId: string, undo: boolean) => {
+    const old = new Map(from.map((b) => [b.id, b]));
+    const kept = new Set(to.map((b) => b.id));
+    for (const b of from) if (!kept.has(b.id)) emit(undo ? onCreateUndo : onCancel, b.id);
+    for (const b of to) {
+      const was = old.get(b.id);
+      if (!was) {
+        if (undo) emit(onCancelUndo, b, locationId);
+        else emit(onCreate, b, locationId);
+        continue;
+      }
+      if (was.room !== b.room || (was.start !== b.start && was.end - was.start === b.end - b.start)) emit(onMove, b.id, { end: b.end, room: b.room, start: b.start });
+      else if (was.start !== b.start || was.end !== b.end) emit(onResize, b.id, { end: b.end, start: b.start });
+      if (!was.checkedIn && b.checkedIn) emit(onCheckIn, b.id);
+      else if (was.checkedIn && !b.checkedIn) emit(onCheckInUndo, b.id);
+    }
+  };
   const change = (fn: (list: RoomBooking[]) => RoomBooking[], text: string) => {
     const before = all;
-    setAll((a) => ({ ...a, [loc?.id ?? ""]: fn(a[loc?.id ?? ""] ?? []) }));
+    const id = loc?.id ?? "";
+    const next = fn(all[id] ?? []);
+    setAll((a) => ({ ...a, [id]: next }));
+    report(all[id] ?? [], next, id, false);
     say(text, before);
+  };
+  const undo = (back: Record<string, RoomBooking[]>) => {
+    for (const id of Object.keys(back)) if (back[id] !== all[id]) report(all[id] ?? [], back[id] ?? [], id, true);
+    setAll(back);
   };
   const patch = (id: string, p: Partial<RoomBooking>, text: string) => change((list) => list.map((b) => (b.id === id ? { ...b, ...p } : b)), text);
   const book = (room: string) => {
+    const taken = new Set(Object.values(all).flatMap((list) => list.map((b) => b.id)));
+    while (taken.has(`new-${counter.current}`)) counter.current++;
     const id = `new-${counter.current++}`;
     change((list) => [...list, { checkedIn: lo <= now, end: hi, id, people, room, start: lo, title: title.trim() || "New booking", who: "You" }], `Booked ${roomOf(room)?.name}, ${clock(lo)} to ${clock(hi)}`);
     setPanel({ id, kind: "booking" });
@@ -154,6 +224,7 @@ export function RoomBoard({ locations, date, opens, closes, now, className }: Ro
           onValueChange={(v) => {
             if (!v) return;
             setLocId(v);
+            if (v !== loc?.id) emit(onLocationChange, v);
             setPanel(null);
             setDraft(null);
           }}
@@ -608,7 +679,7 @@ export function RoomBoard({ locations, date, opens, closes, now, className }: Ro
                 className="font-medium text-primary hover:underline"
                 onClick={() => {
                   const back = toast.undo;
-                  if (back) setAll(back);
+                  if (back) undo(back);
                   setToast(null);
                 }}
                 type="button"

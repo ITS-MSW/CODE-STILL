@@ -5,29 +5,34 @@ import * as React from "react";
 import { Button } from "@/components/base/button";
 import { Checkbox } from "@/components/base/checkbox";
 import { ContentSwap } from "@/components/base/content-swap";
+import { parseRelativeDate } from "@/components/base/date-picker";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
 import {
   ArrowRightIcon,
   Building2Icon,
   CalendarClockIcon,
   CalendarIcon,
+  EllipsisIcon,
   FlagIcon,
+  GripVerticalIcon,
   KanbanIcon,
   LayersIcon,
   ListChecksIcon,
   ListIcon,
   MessageSquareIcon,
+  MoonIcon,
+  PlusIcon,
   ScrollTextIcon,
   SearchIcon,
   UserIcon,
   XIcon,
 } from "@/components/base/icons";
-import { Input } from "@/components/base/input";
+import { Input, InputGroup, InputGroupText } from "@/components/base/input";
 import { Kbd } from "@/components/base/kbd";
-import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/base/menu";
+import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger } from "@/components/base/menu";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import { StatusPill, type StatusTone } from "@/components/base/status-pill";
-import { daysBetween, endOfWeek, formatDate } from "@ui-sdk/react/date";
+import { addDays, daysBetween, endOfWeek, formatDate, startOfWeek } from "@ui-sdk/react/date";
 import { duration, ease, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -97,6 +102,10 @@ export interface TaskBoardProps {
   onScopeChange?: (scope: TaskBoardScope) => void;
   /** A task changed: done, due, owner, priority, record, title, notes or subtasks. Undo fires it again with the old values. */
   onUpdate?: (id: string, patch: TaskPatch) => void | Promise<void>;
+  /** A task was added with the quick add. */
+  onCreate?: (task: BoardTask) => void | Promise<void>;
+  /** A task was removed, or an added one was taken back with Undo. */
+  onDelete?: (id: string) => void | Promise<void>;
   /** The record chip on a task was pressed. */
   onOpenRecord?: (record: TaskRecord) => void;
   className?: string;
@@ -166,6 +175,56 @@ const dueLabel = (due: string, today: string) => {
 const byUrgency = (a: BoardTask, b: BoardTask) =>
   (a.due ?? "9999") < (b.due ?? "9999") ? -1 : (a.due ?? "9999") > (b.due ?? "9999") ? 1 : RANK[a.priority] - RANK[b.priority] || a.title.localeCompare(b.title);
 
+const NO_RECORDS: TaskRecord[] = [];
+const PRIORITY_WORDS: Record<string, TaskPriority> = { h: "high", high: "high", l: "low", low: "low", n: "normal", normal: "normal", u: "urgent", urgent: "urgent" };
+const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/**
+ * Reads a quick add like "Call Halcyon about the quote fri !high @noah
+ * #halcyon": the due words at the end (anything the Date Picker reads,
+ * like "tomorrow", "fri", "next week", "in 3 days"), !priority, @owner
+ * and #record anywhere.
+ */
+export function parseTaskText(text: string, { today, staff, records }: { today: string; staff: string[]; records: TaskRecord[] }) {
+  let priority: TaskPriority | undefined;
+  let owner: string | undefined;
+  let record: TaskRecord | undefined;
+  let due: string | undefined;
+  let words = text.trim().split(/\s+/).filter(Boolean);
+  words = words.filter((w) => {
+    const bang = w.match(/^!(\w+)$/);
+    if (bang && PRIORITY_WORDS[bang[1].toLowerCase()]) {
+      priority = PRIORITY_WORDS[bang[1].toLowerCase()];
+      return false;
+    }
+    const at = w.match(/^@(\S+)$/);
+    const who = at && staff.find((s) => squash(s).startsWith(squash(at[1])));
+    if (who) {
+      owner = who;
+      return false;
+    }
+    const hash = w.match(/^#(\S+)$/);
+    const hit = hash && records.find((r) => squash(r.name).startsWith(squash(hash[1])) || squash(r.name).includes(squash(hash[1])));
+    if (hit) {
+      record = hit;
+      return false;
+    }
+    return true;
+  });
+  for (let n = Math.min(3, words.length - 1); n >= 1; n--) {
+    const phrase = words.slice(-n).join(" ");
+    // A bare number reads as a day of the month, but in a title it's usually a count: "Order 12 chairs".
+    if (/^\d+$/.test(phrase)) continue;
+    const day = parseRelativeDate(phrase, today, 1);
+    if (day) {
+      due = day;
+      words = words.slice(0, -n);
+      break;
+    }
+  }
+  return { due, owner, priority, record, title: words.join(" ") };
+}
+
 const isTyping = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || !!el.closest("input, textarea, [role=combobox]"));
 
 /**
@@ -187,7 +246,10 @@ export function TaskBoard({
   onLayoutChange,
   onGroupChange,
   onScopeChange,
+  records = NO_RECORDS,
   onUpdate,
+  onCreate,
+  onDelete,
   onOpenRecord,
   className,
 }: TaskBoardProps) {
@@ -200,8 +262,14 @@ export function TaskBoard({
   const [cursor, setCursor] = React.useState<string | null>(null);
   const [folded, setFolded] = React.useState<string[]>(["done"]);
   const [toast, setToast] = React.useState<{ id: number; text: string; undo?: () => void } | null>(null);
+  const [draft, setDraft] = React.useState("");
+  const [drag, setDrag] = React.useState<{ id: string; from: string; x: number; y: number; w: number; over: string | null } | null>(null);
   const root = React.useRef<HTMLDivElement>(null);
+  const body = React.useRef<HTMLDivElement>(null);
   const search = React.useRef<HTMLInputElement>(null);
+  const adder = React.useRef<HTMLInputElement>(null);
+  const grab = React.useRef<{ id: string; from: string; x: number; y: number; ox: number; oy: number; w: number; moved: boolean; over: string | null } | null>(null);
+  const dragged = React.useRef(false);
 
   React.useEffect(() => {
     if (!toast) return;
@@ -230,6 +298,51 @@ export function TaskBoard({
   const setDone = (t: BoardTask, done: boolean) => {
     patch(t.id, { done });
     if (done) say("Done", () => patch(t.id, { done: false }));
+  };
+
+  /** Changes a task and offers to put it back. */
+  const change = (t: BoardTask, next: TaskPatch, text: string) => {
+    const old = patch(t.id, next);
+    say(text, () => patch(t.id, old));
+  };
+
+  const nextWeek = addDays(startOfWeek(today, 1), 7);
+  const snooze = (t: BoardTask, to: string) => change(t, { done: false, due: to }, `Snoozed to ${dueLabel(to, today)}`);
+
+  /** What dropping a task on a lane changes, or null when it can't go there. */
+  const dropPatch = (t: BoardTask, key: string): TaskPatch | null => {
+    if (group === "due") {
+      if (key === "done") return t.done ? null : { done: true };
+      const reopen = t.done ? { done: false } : {};
+      if (key === "today") return { ...reopen, due: today };
+      if (key === "week") return addDays(today, 1) <= endOfWeek(today, 1) ? { ...reopen, due: addDays(today, 1) } : null;
+      if (key === "later") return { ...reopen, due: nextWeek };
+      return null;
+    }
+    if (group === "owner") return t.owner === key ? null : { owner: key };
+    if (group === "priority") return t.priority === key ? null : { priority: key as TaskPriority };
+    if ((t.record?.id ?? "") === key) return null;
+    return { record: key ? (records.find((r) => r.id === key) ?? tasks.find((x) => x.record?.id === key)?.record ?? null) : null };
+  };
+  const moveTo = (t: BoardTask, lane: Lane) => {
+    const next = dropPatch(t, lane.key);
+    if (!next) return;
+    change(t, next, next.done ? "Done" : `Moved to ${lane.label}`);
+  };
+
+  const parsed = parseTaskText(draft, { records, staff, today });
+  const add = () => {
+    if (!parsed.title) return;
+    const task: BoardTask = { due: parsed.due ?? null, id: `t-${crypto.randomUUID().slice(0, 8)}`, owner: parsed.owner ?? you, priority: parsed.priority ?? "normal", record: parsed.record ?? null, title: parsed.title };
+    setTasks((all) => [...all, task]);
+    emit(onCreate, task);
+    setDraft("");
+    setCursor(task.id);
+    if (scope === "mine" && task.owner !== you) pickScope("everyone");
+    say(task.due ? `Added · ${dueLabel(task.due, today)}` : "Added", () => {
+      setTasks((all) => all.filter((x) => x.id !== task.id));
+      emit(onDelete, task.id);
+    });
   };
 
   const q = query.trim().toLowerCase();
@@ -299,6 +412,18 @@ export function TaskBoard({
       }
     } else if (k === "x" && cursorTask) {
       setDone(cursorTask, !cursorTask.done);
+    } else if (k === "n") {
+      e.preventDefault();
+      adder.current?.focus();
+    } else if ((k === "s" || k === "S") && cursorTask && !cursorTask.done) {
+      snooze(cursorTask, k === "S" ? nextWeek : addDays(today, 1));
+    } else if ((k === "[" || k === "]") && cursorTask) {
+      const from = laneOf(cursorTask.id);
+      const step = k === "]" ? 1 : -1;
+      for (let i = from + step; i >= 0 && i < lanes.length; i += step) {
+        const lane = lanes[i];
+        if (lane && dropPatch(cursorTask, lane.key)) return moveTo(cursorTask, lane);
+      }
     } else if (k === "v") {
       pickLayout(layout === "board" ? "list" : "board");
     } else if (k === "m") {
@@ -306,13 +431,80 @@ export function TaskBoard({
     }
   };
 
+  const dragTarget = (() => {
+    if (!drag?.over || drag.over === drag.from) return null;
+    const t = tasks.find((x) => x.id === drag.id);
+    return t && dropPatch(t, drag.over) ? drag.over : null;
+  })();
+
+  /** Pointer drag: the card stays put while a copy follows the pointer; the lane under it takes the drop. */
+  const handlers = (t: BoardTask, lane: string) => {
+    const begin = (e: React.PointerEvent<HTMLElement>, el: HTMLElement) => {
+      const box = el.getBoundingClientRect();
+      grab.current = { from: lane, id: t.id, moved: false, over: null, ox: e.clientX - box.left, oy: e.clientY - box.top, w: box.width, x: e.clientX, y: e.clientY };
+      e.currentTarget.setPointerCapture(e.pointerId);
+    };
+    return {
+      grip: (e: React.PointerEvent<HTMLElement>) => {
+        e.stopPropagation();
+        begin(e, e.currentTarget.closest("[data-task]") as HTMLElement);
+      },
+      onPointerCancel: () => {
+        grab.current = null;
+        setDrag(null);
+      },
+      onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+        if (e.button !== 0 || e.pointerType === "touch" || (e.target as HTMLElement).closest("button, a, [role=checkbox]")) return;
+        begin(e, e.currentTarget);
+      },
+      onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
+        const g = grab.current;
+        const box = body.current?.getBoundingClientRect();
+        if (!g || g.id !== t.id || !box) return;
+        if (!g.moved && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 5) return;
+        g.moved = true;
+        const hit = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el instanceof HTMLElement && el.dataset.lane !== undefined) as HTMLElement | undefined;
+        g.over = hit ? (hit.dataset.lane as string) : null;
+        // Scrolls the board sideways near its edges, and the list near its ends.
+        const strip = body.current?.querySelector<HTMLElement>("[data-scroller]");
+        if (strip) {
+          const s = strip.getBoundingClientRect();
+          if (layout === "board") strip.scrollLeft += e.clientX > s.right - 56 ? 14 : e.clientX < s.left + 56 ? -14 : 0;
+          else strip.scrollTop += e.clientY > s.bottom - 48 ? 12 : e.clientY < s.top + 48 ? -12 : 0;
+        }
+        setDrag({ from: g.from, id: g.id, over: g.over, w: g.w, x: e.clientX - box.left - g.ox, y: e.clientY - box.top - g.oy });
+      },
+      onPointerUp: () => {
+        const g = grab.current;
+        grab.current = null;
+        if (!g?.moved) return;
+        dragged.current = true;
+        setDrag(null);
+        const target = lanes.find((l) => l.key === g.over);
+        if (target && g.over !== g.from) moveTo(t, target);
+        requestAnimationFrame(() => {
+          dragged.current = false;
+        });
+      },
+    };
+  };
+  const dragging = drag ? tasks.find((t) => t.id === drag.id) : undefined;
+
   // Cards mount and unmount without exit animations: a card that changes lane is the same layoutId, so it glides there instead.
-  const card = (t: BoardTask) => (
+  const card = (t: BoardTask, lane: string) => (
     <TaskCard
       key={t.id}
       cursor={cursor === t.id}
+      drag={handlers(t, lane)}
       layout={layout}
-      onCursor={() => setCursor(t.id)}
+      lifted={drag?.id === t.id}
+      nextWeek={nextWeek}
+      onChange={(next, text) => change(t, next, text)}
+      onCursor={() => {
+        if (!dragged.current) setCursor(t.id);
+      }}
+      onSnooze={(to) => snooze(t, to)}
+      staff={staff}
       onDone={(done) => setDone(t, done)}
       onOpenRecord={onOpenRecord}
       q={q}
@@ -366,8 +558,70 @@ export function TaskBoard({
         </div>
       </div>
 
+      {/* Quick add */}
+      <form
+        className="flex items-center gap-2 border-b px-4 py-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          add();
+        }}
+      >
+        <InputGroup className="h-8 min-w-0 flex-1">
+          <PlusIcon variant="stroke" />
+          <Input
+            aria-label="Add a task"
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && draft) {
+                e.stopPropagation();
+                setDraft("");
+              }
+            }}
+            placeholder="Add a task — fri, !high, @name, #record"
+            ref={adder}
+            value={draft}
+          />
+          {!draft && (
+            <InputGroupText>
+              <Kbd>N</Kbd>
+            </InputGroupText>
+          )}
+        </InputGroup>
+        <span className="flex shrink-0 items-center gap-1.5">
+          <AnimatePresence initial={false}>
+            {parsed.due && (
+              <Token key="due" reduce={!!reduce}>
+                <CalendarClockIcon className="size-3" /> {dueLabel(parsed.due, today)}
+              </Token>
+            )}
+            {parsed.priority && (
+              <Token key="priority" reduce={!!reduce}>
+                <FlagIcon className="size-3" /> {PRIORITIES.find((p) => p.id === parsed.priority)?.label}
+              </Token>
+            )}
+            {parsed.owner && (
+              <Token key="owner" reduce={!!reduce}>
+                <GradientAvatar name={parsed.owner} size="xs" /> {parsed.owner.split(" ")[0]}
+              </Token>
+            )}
+            {parsed.record && (
+              <Token key="record" reduce={!!reduce}>
+                {React.createElement(TASK_RECORD_ICON[parsed.record.kind], { className: "size-3" })}
+                <span className="max-w-28 truncate">{parsed.record.name}</span>
+              </Token>
+            )}
+          </AnimatePresence>
+          {draft.trim() && (
+            <Button disabled={!parsed.title} size="sm" type="submit">
+              Add
+            </Button>
+          )}
+        </span>
+      </form>
+
       {/* Body */}
-      <ContentSwap className="min-h-0 flex-1" id={`${layout}-${group}-${scope}`}>
+      <div className="relative flex min-h-0 flex-1 flex-col" ref={body}>
+      <ContentSwap className={cn("relative min-h-0 flex-1", drag && "cursor-grabbing select-none")} id={`${layout}-${group}-${scope}`}>
         <LayoutGroup id={`${layout}-${group}`}>
           {visible.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center gap-2 py-16 text-muted-foreground text-sm">
@@ -386,23 +640,38 @@ export function TaskBoard({
               )}
             </div>
           ) : layout === "board" ? (
-            <div className="scrollbar-none flex h-full gap-3 overflow-x-auto overflow-y-hidden p-3 sm:p-4">
+            <div className="scrollbar-none flex h-full gap-3 overflow-x-auto overflow-y-hidden p-3 sm:p-4" data-scroller="">
               {lanes.map((lane) => (
-                <section aria-label={lane.label} className="flex w-72 shrink-0 flex-col rounded-xl bg-muted/50 max-sm:w-[82%]" data-lane={lane.key} key={lane.key || "none"}>
+                <section
+                  aria-label={lane.label}
+                  className={cn(
+                    "flex w-72 shrink-0 flex-col rounded-xl border border-transparent bg-muted/50 transition-[background-color,border-color] duration-(--duration-fast) max-sm:w-[82%]",
+                    dragTarget === lane.key && "border-primary/40 bg-selected/40",
+                  )}
+                  data-lane={lane.key}
+                  key={lane.key || "none"}
+                >
                   <LaneHead group={group} lane={lane} />
                   <motion.div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2" layoutScroll>
-                    {lane.tasks.map((t) => card(t))}
-                    {lane.tasks.length === 0 && <div className="h-14 shrink-0 rounded-lg border border-dashed" />}
+                    {lane.tasks.map((t) => card(t, lane.key))}
+                    {(lane.tasks.length === 0 || dragTarget === lane.key) && (
+                      <div className={cn("h-14 shrink-0 rounded-lg border border-dashed transition-colors duration-(--duration-fast)", dragTarget === lane.key && "border-primary/40")} />
+                    )}
                   </motion.div>
                 </section>
               ))}
             </div>
           ) : (
-            <motion.div className="h-full overflow-y-auto pb-4" layoutScroll>
+            <motion.div className="h-full overflow-y-auto pb-4" data-scroller="" layoutScroll>
               {lanes.map((lane) => {
                 const closed = folded.includes(lane.key);
                 return (
-                  <section aria-label={lane.label} data-lane={lane.key} key={lane.key || "none"}>
+                  <section
+                    aria-label={lane.label}
+                    className={cn("transition-colors duration-(--duration-fast)", dragTarget === lane.key && "bg-selected/40")}
+                    data-lane={lane.key}
+                    key={lane.key || "none"}
+                  >
                     <button
                       aria-expanded={!closed}
                       className="focus-ring sticky top-0 z-10 flex w-full items-center gap-2 border-b bg-background/95 px-4 py-2 text-left text-xs backdrop-blur"
@@ -414,7 +683,7 @@ export function TaskBoard({
                     </button>
                     {!closed && (
                       <div className="flex flex-col">
-                        {lane.tasks.map((t) => card(t))}
+                        {lane.tasks.map((t) => card(t, lane.key))}
                         {lane.tasks.length === 0 && <p className="border-b px-4 py-3 text-muted-foreground text-xs">None</p>}
                       </div>
                     )}
@@ -425,6 +694,19 @@ export function TaskBoard({
           )}
         </LayoutGroup>
       </ContentSwap>
+      {drag && dragging && (
+        <motion.div
+          animate={reduce ? { opacity: 1 } : { opacity: 1, rotate: 1.5, scale: 1.02 }}
+          className="pointer-events-none absolute top-0 left-0 z-30 flex items-center gap-2 rounded-lg border bg-card px-2.5 py-2 shadow-lg"
+          initial={{ opacity: 0.6, rotate: 0, scale: 1 }}
+          style={{ width: Math.min(drag.w, 320), x: drag.x, y: drag.y }}
+          transition={{ duration: duration.fast, ease: ease.out }}
+        >
+          <span className="min-w-0 flex-1 truncate font-medium text-sm">{dragging.title}</span>
+          <GradientAvatar name={dragging.owner} size="sm" />
+        </motion.div>
+      )}
+      </div>
 
       <footer className="flex items-center gap-2 border-t px-4 py-2 text-muted-foreground text-xs">
         <span className="tabular-nums">
@@ -433,7 +715,8 @@ export function TaskBoard({
         </span>
         <span className="ml-auto hidden items-center gap-1 sm:flex">
           <Kbd>J</Kbd>
-          <Kbd>K</Kbd> move <Kbd>X</Kbd> done <Kbd>V</Kbd> layout
+          <Kbd>K</Kbd> move <Kbd>[</Kbd>
+          <Kbd>]</Kbd> shift <Kbd>S</Kbd> snooze <Kbd>X</Kbd> done
         </span>
       </footer>
 
@@ -491,25 +774,45 @@ function LaneHead({ lane, group }: { lane: Lane; group: TaskBoardGroup }) {
   );
 }
 
+interface CardDrag {
+  grip: (e: React.PointerEvent<HTMLElement>) => void;
+  onPointerCancel: () => void;
+  onPointerDown: (e: React.PointerEvent<HTMLElement>) => void;
+  onPointerMove: (e: React.PointerEvent<HTMLElement>) => void;
+  onPointerUp: () => void;
+}
+
 function TaskCard({
   task: t,
   today,
+  nextWeek,
+  staff,
   layout,
   cursor,
+  lifted,
   q,
   reduce,
+  drag,
   onCursor,
   onDone,
+  onChange,
+  onSnooze,
   onOpenRecord,
 }: {
   task: BoardTask;
   today: string;
+  nextWeek: string;
+  staff: string[];
   layout: TaskBoardLayout;
   cursor: boolean;
+  lifted: boolean;
   q: string;
   reduce: boolean;
+  drag: CardDrag;
   onCursor: () => void;
   onDone: (done: boolean) => void;
+  onChange: (patch: TaskPatch, text: string) => void;
+  onSnooze: (to: string) => void;
   onOpenRecord?: (record: TaskRecord) => void;
 }) {
   const late = !t.done && !!t.due && t.due < today;
@@ -565,6 +868,67 @@ function TaskCard({
   const pill = priority && (t.priority === "urgent" || t.priority === "high") && !t.done && (
     <StatusPill tone={priority.tone}>{priority.label}</StatusPill>
   );
+  const menu = (
+    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- only keeps the card from taking the click
+    <span className="flex" onClick={(e) => e.stopPropagation()}>
+      <Menu>
+        <MenuTrigger
+          render={
+            <Button
+              aria-label={`More for ${t.title}`}
+              className="text-muted-foreground opacity-0 transition-opacity duration-(--duration-fast) group-hover/card:opacity-100 focus-visible:opacity-100 data-open:opacity-100 pointer-coarse:opacity-100"
+              size="icon-xs"
+              variant="ghost"
+            />
+          }
+        >
+          <EllipsisIcon />
+        </MenuTrigger>
+        <MenuContent align="end">
+          {!t.done && (
+            <MenuGroup>
+              <MenuGroupLabel>Snooze</MenuGroupLabel>
+              <MenuItem onSelect={() => onSnooze(addDays(today, 1))} shortcut="s">
+                <MoonIcon /> Tomorrow
+              </MenuItem>
+              <MenuItem onSelect={() => onSnooze(nextWeek)} shortcut="shift+s">
+                <CalendarIcon /> Next week
+              </MenuItem>
+            </MenuGroup>
+          )}
+          {!t.done && <MenuSeparator />}
+          <MenuSub>
+            <MenuSubTrigger>
+              <FlagIcon /> Priority
+            </MenuSubTrigger>
+            <MenuSubContent>
+              <MenuRadioGroup onValueChange={(v) => onChange({ priority: v as TaskPriority }, `Priority ${PRIORITIES.find((p) => p.id === v)?.label.toLowerCase()}`)} value={t.priority}>
+                {PRIORITIES.map((p) => (
+                  <MenuRadioItem key={p.id} value={p.id}>
+                    {p.label}
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+            </MenuSubContent>
+          </MenuSub>
+          <MenuSub>
+            <MenuSubTrigger>
+              <UserIcon /> Owner
+            </MenuSubTrigger>
+            <MenuSubContent>
+              <MenuRadioGroup onValueChange={(v) => onChange({ owner: String(v) }, `Moved to ${String(v).split(" ")[0]}`)} value={t.owner}>
+                {staff.map((s) => (
+                  <MenuRadioItem key={s} value={s}>
+                    <GradientAvatar name={s} size="xs" /> {s}
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+            </MenuSubContent>
+          </MenuSub>
+        </MenuContent>
+      </Menu>
+    </span>
+  );
 
   return (
     // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the screen's keys drive the cursor
@@ -575,12 +939,18 @@ function TaskCard({
         board ? "flex flex-col gap-2 rounded-lg border p-2.5 shadow-xs hover:border-border-strong" : "flex items-center gap-3 border-b px-4 py-2 hover:bg-accent/50",
         cursor && (board ? "border-border-strong shadow-sm" : "bg-accent/60"),
         t.done && "bg-card/60",
+        board && "cursor-grab active:cursor-grabbing",
+        lifted && "border-dashed opacity-40 shadow-none",
       )}
       data-task={t.id}
       initial={reduce ? false : { opacity: 0, scale: 0.98 }}
       layout={reduce ? false : "position"}
       layoutId={reduce ? undefined : `task-${t.id}`}
       onClick={onCursor}
+      onPointerCancel={drag.onPointerCancel}
+      onPointerDown={drag.onPointerDown}
+      onPointerMove={drag.onPointerMove}
+      onPointerUp={drag.onPointerUp}
       transition={reduce ? { duration: 0 } : spring.snappy}
     >
       {cursor && <span aria-hidden className={cn("absolute w-0.5 rounded-full bg-primary", board ? "inset-y-2 -left-px" : "inset-y-1.5 left-0")} />}
@@ -592,6 +962,7 @@ function TaskCard({
               <Highlight q={q} text={t.title} />
             </p>
             {pill}
+            <span className="-my-0.5 -mr-1">{menu}</span>
           </div>
           {recordChip && <div className="flex min-w-0 pl-6">{recordChip}</div>}
           <div className="flex items-center gap-3 pl-6">
@@ -599,6 +970,9 @@ function TaskCard({
             {counts}
             <GradientAvatar className="ml-auto" name={t.owner} size="sm" title={t.owner} />
           </div>
+          <span aria-hidden className="absolute bottom-1 left-1 hidden size-6 touch-none place-items-center rounded text-muted-foreground pointer-coarse:grid" onPointerDown={drag.grip}>
+            <GripVerticalIcon className="size-3.5" variant="stroke" />
+          </span>
         </>
       ) : (
         <>
@@ -611,9 +985,25 @@ function TaskCard({
           {pill}
           <span className="flex w-24 justify-end">{dueChip}</span>
           <GradientAvatar name={t.owner} size="sm" title={t.owner} />
+          {menu}
         </>
       )}
     </motion.div>
+  );
+}
+
+function Token({ children, reduce }: { children: React.ReactNode; reduce: boolean }) {
+  return (
+    <motion.span
+      animate={{ opacity: 1, scale: 1 }}
+      className="flex h-6 items-center gap-1 rounded-full bg-muted px-2 text-xs tabular-nums"
+      exit={{ opacity: 0, scale: 0.95, transition: { duration: duration.instant } }}
+      initial={reduce ? false : { opacity: 0, scale: 0.95 }}
+      layout={reduce ? false : "position"}
+      transition={{ duration: duration.fast, ease: ease.out }}
+    >
+      {children}
+    </motion.span>
   );
 }
 

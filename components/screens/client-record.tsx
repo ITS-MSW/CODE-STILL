@@ -19,6 +19,9 @@ import {
   MailIcon,
   MapPinIcon,
   MessageSquareIcon,
+  PanelRightIcon,
+  PencilIcon,
+  PinIcon,
   ReceiptIcon,
   Repeat2Icon,
   ArchiveIcon,
@@ -36,10 +39,13 @@ import {
 } from "@/components/base/icons";
 import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator, MenuTrigger } from "@/components/base/menu";
 import { NumberInput } from "@/components/base/number-input";
+import { Property, PropertyEmpty, PropertyList } from "@/components/base/property-list";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/base/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/base/select";
 import { StatusPill, type StatusTone } from "@/components/base/status-pill";
+import { TagInput } from "@/components/base/tag-input";
 import { Tabs, TabsList, TabsTab } from "@/components/base/tabs";
+import { Textarea } from "@/components/base/textarea";
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from "@/components/base/tooltip";
 import { BarSparkline } from "@/components/charts/bklit/sparkline";
 import { duration, ease, spring } from "@/lib/motion";
@@ -102,6 +108,16 @@ export interface ClientRecordContact {
   invited?: boolean;
 }
 
+export interface ClientRecordNote {
+  id: string;
+  text: string;
+  author: string;
+  /** When it was written, as shown. */
+  when: string;
+  pinned?: boolean;
+  edited?: boolean;
+}
+
 export interface ClientPaymentMethod {
   brand: string;
   last4: string;
@@ -146,6 +162,16 @@ export interface ClientRecordProps {
   owners: string[];
   /** Roles a contact can have. */
   roles?: string[];
+  /** Newest first. */
+  notes?: ClientRecordNote[];
+  /** Locations and plans the details panel offers; without them those rows are read-only. */
+  locations?: string[];
+  plans?: string[];
+  /** Who is signed in, for the notes they write. */
+  me?: string;
+  /** The details panel starts open (wide layouts) or folded. */
+  initialPanel?: boolean;
+  onPanelChange?: (open: boolean) => void;
   archived?: boolean;
   currency?: string;
   /** Keys of attention items the host stored as dismissed: "invoice:<id>", "seats", "renewal". */
@@ -177,6 +203,12 @@ export interface ClientRecordProps {
   onApplyCreditUndo?: (invoiceId: string, amount: number) => void | Promise<void>;
   /** Ask the client for a new card or mandate. */
   onUpdatePaymentMethod?: () => void;
+  onNoteAdd?: (note: ClientRecordNote) => void | Promise<void>;
+  onNoteEdit?: (id: string, text: string) => void | Promise<void>;
+  onNotePin?: (id: string, pinned: boolean) => void | Promise<void>;
+  /** A note was deleted. Undo calls onNoteRestore with the note and its old position. */
+  onNoteDelete?: (id: string) => void | Promise<void>;
+  onNoteRestore?: (note: ClientRecordNote, index: number) => void | Promise<void>;
   className?: string;
 }
 
@@ -190,7 +222,18 @@ const TABS: { id: ClientRecordTab; label: string; key: string }[] = [
   { id: "overview", key: "1", label: "Overview" },
   { id: "people", key: "2", label: "People" },
   { id: "billing", key: "3", label: "Billing" },
+  { id: "activity", key: "4", label: "Activity" },
+  { id: "notes", key: "5", label: "Notes" },
 ];
+const KIND_LABEL: Record<ClientActivityKind, string> = { booking: "Bookings", email: "Emails", invoice: "Invoices", note: "Notes" };
+const NO_NOTES: ClientRecordNote[] = [];
+/** Below this width the details panel folds into an overlay. */
+const WIDE = 1000;
+const WEB = /^(?=.{3,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/i;
+type TextField = "legalName" | "email" | "phone" | "website" | "address" | "vat";
+const FIELD_LABEL: Record<TextField | "location" | "plan", string> = { address: "Address", email: "Email", legalName: "Legal name", location: "Location", phone: "Phone", plan: "Plan", vat: "VAT", website: "Website" };
+/** Returns whether a typed value can be saved. */
+const FIELD_CHECK: Partial<Record<TextField, (v: string) => boolean>> = { email: (v) => !v || EMAIL.test(v), website: (v) => !v || WEB.test(v.replace(/^[a-z]+:\/\//i, "")) };
 const ROLES = ["COO", "Office manager", "Finance", "Head of People", "CTO", "Member"];
 const STATUS: Record<ClientInvoiceStatus, { label: string; tone: StatusTone }> = {
   draft: { label: "Draft", tone: "gray" },
@@ -233,6 +276,8 @@ const due = (i: ClientRecordInvoice) => Math.max(0, i.amount - (i.credited ?? 0)
 export function ClientRecord(props: ClientRecordProps) {
   const { name, details, payments, owners, className } = props;
   const { onTabChange, onUpdate, onEmail, onNewInvoice, onNewBooking, onOpenInvoice, onRemindInvoice, onAttentionDismiss } = props;
+  const { onNoteAdd, onNoteEdit, onNotePin, onNoteDelete, onNoteRestore, onPanelChange } = props;
+  const me = props.me ?? "You";
   const { onContactInvite, onContactRemove, onContactRestore, onContactMain, onContactRoleChange, onApplyCredit, onApplyCreditUndo, onUpdatePaymentMethod } = props;
   const roles = props.roles ?? ROLES;
   const reduce = useReducedMotion();
@@ -242,6 +287,19 @@ export function ClientRecord(props: ClientRecordProps) {
   const [tab, setTabState] = React.useState<ClientRecordTab>(() => (TABS.some((t) => t.id === props.initialTab) ? (props.initialTab ?? "overview") : "overview"));
   const [health, setHealth] = React.useState(props.health);
   const [owner, setOwner] = React.useState(details.owner);
+  const [info, setInfo] = React.useState(details);
+  const [tags, setTags] = React.useState(props.tags);
+  const [notes, setNotes] = React.useState(props.notes ?? NO_NOTES);
+  const [note, setNote] = React.useState("");
+  const [editing, setEditing] = React.useState<{ id: string; text: string } | null>(null);
+  const [kinds, setKinds] = React.useState<ClientActivityKind[]>([]);
+  const [find, setFind] = React.useState("");
+  const [wide, setWide] = React.useState(true);
+  const [pinnedPanel, setPinnedPanel] = React.useState(props.initialPanel ?? true);
+  const [peek, setPeek] = React.useState(false);
+  const findRef = React.useRef<HTMLInputElement>(null);
+  const panelRef = React.useRef<HTMLElement>(null);
+  const focusComposer = React.useRef(false);
   const [seatsTotal, setSeatsTotal] = React.useState(props.seats.total);
   const [autoRenew, setAutoRenew] = React.useState(props.renewal.autoRenew);
   const [archived, setArchived] = React.useState(!!props.archived);
@@ -261,6 +319,15 @@ export function ClientRecord(props: ClientRecordProps) {
   const [hover, setHover] = React.useState<number | null>(null);
   const [toast, setToast] = React.useState<Toast | null>(null);
   const counter = React.useRef(0);
+
+  // The details panel sits beside the record when there is room, and over it when there isn't.
+  React.useEffect(() => {
+    const el = root.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => setWide((entry?.contentRect.width ?? WIDE) >= WIDE));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   React.useEffect(() => {
     if (!toast) return;
@@ -356,6 +423,94 @@ export function ClientRecord(props: ClientRecordProps) {
   };
   const email = () => main && onEmail?.(main.email);
 
+  const panelOpen = wide ? pinnedPanel : peek;
+  const togglePanel = () => {
+    if (wide) {
+      setPinnedPanel((v) => !v);
+      onPanelChange?.(!pinnedPanel);
+    } else {
+      setPeek((v) => !v);
+      if (peek) refocus();
+      else requestAnimationFrame(() => panelRef.current?.focus({ preventScroll: true }));
+    }
+  };
+  const closePeek = () => {
+    setPeek(false);
+    refocus();
+  };
+
+  const saveField = (field: TextField | "location" | "plan", value: string) => {
+    const was = info[field];
+    if (value === was) return;
+    setInfo((d) => ({ ...d, [field]: value }));
+    update({ [field]: value });
+    say(`${FIELD_LABEL[field]} updated`, () => {
+      setInfo((d) => ({ ...d, [field]: was }));
+      update({ [field]: was });
+    });
+  };
+  const changeTags = (next: string[]) => {
+    setTags(next);
+    update({ tags: next });
+  };
+
+  const addNote = () => {
+    const text = note.trim();
+    if (!text) return;
+    const created: ClientRecordNote = { author: me, id: freshId("n"), text, when: "Just now" };
+    setNotes((all) => [created, ...all]);
+    emit(onNoteAdd, created);
+    log("note", text);
+    setNote("");
+  };
+  const saveEdit = () => {
+    if (!editing) return;
+    const text = editing.text.trim();
+    const before = notes.find((n) => n.id === editing.id);
+    setEditing(null);
+    if (!before || !text || text === before.text) return;
+    setNotes((all) => all.map((n) => (n.id === before.id ? { ...n, edited: true, text } : n)));
+    emit(onNoteEdit, before.id, text);
+    say("Note updated", () => {
+      setNotes((all) => all.map((n) => (n.id === before.id ? before : n)));
+      emit(onNoteEdit, before.id, before.text);
+    });
+  };
+  const pinNote = (n: ClientRecordNote) => {
+    setNotes((all) => all.map((x) => (x.id === n.id ? { ...x, pinned: !n.pinned } : x)));
+    emit(onNotePin, n.id, !n.pinned);
+  };
+  const deleteNote = (n: ClientRecordNote) => {
+    const index = notes.findIndex((x) => x.id === n.id);
+    setNotes((all) => all.filter((x) => x.id !== n.id));
+    emit(onNoteDelete, n.id);
+    refocus();
+    say("Note deleted", () => {
+      setNotes((all) => [...all.slice(0, index), n, ...all.slice(index)]);
+      emit(onNoteRestore, n, index);
+    });
+  };
+  // The notes tab mounts after the swap; its composer takes focus when it lands if N asked for it.
+  const composerEl = React.useRef<HTMLTextAreaElement | null>(null);
+  const composerRef = React.useCallback((node: HTMLTextAreaElement | null) => {
+    composerEl.current = node;
+    if (!node || !focusComposer.current) return;
+    focusComposer.current = false;
+    node.focus({ preventScroll: true });
+  }, []);
+
+  const kindCounts = { booking: 0, email: 0, invoice: 0, note: 0 } satisfies Record<ClientActivityKind, number>;
+  for (const a of activity) kindCounts[a.kind]++;
+  const q = find.trim().toLowerCase();
+  const shownActivity = activity.filter((a) => (!kinds.length || kinds.includes(a.kind)) && (!q || `${a.text} ${a.who ?? ""}`.toLowerCase().includes(q)));
+  const days: { day: string; items: ClientRecordActivity[] }[] = [];
+  for (const a of shownActivity) {
+    const group = days.at(-1);
+    if (group?.day === a.day) group.items.push(a);
+    else days.push({ day: a.day, items: [a] });
+  }
+  const shownNotes = notes.toSorted((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
+
   const setMain = (id: string) => setContacts((all) => all.map((x) => ({ ...x, main: x.id === id })));
   const makeMain = (c: ClientRecordContact) => {
     const was = main;
@@ -450,9 +605,19 @@ export function ClientRecord(props: ClientRecordProps) {
     } else if (event.key === "b" && onNewBooking) {
       event.preventDefault();
       onNewBooking();
-    } else if (event.key === "/" && tab === "people") {
+    } else if (event.key === "/" && (tab === "people" || tab === "activity")) {
       event.preventDefault();
-      search.current?.focus();
+      (tab === "people" ? search : findRef).current?.focus();
+    } else if (event.key === "n") {
+      event.preventDefault();
+      if (tab === "notes") composerEl.current?.focus();
+      else {
+        focusComposer.current = true;
+        setTab("notes");
+      }
+    } else if (event.key === "]") {
+      event.preventDefault();
+      togglePanel();
     }
   };
 
@@ -552,7 +717,6 @@ export function ClientRecord(props: ClientRecordProps) {
       hint: props.mrrTrend && props.mrrTrend.length > 1 ? changeHint(props.mrrTrend, money) : props.details.plan,
       label: "MRR",
       tone: (props.mrrTrend?.at(-1) ?? 0) < (props.mrrTrend?.at(-2) ?? 0) ? "negative" : "muted",
-      trend: props.mrrTrend,
       value: props.mrr,
     },
     {
@@ -589,9 +753,9 @@ export function ClientRecord(props: ClientRecordProps) {
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground text-sm">
               <span className="flex min-w-0 items-center gap-1">
                 <MapPinIcon className="size-3.5 shrink-0" />
-                <span className="truncate">{details.location}</span>
+                <span className="truncate">{info.location}</span>
               </span>
-              <span className="truncate">{details.plan}</span>
+              <span className="truncate">{info.plan}</span>
               <Menu>
                 <MenuTrigger render={<button className="focus-ring -mx-1 flex items-center gap-1.5 rounded-md px-1 py-0.5 hover:bg-accent hover:text-foreground" type="button" />}>
                   <GradientAvatar name={owner} size="xs" />
@@ -632,6 +796,15 @@ export function ClientRecord(props: ClientRecordProps) {
             <Action disabled={!main || !onEmail} icon={<MailIcon />} keys="E" label="Email" onClick={email} />
             <Action disabled={!onNewInvoice} icon={<ReceiptIcon />} keys="I" label="New invoice" onClick={() => onNewInvoice?.()} />
             <Action disabled={!onNewBooking} icon={<CalendarIcon />} keys="B" label="New booking" onClick={() => onNewBooking?.()} />
+            <Tooltip>
+              <TooltipTrigger render={<Button aria-label="Details" aria-pressed={panelOpen} onClick={togglePanel} size="icon" variant="ghost" />}>
+                <PanelRightIcon />
+              </TooltipTrigger>
+              <TooltipContent>
+                Details
+                <TooltipShortcut>]</TooltipShortcut>
+              </TooltipContent>
+            </Tooltip>
             <Menu>
               <MenuTrigger aria-label="More" render={<Button size="icon" variant="ghost" />}>
                 <EllipsisIcon />
@@ -668,6 +841,7 @@ export function ClientRecord(props: ClientRecordProps) {
               <TabsTab key={t.id} value={t.id}>
                 {t.label}
                 {t.id === "people" && <span className="font-mono text-muted-foreground text-xs tabular-nums">{contacts.length}</span>}
+                {t.id === "notes" && notes.length > 0 && <span className="font-mono text-muted-foreground text-xs tabular-nums">{notes.length}</span>}
                 {t.id === "billing" && late.length > 0 && <span aria-label={`${late.length} late`} className="size-1.5 rounded-full bg-destructive" />}
               </TabsTab>
             ))}
@@ -1063,9 +1237,262 @@ export function ClientRecord(props: ClientRecordProps) {
               </div>
             </section>
           )}
+          {tab === "activity" && (
+            <section aria-label="Activity" className="flex flex-col gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <FilterChips
+                  all="All"
+                  aria-label="Kinds"
+                  multiple
+                  onValueChange={setKinds}
+                  options={(Object.keys(KIND_LABEL) as ClientActivityKind[]).map((k) => ({ count: kindCounts[k], label: KIND_LABEL[k], value: k }))}
+                  value={kinds}
+                />
+                <div className="relative ms-auto w-full sm:w-52">
+                  <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input aria-label="Search activity" className="pl-8" onChange={(e) => setFind(e.target.value)} placeholder="Search" ref={findRef} value={find} />
+                </div>
+              </div>
+              {days.length > 0 ? (
+                <div className="flex flex-col gap-4">
+                  {days.map((group) => (
+                    <section aria-label={group.day} className="flex flex-col" key={group.day}>
+                      <h3 className="mb-1 font-medium text-muted-foreground text-xs">{group.day}</h3>
+                      <ol className="relative flex flex-col">
+                        <span aria-hidden className="absolute top-4 bottom-4 left-[13px] w-px bg-border" />
+                        {group.items.map((a) => {
+                          const Icon = KIND_ICON[a.kind];
+                          return (
+                            <li className="relative flex gap-3 py-1.5" key={a.id}>
+                              <span className={cn("z-10 flex size-7 shrink-0 items-center justify-center rounded-full border bg-background text-muted-foreground", a.kind === "note" && "border-primary/40 text-primary")}>
+                                <Icon className="size-3.5" />
+                              </span>
+                              <div className="min-w-0 flex-1 pt-1">
+                                <p className="text-pretty text-sm [overflow-wrap:anywhere]">{a.text}</p>
+                                <p className="text-muted-foreground text-xs tabular-nums">{[a.who, a.time].filter(Boolean).join(" · ")}</p>
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ol>
+                    </section>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed py-10 text-muted-foreground text-sm">
+                  {activity.length === 0 ? "No activity yet" : "Nothing matches"}
+                  {activity.length > 0 && (
+                    <Button
+                      onClick={() => {
+                        setKinds([]);
+                        setFind("");
+                      }}
+                      size="xs"
+                      variant="ghost"
+                    >
+                      Clear filters
+                    </Button>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
 
+          {tab === "notes" && (
+            <section aria-label="Notes" className="flex flex-col gap-3">
+              <form
+                className="flex flex-col gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  addNote();
+                }}
+              >
+                <Textarea
+                  aria-label="New note"
+                  onChange={(e) => setNote(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                      e.preventDefault();
+                      addNote();
+                    }
+                  }}
+                  placeholder="Write a note"
+                  ref={composerRef}
+                  value={note}
+                />
+                <div className="flex items-center justify-end gap-2">
+                  <span className="text-muted-foreground text-xs max-sm:hidden">⌘↵</span>
+                  <Button disabled={!note.trim()} size="sm" type="submit">
+                    Add note
+                  </Button>
+                </div>
+              </form>
+
+              <ul className="flex flex-col gap-2">
+                <AnimatePresence initial={false}>
+                  {shownNotes.map((n) => {
+                    const edit = editing?.id === n.id ? editing : null;
+                    return (
+                      <motion.li
+                        animate={{ opacity: 1, y: 0 }}
+                        className={cn("group flex gap-3 rounded-xl border p-3", n.pinned ? "border-primary/25 bg-primary/4" : "bg-card")}
+                        exit={{ opacity: 0, scale: 0.98, transition: { duration: duration.fast } }}
+                        initial={reduce ? false : { opacity: 0, y: -6 }}
+                        key={n.id}
+                        layout={reduce ? false : "position"}
+                        transition={reduce ? { duration: 0 } : spring.snappy}
+                      >
+                        <GradientAvatar className="mt-0.5" name={n.author} size="md" />
+                        <div className="flex min-w-0 flex-1 flex-col gap-1">
+                          <p className="flex min-w-0 items-center gap-1.5 text-xs">
+                            <span className="truncate font-medium">{n.author}</span>
+                            <span className="shrink-0 text-muted-foreground">
+                              {n.when}
+                              {n.edited ? " · edited" : ""}
+                            </span>
+                            {n.pinned && <PinIcon aria-label="Pinned" className="size-3 shrink-0 text-primary" />}
+                          </p>
+                          {edit ? (
+                            <form
+                              className="flex flex-col gap-2"
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                saveEdit();
+                              }}
+                            >
+                              <Textarea
+                                aria-label="Edit note"
+                                // oxlint-disable-next-line jsx-a11y/no-autofocus -- editing was just asked for
+                                autoFocus
+                                onChange={(e) => setEditing({ id: n.id, text: e.target.value })}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                                    e.preventDefault();
+                                    saveEdit();
+                                  } else if (e.key === "Escape") {
+                                    e.preventDefault();
+                                    setEditing(null);
+                                    refocus();
+                                  }
+                                }}
+                                value={edit.text}
+                              />
+                              <div className="flex justify-end gap-1.5">
+                                <Button
+                                  onClick={() => {
+                                    setEditing(null);
+                                    refocus();
+                                  }}
+                                  size="xs"
+                                  variant="ghost"
+                                >
+                                  Cancel
+                                </Button>
+                                <Button disabled={!edit.text.trim()} size="xs" type="submit">
+                                  Save
+                                </Button>
+                              </div>
+                            </form>
+                          ) : (
+                            <p className="whitespace-pre-wrap text-pretty text-sm [overflow-wrap:anywhere]">{n.text}</p>
+                          )}
+                        </div>
+                        {!edit && (
+                          <div className="flex shrink-0 items-start gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
+                            <Button aria-label={n.pinned ? "Unpin" : "Pin"} aria-pressed={!!n.pinned} onClick={() => pinNote(n)} size="icon-xs" variant="ghost">
+                              <PinIcon className={cn(n.pinned && "text-primary")} />
+                            </Button>
+                            <Button aria-label="Edit" onClick={() => setEditing({ id: n.id, text: n.text })} size="icon-xs" variant="ghost">
+                              <PencilIcon />
+                            </Button>
+                            <Button aria-label="Delete" className="hover:text-destructive" onClick={() => deleteNote(n)} size="icon-xs" variant="ghost">
+                              <Trash2Icon />
+                            </Button>
+                          </div>
+                        )}
+                      </motion.li>
+                    );
+                  })}
+                </AnimatePresence>
+                {notes.length === 0 && <li className="rounded-xl border border-dashed py-8 text-center text-muted-foreground text-sm">No notes yet</li>}
+              </ul>
+            </section>
+          )}
         </ContentSwap>
       </div>
+
+      {!wide && (
+        <AnimatePresence>
+          {peek && (
+            <motion.button
+              animate={{ opacity: 1 }}
+              aria-label="Close details"
+              className="absolute inset-0 z-20 cursor-default bg-foreground/5"
+              exit={{ opacity: 0 }}
+              initial={reduce ? false : { opacity: 0 }}
+              key="scrim"
+              onClick={closePeek}
+              tabIndex={-1}
+              transition={{ duration: duration.fast }}
+              type="button"
+            />
+          )}
+        </AnimatePresence>
+      )}
+      <AnimatePresence initial={false}>
+        {panelOpen && (
+          <motion.aside
+            animate={{ opacity: 1, x: 0 }}
+            aria-label="Details"
+            className={cn(
+              "flex w-72 shrink-0 flex-col gap-4 overflow-y-auto border-s p-4 outline-none",
+              wide ? "bg-card/40" : "absolute inset-y-0 right-0 z-30 w-[min(20rem,calc(100%-2.5rem))] bg-popover shadow-xl",
+            )}
+            exit={{ opacity: 0, transition: { duration: duration.fast }, x: reduce ? 0 : 12 }}
+            initial={reduce ? false : { opacity: 0, x: 12 }}
+            key={wide ? "inline" : "overlay"}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && !wide && !e.defaultPrevented && !typing(e.target)) {
+                e.preventDefault();
+                closePeek();
+              }
+            }}
+            ref={panelRef}
+            tabIndex={-1}
+            transition={{ duration: duration.base, ease: ease.out }}
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="font-medium text-muted-foreground text-xs">Details</h2>
+              <Button aria-label="Fold details" className="-me-1.5 text-muted-foreground" onClick={togglePanel} size="icon-xs" variant="ghost">
+                {wide ? <PanelRightIcon /> : <XIcon variant="stroke" />}
+              </Button>
+            </div>
+            <PropertyList className="grid-cols-[minmax(0,5.5rem)_minmax(0,1fr)]">
+              {(["legalName", "email", "phone", "website", "address", "vat"] as const).map((f) => (
+                <Property key={f} label={FIELD_LABEL[f]}>
+                  <EditableText check={FIELD_CHECK[f]} label={FIELD_LABEL[f]} mono={f === "vat"} onSave={(v) => saveField(f, v)} value={info[f]} />
+                </Property>
+              ))}
+              <Property label="Location">
+                <PickProperty label="Location" onPick={(v) => saveField("location", v)} options={props.locations} value={info.location} />
+              </Property>
+              <Property label="Plan">
+                <PickProperty label="Plan" onPick={(v) => saveField("plan", v)} options={props.plans} value={info.plan} />
+              </Property>
+              <Property label="Owner">
+                <PickProperty avatars label="Owner" onPick={changeOwner} options={owners} value={owner} />
+              </Property>
+              <Property label="Since">
+                <span className="px-1.5 text-muted-foreground">{info.since || <PropertyEmpty />}</span>
+              </Property>
+            </PropertyList>
+            <div className="flex flex-col gap-1.5">
+              <h2 className="font-medium text-muted-foreground text-xs">Tags</h2>
+              <TagInput aria-label="Tags" onValueChange={changeTags} placeholder="Add a tag" value={tags} />
+            </div>
+          </motion.aside>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {toast && (
@@ -1107,6 +1534,81 @@ function changeHint(trend: number[], money: Intl.NumberFormat) {
   const change = (trend.at(-1) ?? 0) - (trend.at(-2) ?? 0);
   if (change === 0) return "Same as last month";
   return `${change > 0 ? "+" : "−"}${money.format(Math.abs(change))} on last month`;
+}
+
+/**
+ * A detail you edit in place: click it (or Enter on it) to type, Enter or
+ * leaving the field saves, Escape puts it back. A value that fails `check`
+ * stays open, marked, and is not saved.
+ */
+function EditableText({ label, value, onSave, check, mono }: { label: string; value: string; onSave: (value: string) => void; check?: (value: string) => boolean; mono?: boolean }) {
+  const [draft, setDraft] = React.useState<string | null>(null);
+  const ok = draft === null || !check || check(draft.trim());
+  const commit = () => {
+    if (draft === null) return;
+    if (ok) onSave(draft.trim());
+    setDraft(null);
+  };
+  if (draft !== null)
+    return (
+      <Input
+        aria-invalid={!ok || undefined}
+        aria-label={label}
+        // oxlint-disable-next-line jsx-a11y/no-autofocus -- the value was just clicked to edit
+        autoFocus
+        className={cn("-mx-1.5 h-7", mono && "font-mono text-xs")}
+        onBlur={commit}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            if (ok) commit();
+          } else if (e.key === "Escape") {
+            // Escape here only cancels the edit.
+            e.preventDefault();
+            e.stopPropagation();
+            setDraft(null);
+          }
+        }}
+        value={draft}
+      />
+    );
+  return (
+    <button
+      aria-label={`${label}: ${value || "empty"}`}
+      className={cn("focus-ring -mx-1.5 min-h-7 w-full min-w-0 cursor-text rounded-md px-1.5 text-left transition-colors duration-(--duration-fast) hover:bg-accent [overflow-wrap:anywhere]", mono && "font-mono text-xs")}
+      onClick={() => setDraft(value)}
+      type="button"
+    >
+      {value || <PropertyEmpty />}
+    </button>
+  );
+}
+
+/** A detail picked from a list, in a menu. Read-only without options. */
+function PickProperty({ label, value, options, onPick, avatars }: { label: string; value: string; options?: string[]; onPick: (value: string) => void; avatars?: boolean }) {
+  if (!options?.length) return <span className="truncate px-1.5">{value || <PropertyEmpty />}</span>;
+  return (
+    <Menu>
+      <MenuTrigger
+        aria-label={`${label}: ${value}`}
+        render={<button className="focus-ring -mx-1.5 flex min-h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left transition-colors duration-(--duration-fast) hover:bg-accent" type="button" />}
+      >
+        {avatars && value && <GradientAvatar name={value} size="xs" />}
+        <span className="min-w-0 flex-1 truncate">{value || <PropertyEmpty />}</span>
+        <ChevronDownIcon className="size-3 shrink-0 text-muted-foreground" variant="stroke" />
+      </MenuTrigger>
+      <MenuContent align="start" className="w-52">
+        {options.map((o) => (
+          <MenuItem key={o} onSelect={() => onPick(o)}>
+            {avatars && <GradientAvatar name={o} size="xs" />}
+            <span className="flex-1 truncate">{o}</span>
+            {o === value && <CheckIcon className="size-3.5" variant="stroke" />}
+          </MenuItem>
+        ))}
+      </MenuContent>
+    </Menu>
+  );
 }
 
 /** A column header that sorts the table; the arrow shows the direction. */

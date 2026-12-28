@@ -6,6 +6,7 @@ import { Button } from "@/components/base/button";
 import { ContentSwap } from "@/components/base/content-swap";
 import { Field, FieldLabel } from "@/components/base/field";
 import { FileIcon } from "@/components/base/file-icon";
+import { FileDropZone, FileTrigger } from "@/components/base/file-trigger";
 import { FilterChips } from "@/components/base/filter-chips";
 import {
   ChevronDownIcon,
@@ -95,7 +96,6 @@ export function MediaLibrary({ files, locations, me, className }: MediaLibraryPr
   const [dragOver, setDragOver] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<{ id: number; text: string; undo?: () => void } | null>(null);
   const grid = React.useRef<HTMLDivElement>(null);
-  const upload = React.useRef<HTMLInputElement>(null);
   const reduce = useReducedMotion();
   const counter = React.useRef(0);
   const nextId = () => {
@@ -258,460 +258,448 @@ export function MediaLibrary({ files, locations, me, className }: MediaLibraryPr
   );
 
   return (
-    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- files can be dropped anywhere on the library
-    <div
-      className={cn("relative grid h-[38rem] overflow-hidden rounded-2xl border bg-background md:grid-cols-[13rem_minmax(0,1fr)] lg:grid-cols-[13rem_minmax(0,1fr)_16rem]", className)}
-      onDragLeave={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropping(false);
-      }}
-      onDragOver={(event) => {
-        if (event.dataTransfer.types.includes("Files")) {
-          event.preventDefault();
-          setDropping(true);
-        }
-      }}
-      onDrop={(event) => {
-        if (!event.dataTransfer.files.length) return;
-        event.preventDefault();
-        setDropping(false);
-        add(event.dataTransfer.files);
-      }}
-    >
-      <nav aria-label="Folders" className="flex min-h-0 flex-col gap-3 border-r bg-sunken p-2 max-md:hidden">
-        <Button className="justify-start" onClick={() => upload.current?.click()} size="sm">
-          <CloudUploadIcon /> Upload
-        </Button>
-        <input aria-label="Upload files" className="sr-only" multiple onChange={(event) => event.target.files && add(event.target.files)} ref={upload} tabIndex={-1} type="file" />
-        {[
-          { items: ["all", "recent", "starred"] as Place[], name: "" },
-          { items: locations, name: "Locations" },
-          { items: ["trash"] as Place[], name: "" },
-        ].map((group, gi) => (
-          // oxlint-disable-next-line react/no-array-index-key -- three fixed groups
-          <div className="flex flex-col gap-0.5" key={gi}>
-            {group.name && <p className="px-2 pb-1 text-muted-foreground text-xs">{group.name}</p>}
-            {group.items.map((p) => {
-              const count = items.filter((f) => (p === "trash" ? f.trashed : !f.trashed && (p === "all" || (p === "recent" && f.age <= 7) || (p === "starred" && f.starred) || f.location === p))).length;
-              const target = locations.includes(p);
-              const Icon = p === "recent" ? ClockIcon : p === "starred" ? StarIcon : p === "trash" ? Trash2Icon : FolderIcon;
-              return (
-                <button
-                  aria-current={place === p ? "page" : undefined}
-                  className={cn(
-                    "focus-ring flex h-7 items-center gap-2 rounded-md px-2 text-left text-sm transition-colors",
-                    place === p ? "bg-background font-medium text-foreground shadow-xs" : "text-muted-foreground hover:bg-background/60 hover:text-foreground",
-                    dragOver === p && "bg-primary/10 text-primary ring-1 ring-primary/40",
-                  )}
-                  key={p}
-                  onClick={() => {
-                    setPlace(p);
-                    setPicked([]);
-                  }}
-                  onDragLeave={() => setDragOver(null)}
-                  onDragOver={(event) => {
-                    if (!target || !event.dataTransfer.types.includes("text/x-media")) return;
-                    event.preventDefault();
-                    setDragOver(p);
-                  }}
-                  onDrop={(event) => {
-                    const ids = event.dataTransfer.getData("text/x-media");
-                    if (!target || !ids) return;
-                    event.preventDefault();
-                    event.stopPropagation();
-                    setDragOver(null);
-                    move(ids.split(","), p);
-                  }}
-                  type="button"
-                >
-                  <Icon className="size-3.5 shrink-0" />
-                  <span className="truncate">{placeName(p)}</span>
-                  <span className="ml-auto font-mono text-2xs tabular-nums">{count}</span>
-                </button>
-              );
-            })}
-          </div>
-        ))}
-        <p className="mt-auto px-2 text-2xs text-muted-foreground">
-          {kb(items.filter((f) => !f.trashed).reduce((n, f) => n + f.size, 0))} of 50 GB
-          <span className="mt-1 block h-1 overflow-hidden rounded-full bg-muted">
-            <span className="block h-full rounded-full bg-primary" style={{ width: `${Math.max(2, (items.reduce((n, f) => n + f.size, 0) / (50 * 1024 * 1024)) * 100)}%` }} />
-          </span>
-        </p>
-      </nav>
-
-      <div className="flex min-h-0 flex-col">
-        <header className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5">
-          <h1 className="font-semibold text-base">{placeName(place)}</h1>
-          <span className="font-mono text-muted-foreground text-xs tabular-nums">{shown.length}</span>
-          <label className="ml-auto flex h-7 w-44 items-center gap-2 rounded-md border bg-sunken px-2.5 text-sm transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20">
-            <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" variant="stroke" />
-            <input aria-label="Search files" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" onChange={(event) => setQuery(event.target.value)} placeholder="Search" value={query} />
-            {query && (
-              <button aria-label="Clear search" className="text-muted-foreground hover:text-foreground" onClick={() => setQuery("")} type="button">
-                <XIcon className="size-3.5" variant="stroke" />
-              </button>
-            )}
-          </label>
-          <Menu>
-            <MenuTrigger render={<Button size="sm" variant="outline" />}>
-              {sort === "newest" ? "Newest" : sort === "name" ? "Name" : "Largest"}
-              <ChevronDownIcon className="size-3 text-muted-foreground" variant="stroke" />
-            </MenuTrigger>
-            <MenuContent align="end" className="w-40">
-              <MenuGroup>
-                <MenuGroupLabel>Sort by</MenuGroupLabel>
-                <MenuRadioGroup onValueChange={(v) => setSort(v as Sort)} value={sort}>
-                  <MenuRadioItem value="newest">Newest</MenuRadioItem>
-                  <MenuRadioItem value="name">Name</MenuRadioItem>
-                  <MenuRadioItem value="size">Largest</MenuRadioItem>
-                </MenuRadioGroup>
-              </MenuGroup>
-            </MenuContent>
-          </Menu>
-          <SegmentedControl aria-label="View" onValueChange={(v) => v && setView(v as "grid" | "list")} value={view}>
-            <SegmentedControlItem aria-label="Grid" size="sm" value="grid">
-              <LayoutGridIcon className="size-3.5" />
-            </SegmentedControlItem>
-            <SegmentedControlItem aria-label="List" size="sm" value="list">
-              <ListIcon className="size-3.5" />
-            </SegmentedControlItem>
-          </SegmentedControl>
-        </header>
-        <div className="flex items-center gap-3 border-b px-4 py-1.5">
-          <FilterChips
-            all="All types"
-            aria-label="Type"
-            className="min-w-0 flex-nowrap scrollbar-none overflow-x-auto overflow-y-hidden"
-            onValueChange={setKind}
-            options={KINDS.map((k) => ({ count: inPlace.filter((f) => f.kind === k.id).length, label: k.name, value: k.id }))}
-            value={kind}
-          />
-          {view === "grid" && (
-            <Field className="ml-auto w-24 shrink-0 max-sm:hidden">
-              <FieldLabel className="sr-only">Thumbnail size</FieldLabel>
-              <Slider max={6} min={2} onValueChange={(v) => setCols(8 - (Array.isArray(v) ? (v[0] ?? 4) : v))} step={1} value={8 - cols} />
-            </Field>
-          )}
-        </div>
-
-        {/* oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- focus lives on the files, which use a roving tabindex */}
-        <div aria-label="Files" aria-multiselectable className="relative min-h-0 flex-1 overflow-y-auto" onKeyDown={onKey} ref={grid} role="listbox">
-          <ContentSwap id={`${place}-${view}`}>
-          {view === "grid" ? (
-            <div className="grid content-start gap-3 p-4 pb-20" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
-              {shown.map((f) => (
-                <Menu key={f.id}>
-                  <MenuContextTrigger
-                    render={
-                      <div
-                        aria-selected={picked.includes(f.id)}
-                        className="group flex cursor-default flex-col gap-1.5 rounded-xl outline-none"
-                        data-id={f.id}
-                        draggable={!f.trashed && f.progress === undefined}
-                        onClick={(event) => select(f.id, event)}
-                        onDoubleClick={() => setPreview(f.id)}
-                        onDragStart={(event) => {
-                          const ids = picked.includes(f.id) ? picked : [f.id];
-                          event.dataTransfer.setData("text/x-media", ids.join(","));
-                          event.dataTransfer.effectAllowed = "move";
-                        }}
-                        onFocus={() => setFocus(f.id)}
-                        onKeyDown={(event) => event.key === "Enter" && setPreview(f.id)}
-                        role="option"
-                        tabIndex={f.id === (focus ?? shown[0]?.id) ? 0 : -1}
-                      />
-                    }
-                  >
-                    <span
+    <FileTrigger multiple onSelect={add}>
+      {({ open }) => (
+        <FileDropZone
+          className={cn("relative grid h-[38rem] overflow-hidden rounded-2xl border bg-background md:grid-cols-[13rem_minmax(0,1fr)] lg:grid-cols-[13rem_minmax(0,1fr)_16rem]", className)}
+          onDraggingChange={setDropping}
+        >
+          <nav aria-label="Folders" className="flex min-h-0 flex-col gap-3 border-r bg-sunken p-2 max-md:hidden">
+            <Button className="justify-start" onClick={open} size="sm">
+              <CloudUploadIcon /> Upload
+            </Button>
+            {[
+              { items: ["all", "recent", "starred"] as Place[], name: "" },
+              { items: locations, name: "Locations" },
+              { items: ["trash"] as Place[], name: "" },
+            ].map((group, gi) => (
+              // oxlint-disable-next-line react/no-array-index-key -- three fixed groups
+              <div className="flex flex-col gap-0.5" key={gi}>
+                {group.name && <p className="px-2 pb-1 text-muted-foreground text-xs">{group.name}</p>}
+                {group.items.map((p) => {
+                  const count = items.filter((f) => (p === "trash" ? f.trashed : !f.trashed && (p === "all" || (p === "recent" && f.age <= 7) || (p === "starred" && f.starred) || f.location === p))).length;
+                  const target = locations.includes(p);
+                  const Icon = p === "recent" ? ClockIcon : p === "starred" ? StarIcon : p === "trash" ? Trash2Icon : FolderIcon;
+                  return (
+                    <button
+                      aria-current={place === p ? "page" : undefined}
                       className={cn(
-                        "relative block aspect-[4/3] overflow-hidden rounded-xl border transition-[box-shadow,transform] duration-150 ease-out group-active:scale-[0.98] group-focus-visible:ring-2 group-focus-visible:ring-ring",
-                        picked.includes(f.id) && "ring-2 ring-primary",
-                        f.trashed && "opacity-60 grayscale",
+                        "focus-ring flex h-7 items-center gap-2 rounded-md px-2 text-left text-sm transition-colors",
+                        place === p ? "bg-background font-medium text-foreground shadow-xs" : "text-muted-foreground hover:bg-background/60 hover:text-foreground",
+                        dragOver === p && "bg-primary/10 text-primary ring-1 ring-primary/40",
                       )}
+                      key={p}
+                      onClick={() => {
+                        setPlace(p);
+                        setPicked([]);
+                      }}
+                      onDragLeave={() => setDragOver(null)}
+                      onDragOver={(event) => {
+                        if (!target || !event.dataTransfer.types.includes("text/x-media")) return;
+                        event.preventDefault();
+                        setDragOver(p);
+                      }}
+                      onDrop={(event) => {
+                        const ids = event.dataTransfer.getData("text/x-media");
+                        if (!target || !ids) return;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        setDragOver(null);
+                        move(ids.split(","), p);
+                      }}
+                      type="button"
                     >
-                      <Thumb file={f} />
-                      {picked.includes(f.id) && <span className="absolute top-1.5 left-1.5 flex size-4 items-center justify-center rounded-full bg-primary text-[9px] text-primary-foreground">✓</span>}
-                      {f.starred && <StarIcon className="absolute top-1.5 right-1.5 size-3.5 text-status-amber drop-shadow" variant="fill" />}
-                      {f.progress !== undefined && f.progress < 1 && (
-                        <span className="absolute inset-x-2 bottom-2 h-1 overflow-hidden rounded-full bg-background/70">
-                          <span className="block h-full rounded-full bg-primary transition-[width] duration-150 ease-linear" style={{ width: `${f.progress * 100}%` }} />
-                        </span>
-                      )}
-                    </span>
-                    {cols <= 5 &&
-                      (renaming === f.id ? (
-                        <Rename file={f} onDone={(name) => (setRenaming(null), name && name !== f.name && change([f.id], { name }, `Renamed to ${name}`))} />
-                      ) : (
-                        <span className="truncate px-0.5 text-xs" title={f.name}>
-                          {f.name}
-                        </span>
-                      ))}
-                  </MenuContextTrigger>
-                  {fileMenu(f)}
-                </Menu>
-              ))}
-            </div>
-          ) : (
-            <div className="pb-20">
-              <div className="sticky top-0 z-10 grid grid-cols-[minmax(0,1fr)_6rem_7rem_5rem] gap-3 border-b bg-background/95 px-4 py-1.5 text-muted-foreground text-xs backdrop-blur-sm max-sm:grid-cols-[minmax(0,1fr)_5rem]">
-                {(["name", "size"] as const).map((k) => (
-                  <button className={cn("text-left hover:text-foreground", k === "size" && "order-2 text-right", sort === k && "text-foreground")} key={k} onClick={() => setSort(k)} type="button">
-                    {k === "name" ? "Name" : "Size"}
-                  </button>
-                ))}
-                <span className="order-3 max-sm:hidden">Location</span>
-                <button className={cn("order-4 text-right hover:text-foreground max-sm:hidden", sort === "newest" && "text-foreground")} onClick={() => setSort("newest")} type="button">
-                  Added
-                </button>
+                      <Icon className="size-3.5 shrink-0" />
+                      <span className="truncate">{placeName(p)}</span>
+                      <span className="ml-auto font-mono text-2xs tabular-nums">{count}</span>
+                    </button>
+                  );
+                })}
               </div>
-              {shown.map((f) => (
-                <Menu key={f.id}>
-                  <MenuContextTrigger
-                    render={
-                      <div
-                        aria-selected={picked.includes(f.id)}
-                        className={cn(
-                          "grid h-11 cursor-default grid-cols-[minmax(0,1fr)_6rem_7rem_5rem] items-center gap-3 border-b px-4 text-sm outline-none transition-colors duration-75 max-sm:grid-cols-[minmax(0,1fr)_5rem]",
-                          picked.includes(f.id) ? "bg-selected/50" : focus === f.id ? "bg-accent/50" : "hover:bg-accent/30",
-                          f.trashed && "text-muted-foreground",
-                        )}
-                        data-id={f.id}
-                        draggable={!f.trashed && f.progress === undefined}
-                        onClick={(event) => select(f.id, event)}
-                        onDoubleClick={() => setPreview(f.id)}
-                        onDragStart={(event) => event.dataTransfer.setData("text/x-media", (picked.includes(f.id) ? picked : [f.id]).join(","))}
-                        onFocus={() => setFocus(f.id)}
-                        onKeyDown={(event) => event.key === "Enter" && setPreview(f.id)}
-                        role="option"
-                        tabIndex={f.id === (focus ?? shown[0]?.id) ? 0 : -1}
-                      />
-                    }
-                  >
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      <span className="block h-7 w-9 shrink-0 overflow-hidden rounded-md border">
-                        <Thumb file={f} />
-                      </span>
-                      {renaming === f.id ? (
-                        <Rename file={f} onDone={(name) => (setRenaming(null), name && name !== f.name && change([f.id], { name }, `Renamed to ${name}`))} />
-                      ) : (
-                        <span className="truncate" title={f.name}>
-                          {f.name}
-                        </span>
-                      )}
-                      {f.starred && <StarIcon className="size-3 shrink-0 text-status-amber" variant="fill" />}
-                    </span>
-                    <span className="text-right font-mono text-muted-foreground text-xs tabular-nums">{f.progress !== undefined && f.progress < 1 ? `${Math.round(f.progress * 100)}%` : kb(f.size)}</span>
-                    <span className="truncate text-muted-foreground text-xs max-sm:hidden">{f.location}</span>
-                    <span className="text-right text-muted-foreground text-xs max-sm:hidden">{f.added}</span>
-                  </MenuContextTrigger>
-                  {fileMenu(f)}
-                </Menu>
-              ))}
-            </div>
-          )}
-          {shown.length === 0 && (
-            <div className="flex flex-col items-center gap-3 py-16 text-center">
-              {place === "trash" ? (
-                <p className="text-muted-foreground text-sm">Trash is empty</p>
-              ) : q || kind ? (
-                <>
-                  <p className="text-muted-foreground text-sm">No files match</p>
-                  <Button
-                    onClick={() => {
-                      setQuery("");
-                      setKind(null);
-                    }}
-                    size="sm"
-                    variant="outline"
-                  >
-                    Clear filters
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <CloudUploadIcon className="size-6 text-muted-foreground" />
-                  <p className="text-muted-foreground text-sm">Drop files here, or</p>
-                  <Button onClick={() => upload.current?.click()} size="sm" variant="outline">
-                    Choose files
-                  </Button>
-                </>
-              )}
-            </div>
-          )}
-          </ContentSwap>
-        </div>
-      </div>
-
-      <aside aria-label="Details" className="flex min-h-0 flex-col gap-4 overflow-y-auto border-l bg-sunken p-4 max-lg:hidden">
-        {detail ? (
-          <>
-            <button aria-label={`Preview ${detail.name}`} className="block aspect-[4/3] overflow-hidden rounded-xl border transition-transform duration-150 ease-out active:scale-[0.98]" onClick={() => setPreview(detail.id)} type="button">
-              <Thumb file={detail} />
-            </button>
-            <div className="flex items-center gap-2">
-              <FileIcon className="shrink-0" name={detail.name} />
-              <p className="min-w-0 truncate font-medium text-sm" title={detail.name}>
-                {detail.name}
-              </p>
-            </div>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs">
-              {[
-                ["Size", kb(detail.size)],
-                ["Location", detail.location],
-                ["Added", detail.added],
-                ["By", detail.by],
-              ].map(([k, v]) => (
-                <React.Fragment key={k}>
-                  <dt className="text-muted-foreground">{k}</dt>
-                  <dd className="truncate text-right">{v}</dd>
-                </React.Fragment>
-              ))}
-            </dl>
-            <Tags onChange={(tags) => change([detail.id], { tags }, `Tagged ${detail.name}`)} tags={detail.tags ?? []} />
-            <div className="mt-auto flex gap-2">
-              {detail.trashed ? (
-                <Button className="flex-1" onClick={() => restore([detail.id])} size="sm" variant="outline">
-                  <RotateCcwIcon /> Restore
-                </Button>
-              ) : (
-                <>
-                  <Button className="flex-1" size="sm" variant="outline">
-                    <DownloadIcon /> Download
-                  </Button>
-                  <Button aria-label={detail.starred ? "Unstar" : "Star"} aria-pressed={detail.starred} onClick={() => star([detail.id])} size="icon" variant="outline">
-                    <StarIcon className={cn(detail.starred && "text-status-amber")} variant={detail.starred ? "fill" : "duotone"} />
-                  </Button>
-                </>
-              )}
-            </div>
-          </>
-        ) : chosen.length > 1 ? (
-          <>
-            <div className="relative mx-auto mt-4 h-28 w-36">
-              {chosen.slice(0, 3).map((f, i) => (
-                <span className="absolute inset-0 overflow-hidden rounded-xl border shadow-sm" key={f.id} style={{ transform: `translateX(${(i - 1) * 10}px) rotate(${(i - 1) * 6}deg)` }}>
-                  <Thumb file={f} />
-                </span>
-              ))}
-            </div>
-            <p className="text-center font-medium text-sm">
-              {chosen.length} files · {kb(chosen.reduce((n, f) => n + f.size, 0))}
-            </p>
-          </>
-        ) : (
-          <p className="m-auto text-muted-foreground text-sm">Nothing selected</p>
-        )}
-      </aside>
-
-      <div className="pointer-events-none absolute inset-x-3 bottom-3 z-30 flex flex-col gap-2 md:left-[calc(13rem+0.75rem)] lg:right-[calc(16rem+0.75rem)]">
-        <AnimatePresence>
-          {notice && picked.length < 2 && (
-            <motion.div
-              animate={{ opacity: 1, y: 0 }}
-              className="pointer-events-auto flex items-center gap-3 self-start rounded-lg border bg-popover px-3 py-2 text-sm shadow-lg"
-              exit={{ opacity: 0, y: 6 }}
-              initial={reduce ? false : { opacity: 0, y: 6 }}
-              key={notice.id}
-              role="status"
-              transition={{ duration: duration.fast, ease: ease.out }}
-            >
-              <span className="max-w-72 truncate">{notice.text}</span>
-              {notice.undo && (
-                <button
-                  className="font-medium text-primary hover:underline"
-                  onClick={() => {
-                    notice.undo?.();
-                    setNotice(null);
-                  }}
-                  type="button"
-                >
-                  Undo
-                </button>
-              )}
-            </motion.div>
-          )}
-        </AnimatePresence>
-        <div className="pointer-events-auto">
-          <SelectionBar className="static" count={picked.length > 1 ? picked.length : 0} noun="file" onClear={() => setPicked([])} summary={kb(chosen.reduce((n, f) => n + f.size, 0))}>
-            {place === "trash" ? (
-              <Button onClick={() => restore(picked)} size="sm" variant="outline">
-                Restore
-              </Button>
-            ) : (
-              <>
-                <Menu>
-                  <MenuTrigger render={<Button size="sm" variant="outline" />}>Move to</MenuTrigger>
-                  <MenuContent className="w-44">
-                    {locations.map((l) => (
-                      <MenuItem key={l} onSelect={() => move(picked, l)} value={l}>
-                        {l}
-                      </MenuItem>
-                    ))}
-                  </MenuContent>
-                </Menu>
-                <Button aria-label="Move picked files to Trash" onClick={() => trash(picked)} size="icon" variant="ghost">
-                  <Trash2Icon />
-                </Button>
-              </>
-            )}
-          </SelectionBar>
-        </div>
-      </div>
-
-      <AnimatePresence>
-        {dropping && (
-          <motion.div
-            animate={{ opacity: 1 }}
-            className="pointer-events-none absolute inset-2 z-40 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-primary/50 border-dashed bg-primary/5 backdrop-blur-[1px]"
-            exit={{ opacity: 0 }}
-            initial={reduce ? false : { opacity: 0 }}
-            transition={{ duration: duration.fast }}
-          >
-            <CloudUploadIcon className="size-7 text-primary" />
-            <p className="font-medium text-sm">Drop to upload to {locations.includes(place) ? place : (locations[0] ?? "")}</p>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {previewed && (
-          <motion.div
-            animate={{ opacity: 1 }}
-            aria-label={previewed.name}
-            aria-modal
-            className="absolute inset-0 z-50 flex flex-col bg-background/90 backdrop-blur-sm"
-            exit={{ opacity: 0 }}
-            initial={reduce ? false : { opacity: 0 }}
-            onKeyDown={onKey}
-            role="dialog"
-            transition={{ duration: duration.fast }}
-          >
-            <header className="flex items-center gap-2 px-4 py-3">
-              <FileIcon name={previewed.name} />
-              <p className="min-w-0 truncate font-medium text-sm">{previewed.name}</p>
-              <span className="text-muted-foreground text-xs">{kb(previewed.size)}</span>
-              <span className="ml-auto font-mono text-muted-foreground text-xs tabular-nums">
-                {shown.indexOf(previewed) + 1} / {shown.length}
+            ))}
+            <p className="mt-auto px-2 text-2xs text-muted-foreground">
+              {kb(items.filter((f) => !f.trashed).reduce((n, f) => n + f.size, 0))} of 50 GB
+              <span className="mt-1 block h-1 overflow-hidden rounded-full bg-muted">
+                <span className="block h-full rounded-full bg-primary" style={{ width: `${Math.max(2, (items.reduce((n, f) => n + f.size, 0) / (50 * 1024 * 1024)) * 100)}%` }} />
               </span>
-              <Button aria-label="Close preview" onClick={() => setPreview(null)} ref={(el) => el?.focus()} size="icon-sm" variant="ghost">
-                <XIcon variant="stroke" />
-              </Button>
+            </p>
+          </nav>
+
+          <div className="flex min-h-0 flex-col">
+            <header className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5">
+              <h1 className="font-semibold text-base">{placeName(place)}</h1>
+              <span className="font-mono text-muted-foreground text-xs tabular-nums">{shown.length}</span>
+              <label className="ml-auto flex h-7 w-44 items-center gap-2 rounded-md border bg-sunken px-2.5 text-sm transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20">
+                <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" variant="stroke" />
+                <input aria-label="Search files" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground" onChange={(event) => setQuery(event.target.value)} placeholder="Search" value={query} />
+                {query && (
+                  <button aria-label="Clear search" className="text-muted-foreground hover:text-foreground" onClick={() => setQuery("")} type="button">
+                    <XIcon className="size-3.5" variant="stroke" />
+                  </button>
+                )}
+              </label>
+              <Menu>
+                <MenuTrigger render={<Button size="sm" variant="outline" />}>
+                  {sort === "newest" ? "Newest" : sort === "name" ? "Name" : "Largest"}
+                  <ChevronDownIcon className="size-3 text-muted-foreground" variant="stroke" />
+                </MenuTrigger>
+                <MenuContent align="end" className="w-40">
+                  <MenuGroup>
+                    <MenuGroupLabel>Sort by</MenuGroupLabel>
+                    <MenuRadioGroup onValueChange={(v) => setSort(v as Sort)} value={sort}>
+                      <MenuRadioItem value="newest">Newest</MenuRadioItem>
+                      <MenuRadioItem value="name">Name</MenuRadioItem>
+                      <MenuRadioItem value="size">Largest</MenuRadioItem>
+                    </MenuRadioGroup>
+                  </MenuGroup>
+                </MenuContent>
+              </Menu>
+              <SegmentedControl aria-label="View" onValueChange={(v) => v && setView(v as "grid" | "list")} value={view}>
+                <SegmentedControlItem aria-label="Grid" size="sm" value="grid">
+                  <LayoutGridIcon className="size-3.5" />
+                </SegmentedControlItem>
+                <SegmentedControlItem aria-label="List" size="sm" value="list">
+                  <ListIcon className="size-3.5" />
+                </SegmentedControlItem>
+              </SegmentedControl>
             </header>
-            <div className="relative flex min-h-0 flex-1 items-center justify-center px-14 pb-8">
-              <motion.div animate={{ opacity: 1, scale: 1 }} className="aspect-[4/3] max-h-full w-full max-w-2xl overflow-hidden rounded-xl border shadow-xl" initial={reduce ? false : { opacity: 0, scale: 0.97 }} key={previewed.id} transition={{ duration: duration.base, ease: ease.out }}>
-                <Thumb file={previewed} />
-              </motion.div>
-              <Button aria-label="Previous file" className="absolute left-3" onClick={() => setPreview(shown[Math.max(0, shown.indexOf(previewed) - 1)]?.id ?? null)} size="icon" variant="outline">
-                <ChevronLeftIcon variant="stroke" />
-              </Button>
-              <Button aria-label="Next file" className="absolute right-3" onClick={() => setPreview(shown[Math.min(shown.length - 1, shown.indexOf(previewed) + 1)]?.id ?? null)} size="icon" variant="outline">
-                <ChevronRightIcon variant="stroke" />
-              </Button>
+            <div className="flex items-center gap-3 border-b px-4 py-1.5">
+              <FilterChips
+                all="All types"
+                aria-label="Type"
+                className="min-w-0 flex-nowrap scrollbar-none overflow-x-auto overflow-y-hidden"
+                onValueChange={setKind}
+                options={KINDS.map((k) => ({ count: inPlace.filter((f) => f.kind === k.id).length, label: k.name, value: k.id }))}
+                value={kind}
+              />
+              {view === "grid" && (
+                <Field className="ml-auto w-24 shrink-0 max-sm:hidden">
+                  <FieldLabel className="sr-only">Thumbnail size</FieldLabel>
+                  <Slider max={6} min={2} onValueChange={(v) => setCols(8 - (Array.isArray(v) ? (v[0] ?? 4) : v))} step={1} value={8 - cols} />
+                </Field>
+              )}
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+
+            {/* oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- focus lives on the files, which use a roving tabindex */}
+            <div aria-label="Files" aria-multiselectable className="relative min-h-0 flex-1 overflow-y-auto" onKeyDown={onKey} ref={grid} role="listbox">
+              <ContentSwap id={`${place}-${view}`}>
+              {view === "grid" ? (
+                <div className="grid content-start gap-3 p-4 pb-20" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+                  {shown.map((f) => (
+                    <Menu key={f.id}>
+                      <MenuContextTrigger
+                        render={
+                          <div
+                            aria-selected={picked.includes(f.id)}
+                            className="group flex cursor-default flex-col gap-1.5 rounded-xl outline-none"
+                            data-id={f.id}
+                            draggable={!f.trashed && f.progress === undefined}
+                            onClick={(event) => select(f.id, event)}
+                            onDoubleClick={() => setPreview(f.id)}
+                            onDragStart={(event) => {
+                              const ids = picked.includes(f.id) ? picked : [f.id];
+                              event.dataTransfer.setData("text/x-media", ids.join(","));
+                              event.dataTransfer.effectAllowed = "move";
+                            }}
+                            onFocus={() => setFocus(f.id)}
+                            onKeyDown={(event) => event.key === "Enter" && setPreview(f.id)}
+                            role="option"
+                            tabIndex={f.id === (focus ?? shown[0]?.id) ? 0 : -1}
+                          />
+                        }
+                      >
+                        <span
+                          className={cn(
+                            "relative block aspect-[4/3] overflow-hidden rounded-xl border transition-[box-shadow,transform] duration-150 ease-out group-active:scale-[0.98] group-focus-visible:ring-2 group-focus-visible:ring-ring",
+                            picked.includes(f.id) && "ring-2 ring-primary",
+                            f.trashed && "opacity-60 grayscale",
+                          )}
+                        >
+                          <Thumb file={f} />
+                          {picked.includes(f.id) && <span className="absolute top-1.5 left-1.5 flex size-4 items-center justify-center rounded-full bg-primary text-[9px] text-primary-foreground">✓</span>}
+                          {f.starred && <StarIcon className="absolute top-1.5 right-1.5 size-3.5 text-status-amber drop-shadow" variant="fill" />}
+                          {f.progress !== undefined && f.progress < 1 && (
+                            <span className="absolute inset-x-2 bottom-2 h-1 overflow-hidden rounded-full bg-background/70">
+                              <span className="block h-full rounded-full bg-primary transition-[width] duration-150 ease-linear" style={{ width: `${f.progress * 100}%` }} />
+                            </span>
+                          )}
+                        </span>
+                        {cols <= 5 &&
+                          (renaming === f.id ? (
+                            <Rename file={f} onDone={(name) => (setRenaming(null), name && name !== f.name && change([f.id], { name }, `Renamed to ${name}`))} />
+                          ) : (
+                            <span className="truncate px-0.5 text-xs" title={f.name}>
+                              {f.name}
+                            </span>
+                          ))}
+                      </MenuContextTrigger>
+                      {fileMenu(f)}
+                    </Menu>
+                  ))}
+                </div>
+              ) : (
+                <div className="pb-20">
+                  <div className="sticky top-0 z-10 grid grid-cols-[minmax(0,1fr)_6rem_7rem_5rem] gap-3 border-b bg-background/95 px-4 py-1.5 text-muted-foreground text-xs backdrop-blur-sm max-sm:grid-cols-[minmax(0,1fr)_5rem]">
+                    {(["name", "size"] as const).map((k) => (
+                      <button className={cn("text-left hover:text-foreground", k === "size" && "order-2 text-right", sort === k && "text-foreground")} key={k} onClick={() => setSort(k)} type="button">
+                        {k === "name" ? "Name" : "Size"}
+                      </button>
+                    ))}
+                    <span className="order-3 max-sm:hidden">Location</span>
+                    <button className={cn("order-4 text-right hover:text-foreground max-sm:hidden", sort === "newest" && "text-foreground")} onClick={() => setSort("newest")} type="button">
+                      Added
+                    </button>
+                  </div>
+                  {shown.map((f) => (
+                    <Menu key={f.id}>
+                      <MenuContextTrigger
+                        render={
+                          <div
+                            aria-selected={picked.includes(f.id)}
+                            className={cn(
+                              "grid h-11 cursor-default grid-cols-[minmax(0,1fr)_6rem_7rem_5rem] items-center gap-3 border-b px-4 text-sm outline-none transition-colors duration-75 max-sm:grid-cols-[minmax(0,1fr)_5rem]",
+                              picked.includes(f.id) ? "bg-selected/50" : focus === f.id ? "bg-accent/50" : "hover:bg-accent/30",
+                              f.trashed && "text-muted-foreground",
+                            )}
+                            data-id={f.id}
+                            draggable={!f.trashed && f.progress === undefined}
+                            onClick={(event) => select(f.id, event)}
+                            onDoubleClick={() => setPreview(f.id)}
+                            onDragStart={(event) => event.dataTransfer.setData("text/x-media", (picked.includes(f.id) ? picked : [f.id]).join(","))}
+                            onFocus={() => setFocus(f.id)}
+                            onKeyDown={(event) => event.key === "Enter" && setPreview(f.id)}
+                            role="option"
+                            tabIndex={f.id === (focus ?? shown[0]?.id) ? 0 : -1}
+                          />
+                        }
+                      >
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <span className="block h-7 w-9 shrink-0 overflow-hidden rounded-md border">
+                            <Thumb file={f} />
+                          </span>
+                          {renaming === f.id ? (
+                            <Rename file={f} onDone={(name) => (setRenaming(null), name && name !== f.name && change([f.id], { name }, `Renamed to ${name}`))} />
+                          ) : (
+                            <span className="truncate" title={f.name}>
+                              {f.name}
+                            </span>
+                          )}
+                          {f.starred && <StarIcon className="size-3 shrink-0 text-status-amber" variant="fill" />}
+                        </span>
+                        <span className="text-right font-mono text-muted-foreground text-xs tabular-nums">{f.progress !== undefined && f.progress < 1 ? `${Math.round(f.progress * 100)}%` : kb(f.size)}</span>
+                        <span className="truncate text-muted-foreground text-xs max-sm:hidden">{f.location}</span>
+                        <span className="text-right text-muted-foreground text-xs max-sm:hidden">{f.added}</span>
+                      </MenuContextTrigger>
+                      {fileMenu(f)}
+                    </Menu>
+                  ))}
+                </div>
+              )}
+              {shown.length === 0 && (
+                <div className="flex flex-col items-center gap-3 py-16 text-center">
+                  {place === "trash" ? (
+                    <p className="text-muted-foreground text-sm">Trash is empty</p>
+                  ) : q || kind ? (
+                    <>
+                      <p className="text-muted-foreground text-sm">No files match</p>
+                      <Button
+                        onClick={() => {
+                          setQuery("");
+                          setKind(null);
+                        }}
+                        size="sm"
+                        variant="outline"
+                      >
+                        Clear filters
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <CloudUploadIcon className="size-6 text-muted-foreground" />
+                      <p className="text-muted-foreground text-sm">Drop files here, or</p>
+                      <Button onClick={open} size="sm" variant="outline">
+                        Choose files
+                      </Button>
+                    </>
+                  )}
+                </div>
+              )}
+              </ContentSwap>
+            </div>
+          </div>
+
+          <aside aria-label="Details" className="flex min-h-0 flex-col gap-4 overflow-y-auto border-l bg-sunken p-4 max-lg:hidden">
+            {detail ? (
+              <>
+                <button aria-label={`Preview ${detail.name}`} className="block aspect-[4/3] overflow-hidden rounded-xl border transition-transform duration-150 ease-out active:scale-[0.98]" onClick={() => setPreview(detail.id)} type="button">
+                  <Thumb file={detail} />
+                </button>
+                <div className="flex items-center gap-2">
+                  <FileIcon className="shrink-0" name={detail.name} />
+                  <p className="min-w-0 truncate font-medium text-sm" title={detail.name}>
+                    {detail.name}
+                  </p>
+                </div>
+                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs">
+                  {[
+                    ["Size", kb(detail.size)],
+                    ["Location", detail.location],
+                    ["Added", detail.added],
+                    ["By", detail.by],
+                  ].map(([k, v]) => (
+                    <React.Fragment key={k}>
+                      <dt className="text-muted-foreground">{k}</dt>
+                      <dd className="truncate text-right">{v}</dd>
+                    </React.Fragment>
+                  ))}
+                </dl>
+                <Tags onChange={(tags) => change([detail.id], { tags }, `Tagged ${detail.name}`)} tags={detail.tags ?? []} />
+                <div className="mt-auto flex gap-2">
+                  {detail.trashed ? (
+                    <Button className="flex-1" onClick={() => restore([detail.id])} size="sm" variant="outline">
+                      <RotateCcwIcon /> Restore
+                    </Button>
+                  ) : (
+                    <>
+                      <Button className="flex-1" size="sm" variant="outline">
+                        <DownloadIcon /> Download
+                      </Button>
+                      <Button aria-label={detail.starred ? "Unstar" : "Star"} aria-pressed={detail.starred} onClick={() => star([detail.id])} size="icon" variant="outline">
+                        <StarIcon className={cn(detail.starred && "text-status-amber")} variant={detail.starred ? "fill" : "duotone"} />
+                      </Button>
+                    </>
+                  )}
+                </div>
+              </>
+            ) : chosen.length > 1 ? (
+              <>
+                <div className="relative mx-auto mt-4 h-28 w-36">
+                  {chosen.slice(0, 3).map((f, i) => (
+                    <span className="absolute inset-0 overflow-hidden rounded-xl border shadow-sm" key={f.id} style={{ transform: `translateX(${(i - 1) * 10}px) rotate(${(i - 1) * 6}deg)` }}>
+                      <Thumb file={f} />
+                    </span>
+                  ))}
+                </div>
+                <p className="text-center font-medium text-sm">
+                  {chosen.length} files · {kb(chosen.reduce((n, f) => n + f.size, 0))}
+                </p>
+              </>
+            ) : (
+              <p className="m-auto text-muted-foreground text-sm">Nothing selected</p>
+            )}
+          </aside>
+
+          <div className="pointer-events-none absolute inset-x-3 bottom-3 z-30 flex flex-col gap-2 md:left-[calc(13rem+0.75rem)] lg:right-[calc(16rem+0.75rem)]">
+            <AnimatePresence>
+              {notice && picked.length < 2 && (
+                <motion.div
+                  animate={{ opacity: 1, y: 0 }}
+                  className="pointer-events-auto flex items-center gap-3 self-start rounded-lg border bg-popover px-3 py-2 text-sm shadow-lg"
+                  exit={{ opacity: 0, y: 6 }}
+                  initial={reduce ? false : { opacity: 0, y: 6 }}
+                  key={notice.id}
+                  role="status"
+                  transition={{ duration: duration.fast, ease: ease.out }}
+                >
+                  <span className="max-w-72 truncate">{notice.text}</span>
+                  {notice.undo && (
+                    <button
+                      className="font-medium text-primary hover:underline"
+                      onClick={() => {
+                        notice.undo?.();
+                        setNotice(null);
+                      }}
+                      type="button"
+                    >
+                      Undo
+                    </button>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
+            <div className="pointer-events-auto">
+              <SelectionBar className="static" count={picked.length > 1 ? picked.length : 0} noun="file" onClear={() => setPicked([])} summary={kb(chosen.reduce((n, f) => n + f.size, 0))}>
+                {place === "trash" ? (
+                  <Button onClick={() => restore(picked)} size="sm" variant="outline">
+                    Restore
+                  </Button>
+                ) : (
+                  <>
+                    <Menu>
+                      <MenuTrigger render={<Button size="sm" variant="outline" />}>Move to</MenuTrigger>
+                      <MenuContent className="w-44">
+                        {locations.map((l) => (
+                          <MenuItem key={l} onSelect={() => move(picked, l)} value={l}>
+                            {l}
+                          </MenuItem>
+                        ))}
+                      </MenuContent>
+                    </Menu>
+                    <Button aria-label="Move picked files to Trash" onClick={() => trash(picked)} size="icon" variant="ghost">
+                      <Trash2Icon />
+                    </Button>
+                  </>
+                )}
+              </SelectionBar>
+            </div>
+          </div>
+
+          <AnimatePresence>
+            {dropping && (
+              <motion.div
+                animate={{ opacity: 1 }}
+                className="pointer-events-none absolute inset-2 z-40 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-primary/50 border-dashed bg-primary/5 backdrop-blur-[1px]"
+                exit={{ opacity: 0 }}
+                initial={reduce ? false : { opacity: 0 }}
+                transition={{ duration: duration.fast }}
+              >
+                <CloudUploadIcon className="size-7 text-primary" />
+                <p className="font-medium text-sm">Drop to upload to {locations.includes(place) ? place : (locations[0] ?? "")}</p>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <AnimatePresence>
+            {previewed && (
+              <motion.div
+                animate={{ opacity: 1 }}
+                aria-label={previewed.name}
+                aria-modal
+                className="absolute inset-0 z-50 flex flex-col bg-background/90 backdrop-blur-sm"
+                exit={{ opacity: 0 }}
+                initial={reduce ? false : { opacity: 0 }}
+                onKeyDown={onKey}
+                role="dialog"
+                transition={{ duration: duration.fast }}
+              >
+                <header className="flex items-center gap-2 px-4 py-3">
+                  <FileIcon name={previewed.name} />
+                  <p className="min-w-0 truncate font-medium text-sm">{previewed.name}</p>
+                  <span className="text-muted-foreground text-xs">{kb(previewed.size)}</span>
+                  <span className="ml-auto font-mono text-muted-foreground text-xs tabular-nums">
+                    {shown.indexOf(previewed) + 1} / {shown.length}
+                  </span>
+                  <Button aria-label="Close preview" onClick={() => setPreview(null)} ref={(el) => el?.focus()} size="icon-sm" variant="ghost">
+                    <XIcon variant="stroke" />
+                  </Button>
+                </header>
+                <div className="relative flex min-h-0 flex-1 items-center justify-center px-14 pb-8">
+                  <motion.div animate={{ opacity: 1, scale: 1 }} className="aspect-[4/3] max-h-full w-full max-w-2xl overflow-hidden rounded-xl border shadow-xl" initial={reduce ? false : { opacity: 0, scale: 0.97 }} key={previewed.id} transition={{ duration: duration.base, ease: ease.out }}>
+                    <Thumb file={previewed} />
+                  </motion.div>
+                  <Button aria-label="Previous file" className="absolute left-3" onClick={() => setPreview(shown[Math.max(0, shown.indexOf(previewed) - 1)]?.id ?? null)} size="icon" variant="outline">
+                    <ChevronLeftIcon variant="stroke" />
+                  </Button>
+                  <Button aria-label="Next file" className="absolute right-3" onClick={() => setPreview(shown[Math.min(shown.length - 1, shown.indexOf(previewed) + 1)]?.id ?? null)} size="icon" variant="outline">
+                    <ChevronRightIcon variant="stroke" />
+                  </Button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </FileDropZone>
+      )}
+    </FileTrigger>
   );
 }
 

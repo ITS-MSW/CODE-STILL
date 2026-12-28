@@ -3,6 +3,7 @@
 import { AnimatePresence, motion, Reorder, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { FileIcon } from "@/components/base/file-icon";
+import { FileDropZone, FileTrigger } from "@/components/base/file-trigger";
 import { CheckIcon, CloudUploadIcon, GripVerticalIcon, RotateCcwIcon, XIcon } from "@/components/base/icons";
 import { spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -44,9 +45,7 @@ const size = (bytes: number) =>
  * ever shows what still needs attention.
  */
 export function UploadQueue({ items, onReorder, onAdd, onRetry, onRemove, accept, hint, className }: UploadQueueProps) {
-  const [over, setOver] = React.useState(false);
   const [open, setOpen] = React.useState(false);
-  const inputRef = React.useRef<HTMLInputElement>(null);
   const reduce = useReducedMotion();
   const active = items.filter((i) => i.status === "uploading" || i.status === "failed");
   const waiting = items.filter((i) => i.status === "waiting");
@@ -91,29 +90,26 @@ export function UploadQueue({ items, onReorder, onAdd, onRetry, onRemove, accept
 
   return (
     <div className={cn("flex w-full flex-col gap-2", className)}>
-      <button
-        className={cn(
-          "focus-ring flex flex-col items-center gap-1 rounded-lg border border-dashed px-4 py-5 text-center transition-colors duration-(--duration-fast)",
-          over ? "border-primary bg-primary/6" : "hover:bg-accent/40",
+      <FileTrigger accept={accept} multiple onSelect={onAdd}>
+        {({ open: choose }) => (
+          <FileDropZone>
+            {({ dragging: over }) => (
+              <button
+                className={cn(
+                  "focus-ring flex w-full flex-col items-center gap-1 rounded-lg border border-dashed px-4 py-5 text-center transition-colors duration-(--duration-fast)",
+                  over ? "border-primary bg-primary/6" : "hover:bg-accent/40",
+                )}
+                onClick={choose}
+                type="button"
+              >
+                <CloudUploadIcon className={cn("size-5 transition-transform duration-(--duration-base)", over ? "-translate-y-0.5 text-primary" : "text-muted-foreground")} />
+                <span className="font-medium text-sm">{over ? "Drop to add to the queue" : "Drop files or click to choose"}</span>
+                {hint && <span className="text-muted-foreground text-xs">{hint}</span>}
+              </button>
+            )}
+          </FileDropZone>
         )}
-        onClick={() => inputRef.current?.click()}
-        onDragLeave={() => setOver(false)}
-        onDragOver={(event) => {
-          event.preventDefault();
-          setOver(true);
-        }}
-        onDrop={(event) => {
-          event.preventDefault();
-          setOver(false);
-          onAdd(Array.from(event.dataTransfer.files));
-        }}
-        type="button"
-      >
-        <CloudUploadIcon className={cn("size-5 transition-transform duration-(--duration-base)", over ? "-translate-y-0.5 text-primary" : "text-muted-foreground")} />
-        <span className="font-medium text-sm">{over ? "Drop to add to the queue" : "Drop files or click to choose"}</span>
-        {hint && <span className="text-muted-foreground text-xs">{hint}</span>}
-      </button>
-      <input accept={accept} className="hidden" multiple onChange={(e) => onAdd(Array.from(e.target.files ?? []))} ref={inputRef} type="file" />
+      </FileTrigger>
 
       <ul className="flex flex-col">
         <AnimatePresence initial={false}>

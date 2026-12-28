@@ -5,10 +5,13 @@ import * as React from "react";
 import { Button } from "@/components/base/button";
 import { ContentSwap } from "@/components/base/content-swap";
 import { Field, FieldLabel } from "@/components/base/field";
+import { FileDropZone, FileTrigger } from "@/components/base/file-trigger";
 import { BotIcon, CheckIcon, ChevronDownIcon, FileTextIcon, PauseIcon, PlayIcon, PlusIcon, RotateCcwIcon, XIcon } from "@/components/base/icons";
 import { Input } from "@/components/base/input";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/base/menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/base/popover";
+import { RadioCard } from "@/components/base/radio-card";
+import { RadioGroup } from "@/components/base/radio-group";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import { Slider, SliderValue } from "@/components/base/slider";
 import { Spinner } from "@/components/base/spinner";
@@ -371,18 +374,24 @@ export function AgentSetup({ samples, variables, members, tasks, version: initia
                     ))}
                   </AnimatePresence>
                 </ul>
-                <label className="focus-within:focus-ring flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed py-3 text-muted-foreground text-sm hover:bg-accent/50">
-                  <PlusIcon className="size-4" variant="stroke" /> Add a document
-                  <input
-                    className="sr-only"
-                    onChange={(event) => {
-                      const files = [...(event.target.files ?? [])];
-                      set("knowledge", [...config.knowledge, ...files.map((f) => ({ id: `f-${f.name}`, name: f.name, on: true, synced: "just now" }))]);
-                      event.target.value = "";
-                    }}
-                    type="file"
-                  />
-                </label>
+                <FileTrigger onSelect={(files) => set("knowledge", [...config.knowledge, ...files.map((f) => ({ id: `f-${f.name}`, name: f.name, on: true, synced: "just now" }))])}>
+                  {({ open }) => (
+                    <FileDropZone>
+                      {({ dragging }) => (
+                        <button
+                          className={cn(
+                            "focus-ring flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed py-3 text-muted-foreground text-sm transition-colors duration-(--duration-fast) hover:bg-accent/50",
+                            dragging && "border-primary bg-primary/6 text-foreground",
+                          )}
+                          onClick={open}
+                          type="button"
+                        >
+                          <PlusIcon className="size-4" variant="stroke" /> Add a document
+                        </button>
+                      )}
+                    </FileDropZone>
+                  )}
+                </FileTrigger>
                 <p className="text-muted-foreground text-xs">{plural(config.knowledge.filter((k) => k.on).length, "document")} read. {config.name || "The agent"} cites them when it explains a decision.</p>
               </div>
             )}
@@ -437,12 +446,13 @@ export function AgentSetup({ samples, variables, members, tasks, version: initia
             {section === "schedule" && (
               <fieldset className="flex flex-col gap-2">
                 <legend className="mb-2 font-medium text-sm">When {config.name || "it"} runs</legend>
-                {(Object.keys(SCHEDULE) as Schedule[]).map((s) => (
-                  <label className={cn("flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 transition-colors duration-(--duration-fast)", config.schedule === s ? "border-primary/50 bg-primary/5" : "hover:bg-accent/50")} key={s}>
-                    <input checked={config.schedule === s} className="accent-primary" name="schedule" onChange={() => set("schedule", s)} type="radio" />
-                    <span className="text-sm">{SCHEDULE[s]}</span>
-                  </label>
-                ))}
+                <RadioGroup aria-label={`When ${config.name || "it"} runs`} className="gap-2" name="schedule" onValueChange={(next) => set("schedule", next as Schedule)} value={config.schedule}>
+                  {(Object.keys(SCHEDULE) as Schedule[]).map((s) => (
+                    <RadioCard className="rounded-xl px-4" key={s} value={s}>
+                      {SCHEDULE[s]}
+                    </RadioCard>
+                  ))}
+                </RadioGroup>
                 <p className="pt-1 text-muted-foreground text-xs">{config.schedule === "weekly" ? "Next run Monday, Dec 28 at 09:00." : config.schedule === "event" ? "2 invoices would start a run today." : "It waits until someone asks."}</p>
               </fieldset>
             )}

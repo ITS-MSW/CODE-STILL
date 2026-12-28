@@ -5,6 +5,7 @@ import * as React from "react";
 import { Button } from "@/components/base/button";
 import { ContentSwap } from "@/components/base/content-swap";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
+import { FileTrigger } from "@/components/base/file-trigger";
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -131,7 +132,6 @@ export function AgentChat({ agents, history, you, className }: AgentChatProps) {
   const content = React.useRef<HTMLDivElement>(null);
   const stick = React.useRef(true);
   const input = React.useRef<HTMLTextAreaElement>(null);
-  const fileInput = React.useRef<HTMLInputElement>(null);
 
   const chat = chats.find((c) => c.id === chatId) ?? chats[0];
   const agent = agents.find((a) => a.id === chat?.agent) ?? agents[0];
@@ -535,20 +535,11 @@ export function AgentChat({ agents, history, you, className }: AgentChatProps) {
               value={draft}
             />
             <div className="flex items-center gap-1">
-              <input
-                className="hidden"
-                multiple
-                onChange={(event) => {
-                  const picked = [...(event.target.files ?? [])].map((f) => f.name);
-                  setFiles((all) => [...new Set([...all, ...picked])]);
-                  event.target.value = "";
-                }}
-                ref={fileInput}
-                type="file"
-              />
-              <Button aria-label="Attach a file" onClick={() => fileInput.current?.click()} size="icon-sm" type="button" variant="ghost">
-                <PaperclipIcon className="size-4" />
-              </Button>
+              <FileTrigger multiple onSelect={(picked) => setFiles((all) => [...new Set([...all, ...picked.map((f) => f.name)])])}>
+                <Button aria-label="Attach a file" size="icon-sm" type="button" variant="ghost">
+                  <PaperclipIcon className="size-4" />
+                </Button>
+              </FileTrigger>
               <span className="text-muted-foreground text-xs max-sm:hidden">
                 <Kbd>/</Kbd> requests
               </span>

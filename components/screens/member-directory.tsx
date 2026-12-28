@@ -60,6 +60,10 @@ export interface MemberDirectoryProps {
   today: string;
   /** Views saved earlier, shown after the built-in ones. */
   savedViews?: DirectorySavedView[];
+  /** The view open at first: a built-in id (all, mine, soon, ending) or a saved view's id; unknown ids open All members. */
+  initialViewId?: string;
+  /** The open view changed (picked, saved or its view removed), with the id initialViewId takes back. */
+  onViewChange?: (viewId: string) => void;
   /** Owner changed for one row or a selection; undo fires it again per restored owner. */
   onOwnerChange?: (memberIds: string[], owner: string) => void | Promise<void>;
   /** Tags changed (peek, bulk tag or undo): each member's full new tag list. */
@@ -130,6 +134,8 @@ export function MemberDirectory({
   you,
   today,
   savedViews = NO_VIEWS,
+  initialViewId,
+  onViewChange,
   onOwnerChange,
   onTagsChange,
   onSaveView,
@@ -150,9 +156,9 @@ export function MemberDirectory({
   );
   const [saved, setSaved] = React.useState<View[]>(() => savedViews.map((v) => ({ ...v, custom: true })));
   const views = [...builtIn, ...saved];
-  const [viewId, setViewId] = React.useState("all");
+  const [viewId, setViewId] = React.useState(() => (views.some((v) => v.id === initialViewId) ? (initialViewId as string) : "all"));
   const view = views.find((v) => v.id === viewId) ?? builtIn[0];
-  const [filters, setFilters] = React.useState<Filters>(EMPTY);
+  const [filters, setFilters] = React.useState<Filters>(() => view.filters);
   const [query, setQuery] = React.useState("");
   const [sort, setSort] = React.useState<Sort>({ by: "name", dir: 1 });
   const [group, setGroup] = React.useState<"none" | "location" | "plan" | "owner">("none");
@@ -205,8 +211,12 @@ export function MemberDirectory({
       .toSorted((a, b) => (f === "tags" ? b.count - a.count : 0));
   };
 
+  const openView = (id: string) => {
+    setViewId(id);
+    if (id !== viewId) onViewChange?.(id);
+  };
   const pickView = (v: View) => {
-    setViewId(v.id);
+    openView(v.id);
     setFilters(v.filters);
     setChosen(new Set());
   };
@@ -359,7 +369,7 @@ export function MemberDirectory({
                     const made: DirectorySavedView = { filters, id, name: viewName.trim() || `View ${counter.current - 1}`, ...(view.soon && { soon: true }) };
                     setSaved((all) => [...all, { ...made, custom: true }]);
                     emit(onSaveView, made);
-                    setViewId(id);
+                    openView(id);
                     setNaming(false);
                     setViewName("");
                   }}

@@ -124,8 +124,10 @@ export interface SettingsProps {
   onRemoveMember?: (email: string) => void | Promise<void>;
   /** A member removal was undone: the member is back with their role. */
   onRemoveMemberUndo?: (member: SettingsMember) => void | Promise<void>;
-  /** Workspace deletion was scheduled. */
-  onScheduleDeletion?: () => void | Promise<void>;
+  /** A deletion scheduled earlier, as onScheduleDeletion reported it, so the screen opens with it scheduled. */
+  deletion?: SettingsDeletion | null;
+  /** Workspace deletion was scheduled, 30 days out. */
+  onScheduleDeletion?: (deletion: SettingsDeletion) => void | Promise<void>;
   /** Scheduled deletion was cancelled (button or undo). */
   onCancelDeletion?: () => void | Promise<void>;
   /** Change plan was pressed. Without it, a notice says where plans open. */
@@ -135,6 +137,11 @@ export interface SettingsProps {
   /** An invoice download was asked for. Without it, a notice confirms the download. */
   onDownloadInvoice?: (invoiceId: string) => void;
   className?: string;
+}
+
+export interface SettingsDeletion {
+  /** The day everything goes, YYYY-MM-DD. */
+  scheduledFor: string;
 }
 
 export interface SettingsPasskey {
@@ -151,6 +158,15 @@ export interface SettingsInvite {
 
 export type SettingsSection = "profile" | "preferences" | "notifications" | "security" | "general" | "members" | "billing";
 type Section = SettingsSection;
+
+/** A YYYY-MM-DD day in the shape of the chosen date format sample; anything else is shown as given. */
+const formatDay = (day: string, sample: string) => {
+  const [y, m, d] = day.split("-");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !y || !m || !d) return day;
+  if (/^\d{4}-/.test(sample)) return day;
+  if (sample.includes("/")) return `${d}/${m}/${y}`;
+  return new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC", year: "numeric" });
+};
 
 const SECTIONS: { id: Section; name: string; group: "Account" | "Workspace"; Icon: typeof UserIcon; keys: (keyof SettingsValues)[] }[] = [
   { group: "Account", Icon: UserIcon, id: "profile", keys: ["name", "email", "bio"], name: "Profile" },
@@ -245,6 +261,7 @@ export function Settings({
   onRoleChange,
   onRemoveMember,
   onRemoveMemberUndo,
+  deletion: scheduledDeletion = null,
   onScheduleDeletion,
   onCancelDeletion,
   onChangePlan,
@@ -456,7 +473,7 @@ export function Settings({
   /* ----- delete workspace ----- */
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [deleteText, setDeleteText] = React.useState("");
-  const [scheduled, setScheduled] = React.useState(false);
+  const [deletion, setDeletion] = React.useState<SettingsDeletion | null>(scheduledDeletion);
 
   const groups = ["Account", "Workspace"] as const;
   const current = SECTIONS.find((s) => s.id === section);
@@ -972,15 +989,15 @@ export function Settings({
                     "danger",
                     <div className="flex items-center gap-4 rounded-xl border border-destructive/30 p-4">
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm">{scheduled ? "Deletion scheduled" : "Delete workspace"}</p>
+                        <p className="text-sm">{deletion ? "Deletion scheduled" : "Delete workspace"}</p>
                         <p className="text-muted-foreground text-xs">
-                          {scheduled ? "Everything goes in 30 days. Cancel any time before then." : "Bookings, members, invoices and files go after 30 days."}
+                          {deletion ? `Everything goes on ${formatDay(deletion.scheduledFor, saved.dateFormat)}. Cancel any time before then.` : "Bookings, members, invoices and files go after 30 days."}
                         </p>
                       </div>
-                      {scheduled ? (
+                      {deletion ? (
                         <Button
                           onClick={() => {
-                            setScheduled(false);
+                            setDeletion(null);
                             emit(onCancelDeletion);
                           }}
                           size="sm"
@@ -1271,10 +1288,11 @@ export function Settings({
               onClick={() => {
                 setDeleteOpen(false);
                 setDeleteText("");
-                setScheduled(true);
-                emit(onScheduleDeletion);
+                const next = { scheduledFor: new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10) };
+                setDeletion(next);
+                emit(onScheduleDeletion, next);
                 say("Workspace scheduled for deletion", () => {
-                  setScheduled(false);
+                  setDeletion(null);
                   emit(onCancelDeletion);
                 });
               }}

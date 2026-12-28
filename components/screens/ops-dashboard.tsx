@@ -325,7 +325,7 @@ export function OpsDashboard({
       </header>
 
       {/* Cards that pick the chart */}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((k) => {
           const on = metric === k.id || (metric === "issues" && k.id === "issues");
           const up = (k.delta ?? 0) > 0.005;
@@ -403,7 +403,7 @@ export function OpsDashboard({
         })}
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-[1fr_18rem]">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_18rem]">
         {/* Main chart */}
         <section className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4">
           <header className="flex flex-wrap items-center gap-2">
@@ -481,7 +481,7 @@ export function OpsDashboard({
         </section>
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-[1fr_1fr_18rem]">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_1fr_18rem]">
         {/* Heatmap */}
         <section className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4 lg:col-span-2 xl:col-span-1">
           <header className="flex items-center justify-between gap-2">

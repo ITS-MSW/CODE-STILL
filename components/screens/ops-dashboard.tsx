@@ -44,8 +44,14 @@ export interface OpsIssue {
   location: string;
   severity: "high" | "medium" | "low";
   age: string;
+  /** Who took it; the screen sets it to `me`, or clears it, through `onIssueTake`. */
   assignee?: string;
+  /** Resolved issues stay out of the list and the counts. */
+  resolved?: boolean;
 }
+
+export type OpsMetric = "occupancy" | "checkIns" | "bookings" | "issues";
+export type OpsRange = 7 | 30 | 90;
 
 export interface OpsDashboardProps {
   locations: OpsLocation[];
@@ -54,11 +60,34 @@ export interface OpsDashboardProps {
   issues: OpsIssue[];
   /** The signed-in person, for taking issues. */
   me: string;
+  /** The location showing, "all" or a location id, to restore after a remount. */
+  initialPlace?: string;
+  /** The location picker changed: "all" or a location id. */
+  onPlaceChange?: (place: string) => void;
+  /** The range showing, in days. */
+  initialRange?: OpsRange;
+  /** The range picker changed. */
+  onRangeChange?: (range: OpsRange) => void;
+  /** The card that drives the chart. */
+  initialMetric?: OpsMetric;
+  /** Another card was picked for the chart. */
+  onMetricChange?: (metric: OpsMetric) => void;
+  /** Whether Compare splits the figures per location. */
+  initialCompare?: boolean;
+  /** Compare was switched on or off. */
+  onCompareChange?: (compare: boolean) => void;
+  /** An issue was taken by `me`, or let go (`who` undefined). Store it as the issue's `assignee`. */
+  onIssueTake?: (issueId: string, who: string | undefined) => void;
+  /** An issue was resolved. Store it as `resolved: true`. */
+  onIssueResolve?: (issueId: string) => void;
+  /** Undo brought a resolved issue back. Store it as `resolved: false`. */
+  onIssueReopen?: (issueId: string) => void;
   className?: string;
 }
 
-type Metric = "occupancy" | "checkIns" | "bookings" | "issues";
-type Range = 7 | 30 | 90;
+type Metric = OpsMetric;
+type Range = OpsRange;
+const RANGES: Range[] = [7, 30, 90];
 
 const STROKES = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)"];
 const FILLS = ["bg-chart-1", "bg-chart-2", "bg-chart-3", "bg-chart-4"];
@@ -82,12 +111,29 @@ function busy(weekday: number, hour: number, level: number) {
  * Compare splits it per location. A live panel ticks with who is inside, a
  * heatmap shows the busy hours, and issues can be taken or resolved.
  */
-export function OpsDashboard({ locations, days, issues: initialIssues, me, className }: OpsDashboardProps) {
+export function OpsDashboard({
+  locations,
+  days,
+  issues: initialIssues,
+  me,
+  initialPlace,
+  onPlaceChange,
+  initialRange,
+  onRangeChange,
+  initialMetric,
+  onMetricChange,
+  initialCompare,
+  onCompareChange,
+  onIssueTake,
+  onIssueResolve,
+  onIssueReopen,
+  className,
+}: OpsDashboardProps) {
   const reduce = useReducedMotion();
-  const [place, setPlace] = React.useState("all");
-  const [range, setRange] = React.useState<Range>(30);
-  const [metric, setMetric] = React.useState<Metric>("checkIns");
-  const [compare, setCompare] = React.useState(false);
+  const [place, setPlace] = React.useState(() => (initialPlace && locations.some((l) => l.id === initialPlace) ? initialPlace : "all"));
+  const [range, setRange] = React.useState<Range>(() => (initialRange && RANGES.includes(initialRange) ? initialRange : 30));
+  const [metric, setMetric] = React.useState<Metric>(initialMetric ?? "checkIns");
+  const [compare, setCompare] = React.useState(initialCompare ?? false);
   const [live, setLive] = React.useState(true);
   const [inside, setInside] = React.useState(() => Object.fromEntries(locations.map((l) => [l.id, l.inside])) as Record<string, number>);
   const [issues, setIssues] = React.useState(initialIssues);
@@ -95,6 +141,26 @@ export function OpsDashboard({ locations, days, issues: initialIssues, me, class
   const [refreshing, setRefreshing] = React.useState(false);
   const [cell, setCell] = React.useState<{ d: number; h: number } | null>(null);
   const [notice, setNotice] = React.useState<{ id: number; text: string; undo?: () => void } | null>(null);
+
+  const pickPlace = (next: string) => {
+    if (next === place) return;
+    setPlace(next);
+    onPlaceChange?.(next);
+  };
+  const pickRange = (next: Range) => {
+    if (next === range) return;
+    setRange(next);
+    onRangeChange?.(next);
+  };
+  const pickMetric = (next: Metric) => {
+    if (next === metric) return;
+    setMetric(next);
+    onMetricChange?.(next);
+  };
+  const switchCompare = (next: boolean) => {
+    setCompare(next);
+    onCompareChange?.(next);
+  };
 
   const picked = place === "all" ? locations : locations.filter((l) => l.id === place);
   const split = compare && place === "all";
@@ -118,7 +184,7 @@ export function OpsDashboard({ locations, days, issues: initialIssues, me, class
 
   React.useEffect(() => {
     if (!notice) return;
-    const id = setTimeout(() => setNotice(null), 4000);
+    const id = setTimeout(() => setNotice(null), notice.undo ? 6000 : 4000);
     return () => clearTimeout(id);
   }, [notice]);
 
@@ -139,7 +205,8 @@ export function OpsDashboard({ locations, days, issues: initialIssues, me, class
   const total = (d: OpsDay, key: "checkIns" | "bookings", ids = picked.map((l) => l.id)) => ids.reduce((n, id) => n + (d[key][id] ?? 0), 0);
   const capOf = (ids: string[]) => locations.filter((l) => ids.includes(l.id)).reduce((n, l) => n + l.desks, 0);
   const occ = (list: OpsDay[], ids = picked.map((l) => l.id)) => avg(workdays(list).map((d) => total(d, "checkIns", ids) / capOf(ids)));
-  const openIssues = issues.filter((i) => picked.some((l) => l.id === i.location));
+  const open = issues.filter((i) => !i.resolved);
+  const openIssues = open.filter((i) => picked.some((l) => l.id === i.location));
 
   const cards: { id: Metric; name: string; value: string; delta?: number; goodWhenDown?: boolean; spark?: number[]; per: (l: OpsLocation) => number; perLabel: (v: number) => string; perMax?: (l: OpsLocation) => number }[] = [
     {
@@ -174,7 +241,7 @@ export function OpsDashboard({ locations, days, issues: initialIssues, me, class
       goodWhenDown: true,
       id: "issues",
       name: "Open issues",
-      per: (l) => issues.filter((i) => i.location === l.id).length,
+      per: (l) => open.filter((i) => i.location === l.id).length,
       perLabel: (v) => String(v),
       value: String(openIssues.length),
     },
@@ -204,13 +271,19 @@ export function OpsDashboard({ locations, days, issues: initialIssues, me, class
     say(`Exported ${series.length} days`);
   };
 
-  const take = (id: string) => {
-    setIssues((list) => list.map((i) => (i.id === id ? { ...i, assignee: i.assignee === me ? undefined : me } : i)));
+  const patchIssue = (id: string, change: Partial<OpsIssue>) => setIssues((list) => list.map((i) => (i.id === id ? { ...i, ...change } : i)));
+  const take = (issue: OpsIssue) => {
+    const who = issue.assignee === me ? undefined : me;
+    patchIssue(issue.id, { assignee: who });
+    onIssueTake?.(issue.id, who);
   };
   const resolve = (id: string) => {
-    const kept = issues;
-    setIssues((list) => list.filter((i) => i.id !== id));
-    say(`${id} resolved`, () => setIssues(kept));
+    patchIssue(id, { resolved: true });
+    onIssueResolve?.(id);
+    say(`${id} resolved`, () => {
+      patchIssue(id, { resolved: false });
+      onIssueReopen?.(id);
+    });
   };
 
   const level = avg(picked.map((l) => occ(now, [l.id]))) * 1.15;
@@ -221,7 +294,7 @@ export function OpsDashboard({ locations, days, issues: initialIssues, me, class
       {/* Controls */}
       <header className="flex flex-wrap items-center gap-2">
         <h1 className="mr-auto font-semibold text-lg tracking-tight">Operations</h1>
-        <SegmentedControl aria-label="Location" onValueChange={(v) => v && setPlace(v as string)} value={place}>
+        <SegmentedControl aria-label="Location" onValueChange={(v) => v && pickPlace(v as string)} value={place}>
           <SegmentedControlItem size="sm" value="all">
             All
           </SegmentedControlItem>
@@ -231,15 +304,15 @@ export function OpsDashboard({ locations, days, issues: initialIssues, me, class
             </SegmentedControlItem>
           ))}
         </SegmentedControl>
-        <SegmentedControl aria-label="Range" onValueChange={(v) => v && setRange(Number(v) as Range)} value={String(range)}>
-          {[7, 30, 90].map((r) => (
+        <SegmentedControl aria-label="Range" onValueChange={(v) => v && pickRange(Number(v) as Range)} value={String(range)}>
+          {RANGES.map((r) => (
             <SegmentedControlItem key={r} size="sm" value={String(r)}>
               {r}d
             </SegmentedControlItem>
           ))}
         </SegmentedControl>
         <label className={cn("flex items-center gap-2 text-sm transition-opacity", place !== "all" && "opacity-40")} htmlFor="ops-compare">
-          <Switch checked={compare} disabled={place !== "all"} id="ops-compare" onCheckedChange={setCompare} />
+          <Switch checked={compare} disabled={place !== "all"} id="ops-compare" onCheckedChange={switchCompare} />
           Compare
         </label>
         <span className="ml-1 hidden text-muted-foreground text-xs tabular-nums sm:inline">{updated < 5 ? "Updated just now" : `Updated ${updated}s ago`}</span>
@@ -266,7 +339,7 @@ export function OpsDashboard({ locations, days, issues: initialIssues, me, class
                 on ? "border-primary/50 shadow-sm ring-1 ring-primary/30" : "hover:border-border-strong",
               )}
               key={k.id}
-              onClick={() => setMetric(k.id)}
+              onClick={() => pickMetric(k.id)}
               type="button"
             >
               <span className="flex items-center gap-2">
@@ -489,11 +562,17 @@ export function OpsDashboard({ locations, days, issues: initialIssues, me, class
                       </span>
                     </span>
                     {i.assignee ? (
-                      <button className="shrink-0 rounded-full" onClick={() => take(i.id)} title={`${i.assignee}, click to let go`} type="button">
+                      <button
+                        aria-label={i.assignee === me ? `Let go of ${i.id}` : `Take ${i.id} from ${i.assignee}`}
+                        className="focus-ring shrink-0 rounded-full"
+                        onClick={() => take(i)}
+                        title={i.assignee === me ? `${i.assignee}, click to let go` : `${i.assignee}, click to take`}
+                        type="button"
+                      >
                         <GradientAvatar name={i.assignee} size="xs" />
                       </button>
                     ) : (
-                      <Button className="shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onClick={() => take(i.id)} size="xs" variant="ghost">
+                      <Button className="shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onClick={() => take(i)} size="xs" variant="ghost">
                         Take
                       </Button>
                     )}

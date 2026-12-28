@@ -3,18 +3,20 @@ import type { OpsDashboardProps } from "@/components/screens/ops-dashboard";
 const DAYS = 180;
 const start = new Date(2026, 11, 24 - DAYS + 1);
 // A steady working-week rhythm with a slow upward drift and a little noise.
-const wave = (base: number, swing: number, i: number, drift: number) => {
+// `phase` shifts only the noise, so every location dips on the real weekend.
+const wave = (base: number, swing: number, i: number, drift: number, phase = 0) => {
   const day = (start.getDay() + i) % 7;
   const weekend = day === 0 || day === 6;
   const level = base * (1 + (drift * i) / DAYS);
-  return Math.max(0, Math.round((weekend ? level * 0.25 : level) + Math.sin(i * 1.7) * swing + Math.cos(i * 0.6) * swing * 0.5));
+  const n = i + phase;
+  return Math.max(0, Math.round((weekend ? level * 0.25 : level) + Math.sin(n * 1.7) * swing + Math.cos(n * 0.6) * swing * 0.5));
 };
 
 /** Meridian's three locations, the 180 days to Dec 24, 2026. */
 export const opsDashboard: Omit<OpsDashboardProps, "className"> = {
   days: Array.from({ length: DAYS }, (_, i) => ({
-    bookings: { atlas: wave(31, 4, i + 3, 0.12), canal: wave(6, 2, i, 0.2), riverside: wave(44, 5, i + 1, 0.08) },
-    checkIns: { atlas: wave(132, 12, i, 0.1), canal: wave(32, 5, i + 2, 0.18), riverside: wave(196, 18, i + 1, 0.07) },
+    bookings: { atlas: wave(31, 4, i, 0.12, 3), canal: wave(6, 2, i, 0.2), riverside: wave(44, 5, i, 0.08, 1) },
+    checkIns: { atlas: wave(132, 12, i, 0.1), canal: wave(32, 5, i, 0.18, 2), riverside: wave(196, 18, i, 0.07, 1) },
     date: new Date(start.getFullYear(), start.getMonth(), start.getDate() + i),
   })),
   issues: [

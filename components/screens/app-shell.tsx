@@ -509,7 +509,7 @@ export function AppShell({ workspace: initialWorkspace, workspaces, user, places
 
       {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- the shell's shortcuts work while focus is inside it */}
       <div
-        className={cn("relative grid min-h-[28rem] flex-1 overflow-hidden rounded-2xl border bg-background outline-none", side ? "md:grid-cols-[auto_1fr]" : "grid-rows-[auto_1fr]", dragging && "cursor-col-resize select-none")}
+        className={cn("relative grid min-h-[28rem] flex-1 overflow-hidden rounded-2xl border bg-background outline-none", side ? "md:grid-cols-[auto_1fr] md:bg-sidebar" : "grid-rows-[auto_1fr]", dragging && "cursor-col-resize select-none")}
         onKeyDown={onKeyDown}
         ref={root}
         tabIndex={-1}
@@ -519,7 +519,7 @@ export function AppShell({ workspace: initialWorkspace, workspaces, user, places
             <motion.nav
               animate={{ width: narrow ? RAIL_W : width }}
               aria-label="Places"
-              className="relative flex flex-col gap-3 overflow-hidden border-r bg-sunken p-2 max-md:hidden"
+              className="relative flex flex-col gap-3 overflow-hidden bg-sidebar p-2 max-md:hidden"
               initial={false}
               key="side"
               transition={dragging ? { duration: 0 } : t}
@@ -571,7 +571,7 @@ export function AppShell({ workspace: initialWorkspace, workspaces, user, places
             </motion.nav>
           )}
 
-          <motion.main className={cn("relative grid min-h-0 min-w-0", layout === "split" ? "md:grid-cols-[15rem_1fr]" : "grid-cols-1")} layout transition={t}>
+          <motion.main className={cn("relative grid min-h-0 min-w-0", side && "md:my-1.5 md:mr-1.5 md:overflow-hidden md:rounded-xl md:border md:bg-background md:shadow-xs", layout === "split" ? "md:grid-cols-[15rem_1fr]" : "grid-cols-1")} layout transition={t}>
             {layout === "split" && (
               <motion.ul animate={{ opacity: 1 }} className="flex flex-col gap-0.5 overflow-y-auto border-r p-2 max-md:hidden" initial={reduce ? false : { opacity: 0 }}>
                 {records.map((r) => (

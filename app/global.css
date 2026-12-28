@@ -362,7 +362,8 @@
   --status-pink: oklch(0.63 0.2 350);
   --status-teal: oklch(0.6 0.11 190);
 
-  --sidebar: var(--background);
+  /* The app's navigation sits one step behind the page, so the content reads as its own raised pane. */
+  --sidebar: color-mix(in oklab, var(--brand-ink) 6%, var(--brand-ivory));
   --sidebar-foreground: var(--subtle-foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
@@ -453,6 +454,7 @@
   --card: color-mix(in oklab, var(--background) 96%, white);
   --popover: color-mix(in oklab, var(--background) 93%, white);
   --overlay: oklch(0.1 0.01 300 / 0.6);
+  --sidebar: color-mix(in oklab, var(--background) 80%, black);
 
   --foreground: var(--brand-ivory);
   --muted-foreground: oklch(0.72 0.014 300);

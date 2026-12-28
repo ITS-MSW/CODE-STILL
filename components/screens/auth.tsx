@@ -26,6 +26,8 @@ export interface AuthProps {
   workspaces: { id: string; name: string; members: number }[];
   /** Called when a workspace is picked at the end, to open the app. */
   onEnter?: (workspace: { id: string; name: string }) => void;
+  /** Starts with the password filled in and this device trusted, so one press reaches the workspaces. For demos. */
+  prefill?: boolean;
   className?: string;
 }
 
@@ -41,13 +43,13 @@ const first = (who: string) => who.split(" ")[0];
  * invite with a verified email, and a reset that checks strength and
  * that both passwords match. It ends on picking a workspace.
  */
-export function Auth({ product, account, invite, workspaces, onEnter, className }: AuthProps) {
+export function Auth({ product, account, invite, workspaces, onEnter, prefill = false, className }: AuthProps) {
   const reduce = useReducedMotion();
   const [view, setView] = React.useState<View>("signin");
   const [email, setEmail] = React.useState(account.email);
-  const [password, setPassword] = React.useState("");
+  const [password, setPassword] = React.useState(prefill ? account.password : "");
   const [remember, setRemember] = React.useState(true);
-  const [trusted, setTrusted] = React.useState(false);
+  const [trusted, setTrusted] = React.useState(prefill);
   const [fails, setFails] = React.useState(0);
   const [lockedFor, setLockedFor] = React.useState(0);
   const [caps, setCaps] = React.useState(false);
@@ -447,7 +449,7 @@ export function Auth({ product, account, invite, workspaces, onEnter, className 
                   <button
                     className="focus-ring self-center rounded text-muted-foreground text-sm hover:text-foreground"
                     onClick={() => {
-                      setPassword("");
+                      setPassword(prefill ? account.password : "");
                       go("signin");
                     }}
                     type="button"
@@ -470,7 +472,7 @@ export function Auth({ product, account, invite, workspaces, onEnter, className 
             </motion.p>
           )}
         </AnimatePresence>
-        {view === "signin" && <p className="text-muted-foreground/70 text-xs">Demo password: {account.password}</p>}
+        {view === "signin" && !prefill && <p className="text-muted-foreground/70 text-xs">Demo password: {account.password}</p>}
       </div>
 
       {/* The system's passkey prompt */}

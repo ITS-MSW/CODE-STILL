@@ -5,6 +5,7 @@ import {
   CommandInput as CommandInputPrimitive,
   CommandItemIcon,
   CommandItem as CommandItemPrimitive,
+  CommandItemText as CommandItemTextPrimitive,
   CommandList as CommandListPrimitive,
   Command as CommandPrimitive,
   CommandSeparator as CommandSeparatorPrimitive,
@@ -47,6 +48,27 @@ export function CommandList({ className, ...props }: React.ComponentProps<typeof
 
 export function CommandItem({ className, ...props }: React.ComponentProps<typeof CommandItemPrimitive>) {
   return <CommandItemPrimitive className={cn("item-row h-8", className)} {...props} />;
+}
+
+/**
+ * An item's label with what the search matched picked out: while something
+ * matches, the rest of the label steps back and the matched letters, apart
+ * ones included, stay in the foreground. Without string content, it shows
+ * the item's `label`.
+ */
+export function CommandItemText({ className, ...props }: React.ComponentProps<typeof CommandItemTextPrimitive>) {
+  return (
+    <CommandItemTextPrimitive
+      className={(state) =>
+        cn(
+          "min-w-0 truncate [&_mark]:bg-transparent [&_mark]:text-foreground",
+          state.matched && "text-muted-foreground",
+          typeof className === "function" ? className(state) : className,
+        )
+      }
+      {...props}
+    />
+  );
 }
 
 export function CommandGroupLabel({ className, ...props }: React.ComponentProps<typeof CommandGroupLabelPrimitive>) {

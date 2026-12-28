@@ -119,7 +119,15 @@ export interface NotesHubProps {
   onUpdate?: (id: string, patch: NotePatch) => void | Promise<void>;
   /** A record chip was pressed. */
   onOpenRecord?: (record: NoteRecord) => void;
+  /** Lets a host's own New button start a note. */
+  ref?: React.Ref<NotesHubHandle>;
   className?: string;
+}
+
+/** What a host can do in the hub from outside it. */
+export interface NotesHubHandle {
+  /** Opens a new note in the editor, as N does. Without options it follows the filters, like N. */
+  newNote: (options?: { recordId?: string; kind?: NoteKind; title?: string }) => void;
 }
 
 export const NOTE_KINDS: { id: NoteKind; label: string; icon: typeof UserIcon; tone: StatusTone }[] = [
@@ -215,6 +223,7 @@ export function NotesHub({
   onFiltersChange,
   onUpdate,
   onOpenRecord,
+  ref,
   className,
 }: NotesHubProps) {
   const reduce = useReducedMotion();
@@ -313,11 +322,11 @@ export function NotesHub({
       onOpenNote?.(n.id);
     }
   };
-  const newNote = () => {
+  const newNote = (options: { recordId?: string; kind?: NoteKind; title?: string } = {}) => {
     flush();
-    const one = filters.records.length === 1 ? linkedById(filters.records[0]) : null;
-    const kind = filters.kinds.length === 1 ? (filters.kinds[0] as NoteKind) : "meeting";
-    setDraft({ body: "", id: `n-${crypto.randomUUID().slice(0, 8)}`, kind, pinned: false, record: one, title: "" });
+    const one = options.recordId ? linkedById(options.recordId) : filters.records.length === 1 ? linkedById(filters.records[0]) : null;
+    const kind = options.kind ?? (filters.kinds.length === 1 ? (filters.kinds[0] as NoteKind) : "meeting");
+    setDraft({ body: "", id: `n-${crypto.randomUUID().slice(0, 8)}`, kind, pinned: false, record: one, title: options.title ?? "" });
     setStatus("idle");
     if (draft) onOpenNote?.(null);
   };
@@ -398,6 +407,13 @@ export function NotesHub({
   const anyFilter = filters.kinds.length + filters.authors.length + filters.records.length > 0;
   const cursorNote = notes.find((n) => n.id === cursor);
   const linkedById = (id: string | undefined) => records.find((r) => r.id === id) ?? notes.find((n) => n.record?.id === id)?.record ?? null;
+
+  // The handle reads the latest newNote, which depends on filters and the open draft.
+  const starter = React.useRef(newNote);
+  React.useLayoutEffect(() => {
+    starter.current = newNote;
+  });
+  React.useImperativeHandle(ref, () => ({ newNote: (options) => starter.current(options) }), []);
 
   const onKey = (e: React.KeyboardEvent) => {
     if (!(e.target instanceof Node) || !root.current?.contains(e.target)) return;
@@ -539,7 +555,7 @@ export function NotesHub({
               </motion.span>
             )}
           </AnimatePresence>
-          <Button onClick={newNote} size="sm">
+          <Button onClick={() => newNote()} size="sm">
             <PlusIcon variant="stroke" /> New note
           </Button>
           <SegmentedControl aria-label="View" onValueChange={(v) => v && pickView(v as NotesHubView)} value={view}>

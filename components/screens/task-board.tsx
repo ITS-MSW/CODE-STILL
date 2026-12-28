@@ -120,7 +120,15 @@ export interface TaskBoardProps {
   onOpenTask?: (id: string | null) => void;
   /** The record chip on a task was pressed. */
   onOpenRecord?: (record: TaskRecord) => void;
+  /** Lets a host's own New button open the quick add. */
+  ref?: React.Ref<TaskBoardHandle>;
   className?: string;
+}
+
+/** What a host can do on the board from outside it. */
+export interface TaskBoardHandle {
+  /** Focuses the quick add, as N does, optionally filled with `text` (e.g. "Call Halcyon #halcyon"). */
+  newTask: (text?: string) => void;
 }
 
 type Bucket = "late" | "today" | "week" | "later" | "done";
@@ -270,6 +278,7 @@ export function TaskBoard({
   initialTaskId,
   onOpenTask,
   onOpenRecord,
+  ref,
   className,
 }: TaskBoardProps) {
   const reduce = useReducedMotion();
@@ -290,6 +299,18 @@ export function TaskBoard({
   const adder = React.useRef<HTMLInputElement>(null);
   const grab = React.useRef<{ id: string; from: string; x: number; y: number; ox: number; oy: number; w: number; moved: boolean; over: string | null } | null>(null);
   const dragged = React.useRef(false);
+
+  React.useImperativeHandle(
+    ref,
+    () => ({
+      newTask: (text?: string) => {
+        if (text !== undefined) setDraft(text);
+        // After the host's click settles, so its button doesn't take focus back.
+        requestAnimationFrame(() => adder.current?.focus());
+      },
+    }),
+    [],
+  );
 
   React.useEffect(() => {
     if (!toast) return;

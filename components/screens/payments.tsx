@@ -56,9 +56,36 @@ export interface Payment {
   /** When the money reaches the bank. */
   payout?: string;
   failure?: string;
-  refunds?: { amount: number; at: string; reason: string }[];
-  dispute?: { reason: string; opened: string; due: string; sent?: boolean; lost?: boolean };
+  refunds?: PaymentRefund[];
+  dispute?: PaymentDispute;
+  /** A card update link went to the member. */
+  cardLinkSent?: boolean;
 }
+
+export interface PaymentRefund {
+  amount: number;
+  /** When it was made, as shown. */
+  at: string;
+  reason: string;
+}
+
+export interface PaymentDispute {
+  reason: string;
+  opened: string;
+  /** The deadline to answer, as shown. */
+  due: string;
+  /** Evidence went to the bank. */
+  sent?: boolean;
+  /** Accepted: the money went back. */
+  lost?: boolean;
+  /** The evidence picked, sent with it. */
+  evidence?: string[];
+  /** The note to the bank, sent with it. */
+  note?: string;
+}
+
+/** The result of retrying a failed charge. */
+export type PaymentRetry = { ok: true; fee: number; payout: string } | { ok: false };
 
 export interface PaymentsProps {
   /** ISO 4217 code, like EUR. */
@@ -68,6 +95,22 @@ export interface PaymentsProps {
   incoming?: Omit<Payment, "fee" | "status" | "at"> & { at: string };
   /** The time now, as HH:MM. */
   now: string;
+  /** The payment open in the panel, to restore after a remount. */
+  initialPaymentId?: string;
+  /** The panel moved to another payment. */
+  onSelect?: (paymentId: string) => void;
+  /** A refund was recorded on a payment. */
+  onRefund?: (paymentId: string, refund: PaymentRefund) => void;
+  /** Undo took that refund back. */
+  onRefundUndo?: (paymentId: string, refund: PaymentRefund) => void;
+  /** A retry of a failed charge finished; ok false means it failed again and nothing changed. */
+  onRetry?: (paymentId: string, result: PaymentRetry) => void;
+  /** A card update link was sent to the member of a failed payment. */
+  onSendCardLink?: (paymentId: string) => void;
+  /** A dispute changed: evidence sent or taken back, accepted, or the accept undone. Carries the whole new dispute. */
+  onDisputeChange?: (paymentId: string, dispute: PaymentDispute) => void;
+  /** Receipts were sent, for one payment from its panel or for the picked ones. */
+  onSendReceipts?: (paymentIds: string[]) => void;
   className?: string;
 }
 
@@ -109,16 +152,30 @@ const MethodIcon = ({ m, className }: { m: PaymentMethod; className?: string }) 
  * and answer a dispute with evidence before its deadline. New payments
  * arrive live. J and K move, X picks, R refunds, / searches.
  */
-export function Payments({ currency, payments: start, incoming, now, className }: PaymentsProps) {
+export function Payments({
+  currency,
+  payments: start,
+  incoming,
+  now,
+  initialPaymentId,
+  onSelect,
+  onRefund,
+  onRefundUndo,
+  onRetry,
+  onSendCardLink,
+  onDisputeChange,
+  onSendReceipts,
+  className,
+}: PaymentsProps) {
   const reduce = useReducedMotion();
   const [list, setList] = React.useState(start);
   const [view, setView] = React.useState<View | null>(null);
   const [methods, setMethods] = React.useState<Method[]>([]);
   const [query, setQuery] = React.useState("");
-  const [selected, setSelected] = React.useState(start[0]?.id ?? "");
+  const [selected, setSelected] = React.useState(initialPaymentId ?? start[0]?.id ?? "");
   const [chosen, setChosen] = React.useState<Set<string>>(new Set());
   const [fresh, setFresh] = React.useState<string | null>(null);
-  const [toast, setToast] = React.useState<{ id: number; text: string; undo?: Payment[] } | null>(null);
+  const [toast, setToast] = React.useState<{ id: number; text: string; undo?: () => void } | null>(null);
   const search = React.useRef<HTMLInputElement>(null);
   const [refundOpen, setRefundOpen] = React.useState(0);
 
@@ -139,8 +196,53 @@ export function Payments({ currency, payments: start, incoming, now, className }
     return () => [t1, t2, t3].forEach(clearTimeout);
   }, [incoming]);
 
-  const say = (text: string, undo?: Payment[]) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo }));
+  const say = (text: string, undo?: () => void) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo }));
   const patch = (id: string, fn: (p: Payment) => Payment) => setList((all) => all.map((p) => (p.id === id ? fn(p) : p)));
+  const select = (id: string | undefined) => {
+    if (!id || id === selected) return;
+    setSelected(id);
+    onSelect?.(id);
+  };
+
+  // Each change lands here first, then reaches the host.
+  const refund = (p: Payment, r: PaymentRefund) => {
+    patch(p.id, (x) => ({ ...x, refunds: [...(x.refunds ?? []), r] }));
+    say(`Refunded ${money(r.amount)} to ${p.member}`, () => {
+      patch(p.id, (x) => ({ ...x, refunds: (x.refunds ?? []).filter((y) => y !== r) }));
+      onRefundUndo?.(p.id, r);
+    });
+    onRefund?.(p.id, r);
+  };
+  const retried = (p: Payment, result: PaymentRetry) => {
+    if (result.ok) {
+      patch(p.id, (x) => ({ ...x, failure: undefined, fee: result.fee, payout: result.payout, status: "succeeded" }));
+      say(`${money(p.amount)} from ${p.member} went through`);
+    }
+    onRetry?.(p.id, result);
+  };
+  const sendCardLink = (p: Payment) => {
+    patch(p.id, (x) => ({ ...x, cardLinkSent: true }));
+    onSendCardLink?.(p.id);
+  };
+  const changeDispute = (p: Payment, next: PaymentDispute, text?: string, undoable?: boolean) => {
+    const before = p.dispute;
+    patch(p.id, (x) => ({ ...x, dispute: next }));
+    if (text)
+      say(
+        text,
+        undoable && before
+          ? () => {
+              patch(p.id, (x) => ({ ...x, dispute: before }));
+              onDisputeChange?.(p.id, before);
+            }
+          : undefined,
+      );
+    onDisputeChange?.(p.id, next);
+  };
+  const sendReceipts = (ids: string[], text: string) => {
+    say(text);
+    onSendReceipts?.(ids);
+  };
 
   const inView = (p: Payment, v: View | null) => {
     const s = state(p);
@@ -180,10 +282,10 @@ export function Payments({ currency, payments: start, incoming, now, className }
     const i = shown.findIndex((p) => p.id === current?.id);
     if (e.key === "j" || e.key === "ArrowDown") {
       e.preventDefault();
-      setSelected(shown[Math.min(shown.length - 1, i + 1)]?.id ?? selected);
+      select(shown[Math.min(shown.length - 1, i + 1)]?.id);
     } else if (e.key === "k" || e.key === "ArrowUp") {
       e.preventDefault();
-      setSelected(shown[Math.max(0, i - 1)]?.id ?? selected);
+      select(shown[Math.max(0, i - 1)]?.id);
     } else if (e.key === "/") {
       e.preventDefault();
       search.current?.focus();
@@ -288,7 +390,7 @@ export function Payments({ currency, payments: start, incoming, now, className }
                       initial={reduce ? false : { opacity: 0 }}
                       key={p.id}
                       layout={reduce ? false : "position"}
-                      onClick={() => setSelected(p.id)}
+                      onClick={() => select(p.id)}
                       transition={{ duration: duration.base, ease: ease.out }}
                     >
                       <td className="py-2.5 pl-5">
@@ -345,14 +447,15 @@ export function Payments({ currency, payments: start, incoming, now, className }
         <ContentSwap className="flex flex-col" id={current?.id ?? "none"}>
           {current ? (
             <Detail
+              currency={currency}
               key={current.id}
               money={money}
               now={now}
-              onPatch={(fn, text, undo) => {
-                const before = list;
-                patch(current.id, fn);
-                if (text) say(text, undo ? before : undefined);
-              }}
+              onCardLink={() => sendCardLink(current)}
+              onDispute={(next, text, undoable) => changeDispute(current, next, text, undoable)}
+              onReceipt={() => sendReceipts([current.id], `Receipt sent to ${current.member}`)}
+              onRefund={(r) => refund(current, r)}
+              onRetried={(result) => retried(current, result)}
               payment={current}
               refundSignal={refundOpen}
             />
@@ -366,7 +469,7 @@ export function Payments({ currency, payments: start, incoming, now, className }
         <Button onClick={() => exportCsv(picked)} size="sm" variant="secondary">
           <DownloadIcon className="size-3.5" /> Export
         </Button>
-        <Button onClick={() => say(`Sent ${picked.length} ${picked.length === 1 ? "receipt" : "receipts"}`)} size="sm" variant="secondary">
+        <Button onClick={() => sendReceipts(picked.map((p) => p.id), `Sent ${picked.length} ${picked.length === 1 ? "receipt" : "receipts"}`)} size="sm" variant="secondary">
           <MailIcon className="size-3.5" /> Send receipts
         </Button>
       </SelectionBar>
@@ -387,7 +490,7 @@ export function Payments({ currency, payments: start, incoming, now, className }
               <button
                 className="font-medium text-primary hover:underline"
                 onClick={() => {
-                  if (toast.undo) setList(toast.undo);
+                  toast.undo?.();
                   setToast(null);
                 }}
                 type="button"
@@ -423,13 +526,18 @@ function Figure({ label, value, tone, action }: { label: string; value: string; 
 
 interface DetailProps {
   payment: Payment;
+  currency: string;
   money: (n: number) => string;
   now: string;
   refundSignal: number;
-  onPatch: (fn: (p: Payment) => Payment, toast?: string, undoable?: boolean) => void;
+  onRefund: (refund: PaymentRefund) => void;
+  onRetried: (result: PaymentRetry) => void;
+  onCardLink: () => void;
+  onDispute: (next: PaymentDispute, toast?: string, undoable?: boolean) => void;
+  onReceipt: () => void;
 }
 
-function Detail({ payment: p, money, now, refundSignal, onPatch }: DetailProps) {
+function Detail({ payment: p, currency, money, now, refundSignal, onRefund, onRetried, onCardLink, onDispute, onReceipt }: DetailProps) {
   const reduce = useReducedMotion();
   const s = state(p);
   const left = p.amount - refunded(p);
@@ -438,9 +546,9 @@ function Detail({ payment: p, money, now, refundSignal, onPatch }: DetailProps) 
   const [amount, setAmount] = React.useState<number | null>(left);
   const [reason, setReason] = React.useState(REASONS[0]);
   const [retry, setRetry] = React.useState<"idle" | "trying" | "again">("idle");
-  const [linkSent, setLinkSent] = React.useState(false);
-  const [evidence, setEvidence] = React.useState<string[]>([]);
-  const [note, setNote] = React.useState("");
+  const linkSent = p.cardLinkSent ?? false;
+  const [evidence, setEvidence] = React.useState<string[]>(p.dispute?.evidence ?? []);
+  const [note, setNote] = React.useState(p.dispute?.note ?? "");
   const [copied, setCopied] = React.useState(false);
   const seen = React.useRef(refundSignal);
 
@@ -529,10 +637,12 @@ function Detail({ payment: p, money, now, refundSignal, onPatch }: DetailProps) 
                         setRetry("trying");
                         setTimeout(
                           () => {
-                            if (p.failure?.includes("expired")) setRetry("again");
-                            else {
+                            if (p.failure?.includes("expired")) {
+                              setRetry("again");
+                              onRetried({ ok: false });
+                            } else {
                               setRetry("idle");
-                              onPatch((x) => ({ ...x, failure: undefined, fee: Math.round(x.amount * 0.015 * 100) / 100, payout: "Dec 31", status: "succeeded" }), `${money(p.amount)} from ${p.member} went through`);
+                              onRetried({ fee: Math.round(p.amount * 0.015 * 100) / 100, ok: true, payout: "Dec 31" });
                             }
                           },
                           reduce ? 0 : 1600,
@@ -544,7 +654,7 @@ function Detail({ payment: p, money, now, refundSignal, onPatch }: DetailProps) 
                       {retry === "trying" ? "Trying the card" : "Retry now"}
                     </Button>
                   )}
-                  <Button disabled={linkSent} onClick={() => setLinkSent(true)} size="sm" variant={retry === "again" ? "default" : "outline"}>
+                  <Button disabled={linkSent} onClick={onCardLink} size="sm" variant={retry === "again" ? "default" : "outline"}>
                     {linkSent ? <CheckIcon className="size-3.5" variant="stroke" /> : <MailIcon className="size-3.5" />}
                     {linkSent ? "Card update link sent" : "Send card update link"}
                   </Button>
@@ -582,14 +692,14 @@ function Detail({ payment: p, money, now, refundSignal, onPatch }: DetailProps) 
                   <CaesuraButton
                     disabled={evidence.length < 2}
                     done="Evidence sent"
-                    onAct={() => onPatch((x) => ({ ...x, dispute: x.dispute && { ...x.dispute, sent: true } }), "Evidence sent to the bank")}
-                    onUndo={() => onPatch((x) => ({ ...x, dispute: x.dispute && { ...x.dispute, sent: false } }))}
+                    onAct={() => p.dispute && onDispute({ ...p.dispute, evidence, note: note.trim() || undefined, sent: true }, "Evidence sent to the bank")}
+                    onUndo={() => p.dispute && onDispute({ ...p.dispute, sent: false })}
                     pending="Sending"
                     size="sm"
                   >
                     Send evidence
                   </CaesuraButton>
-                  <Button onClick={() => onPatch((x) => ({ ...x, dispute: x.dispute && { ...x.dispute, lost: true } }), "Dispute accepted", true)} size="sm" variant="ghost">
+                  <Button onClick={() => p.dispute && onDispute({ ...p.dispute, lost: true }, "Dispute accepted", true)} size="sm" variant="ghost">
                     Accept dispute
                   </Button>
                   {evidence.length < 2 && <span className="text-muted-foreground text-xs">Attach at least two</span>}
@@ -629,7 +739,7 @@ function Detail({ payment: p, money, now, refundSignal, onPatch }: DetailProps) 
                       <RotateCcwIcon className="size-3.5" /> Refund
                     </Button>
                     <Kbd>R</Kbd>
-                    <Button className="ml-auto" onClick={() => onPatch((x) => x, `Receipt sent to ${p.member}`)} size="sm" variant="ghost">
+                    <Button className="ml-auto" onClick={onReceipt} size="sm" variant="ghost">
                       <FileTextIcon className="size-3.5" /> Send receipt
                     </Button>
                   </div>
@@ -641,7 +751,7 @@ function Detail({ payment: p, money, now, refundSignal, onPatch }: DetailProps) 
                         <XIcon className="size-3.5" variant="stroke" />
                       </button>
                     </div>
-                    <MoneyInput aria-label="Amount to refund" currency="EUR" max={left} min={0} onValueChange={setAmount} value={amount} />
+                    <MoneyInput aria-label="Amount to refund" currency={currency} max={left} min={0} onValueChange={setAmount} value={amount} />
                     <div className="flex gap-1">
                       {[left, Math.round(left / 2)].map((v, i) => (
                         <button
@@ -672,8 +782,7 @@ function Detail({ payment: p, money, now, refundSignal, onPatch }: DetailProps) 
                     <Button
                       disabled={!amount || amount > left}
                       onClick={() => {
-                        const a = amount ?? 0;
-                        onPatch((x) => ({ ...x, refunds: [...(x.refunds ?? []), { amount: a, at: `Today, ${now}`, reason: reason ?? "" }] }), `Refunded ${money(a)} to ${p.member}`, true);
+                        onRefund({ amount: amount ?? 0, at: `Today, ${now}`, reason: reason ?? "" });
                         setRefunding(false);
                       }}
                       size="sm"

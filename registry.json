@@ -204,6 +204,7 @@
       "registryDependencies": [
         "@code-still/button",
         "@code-still/content-swap",
+        "@code-still/file-trigger",
         "@code-still/gradient-avatar",
         "@code-still/icons",
         "@code-still/kbd",
@@ -351,11 +352,14 @@
         "@code-still/button",
         "@code-still/content-swap",
         "@code-still/field",
+        "@code-still/file-trigger",
         "@code-still/icons",
         "@code-still/input",
         "@code-still/menu",
         "@code-still/motion",
         "@code-still/popover",
+        "@code-still/radio-card",
+        "@code-still/radio-group",
         "@code-still/segmented-control",
         "@code-still/slider",
         "@code-still/spinner",
@@ -2278,6 +2282,128 @@
     },
     {
       "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/client-record.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/client-record.ts"
+        }
+      ],
+      "name": "client-record-demo",
+      "registryDependencies": [
+        "@code-still/client-record-screen",
+        "@code-still/team-demo",
+        "@code-still/theme"
+      ],
+      "title": "Client record",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/client-record.tsx",
+          "type": "registry:block",
+          "target": "components/screens/client-record.tsx"
+        }
+      ],
+      "name": "client-record-screen",
+      "registryDependencies": [
+        "@code-still/bklit",
+        "@code-still/button",
+        "@code-still/content-swap",
+        "@code-still/filter-chips",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/kpi-strip-block",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/number-input",
+        "@code-still/popover",
+        "@code-still/property-list",
+        "@code-still/select",
+        "@code-still/status-pill",
+        "@code-still/tabs",
+        "@code-still/tag-input",
+        "@code-still/textarea",
+        "@code-still/theme",
+        "@code-still/tooltip",
+        "@code-still/utils"
+      ],
+      "title": "Client record",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/client-wizard.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/client-wizard.tsx"
+        }
+      ],
+      "name": "client-wizard-block",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/calendar",
+        "@code-still/combobox",
+        "@code-still/field",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/money-input",
+        "@code-still/motion",
+        "@code-still/number-input",
+        "@code-still/popover",
+        "@code-still/radio-card",
+        "@code-still/radio-group",
+        "@code-still/rating",
+        "@code-still/segmented-control",
+        "@code-still/select",
+        "@code-still/step-dialog-block",
+        "@code-still/switch",
+        "@code-still/tag-input",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Client wizard",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/client-wizard.ts",
+          "type": "registry:lib",
+          "target": "demo/client-wizard.ts"
+        }
+      ],
+      "name": "client-wizard-demo",
+      "registryDependencies": [
+        "@code-still/client-wizard-block",
+        "@code-still/team-demo",
+        "@code-still/theme"
+      ],
+      "title": "Client wizard",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
         "blocks"
       ],
       "files": [
@@ -2493,6 +2619,141 @@
         "@code-still/utils"
       ],
       "title": "Count badge",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/data-view.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/data-view.tsx"
+        }
+      ],
+      "name": "data-view-block",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/checkbox",
+        "@code-still/content-swap",
+        "@code-still/data-view-board-block",
+        "@code-still/date-picker",
+        "@code-still/filter-chips",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/number-input",
+        "@code-still/popover",
+        "@code-still/segmented-control",
+        "@code-still/selection-bar-block",
+        "@code-still/theme",
+        "@code-still/use-controllable-state",
+        "@code-still/utils"
+      ],
+      "title": "Data view",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/data-view-board.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/data-view-board.tsx"
+        }
+      ],
+      "name": "data-view-board-block",
+      "registryDependencies": [
+        "@code-still/checkbox",
+        "@code-still/data-view-block",
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Data view board",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/data-view.ts",
+          "type": "registry:lib",
+          "target": "demo/data-view.ts"
+        }
+      ],
+      "name": "data-view-demo",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/worst-demo"
+      ],
+      "title": "Data view",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/date-picker.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "date-picker",
+      "registryDependencies": [
+        "@code-still/calendar",
+        "@code-still/icons",
+        "@code-still/kbd",
+        "@code-still/theme",
+        "@code-still/use-controllable-state",
+        "@code-still/use-now",
+        "@code-still/utils"
+      ],
+      "title": "Date picker",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/date-range-picker.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "date-range-picker",
+      "registryDependencies": [
+        "@code-still/calendar",
+        "@code-still/date-picker",
+        "@code-still/icons",
+        "@code-still/theme",
+        "@code-still/use-controllable-state",
+        "@code-still/use-now",
+        "@code-still/utils"
+      ],
+      "title": "Date range picker",
       "type": "registry:ui"
     },
     {
@@ -2844,6 +3105,26 @@
       ],
       "title": "File tree",
       "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "components/base/file-trigger.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "file-trigger",
+      "registryDependencies": [
+        "@code-still/theme"
+      ],
+      "title": "File trigger",
+      "type": "registry:ui"
     },
     {
       "categories": [
@@ -3298,6 +3579,59 @@
     },
     {
       "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/invoice-list.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/invoice-list.tsx"
+        }
+      ],
+      "name": "invoice-list-block",
+      "registryDependencies": [
+        "@code-still/alert-dialog",
+        "@code-still/button",
+        "@code-still/data-view-block",
+        "@code-still/empty",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/kbd",
+        "@code-still/kpi-strip-block",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/status-pill",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Invoice list",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/invoice-list.ts",
+          "type": "registry:lib",
+          "target": "demo/invoice-list.ts"
+        }
+      ],
+      "name": "invoice-list-demo",
+      "registryDependencies": [
+        "@code-still/invoice-list-block",
+        "@code-still/theme",
+        "@code-still/worst-demo"
+      ],
+      "title": "Invoice list",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
         "demo"
       ],
       "files": [
@@ -3592,6 +3926,7 @@
         "@code-still/content-swap",
         "@code-still/field",
         "@code-still/file-icon",
+        "@code-still/file-trigger",
         "@code-still/filter-chips",
         "@code-still/icons",
         "@code-still/kbd",
@@ -3763,6 +4098,7 @@
         "@code-still/status-pill",
         "@code-still/switch",
         "@code-still/theme",
+        "@code-still/time-picker",
         "@code-still/utils"
       ],
       "title": "Member portal",
@@ -4513,6 +4849,66 @@
     },
     {
       "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/price-list.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/price-list.ts"
+        }
+      ],
+      "name": "price-list-demo",
+      "registryDependencies": [
+        "@code-still/price-list-screen",
+        "@code-still/theme",
+        "@code-still/worst-demo"
+      ],
+      "title": "Price list",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/price-list.tsx",
+          "type": "registry:block",
+          "target": "components/screens/price-list.tsx"
+        }
+      ],
+      "name": "price-list-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/calendar",
+        "@code-still/checkbox",
+        "@code-still/content-swap",
+        "@code-still/data-view-block",
+        "@code-still/field",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/money-input",
+        "@code-still/motion",
+        "@code-still/number-input",
+        "@code-still/popover",
+        "@code-still/segmented-control",
+        "@code-still/slider",
+        "@code-still/status-pill",
+        "@code-still/switch",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Price list",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
         "components"
       ],
       "dependencies": [
@@ -5231,6 +5627,7 @@
         "@code-still/tag-input",
         "@code-still/textarea",
         "@code-still/theme",
+        "@code-still/time-picker",
         "@code-still/utils"
       ],
       "title": "Settings",
@@ -5584,6 +5981,33 @@
       ],
       "title": "Status pill",
       "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/step-dialog.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/step-dialog.tsx"
+        }
+      ],
+      "name": "step-dialog-block",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/content-swap",
+        "@code-still/dialog",
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Step dialog",
+      "type": "registry:block"
     },
     {
       "categories": [
@@ -5948,6 +6372,32 @@
       ],
       "files": [
         {
+          "path": "components/base/time-picker.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "time-picker",
+      "registryDependencies": [
+        "@code-still/date-picker",
+        "@code-still/icons",
+        "@code-still/select",
+        "@code-still/theme",
+        "@code-still/use-controllable-state",
+        "@code-still/use-now",
+        "@code-still/utils"
+      ],
+      "title": "Time picker",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
           "path": "components/base/toast.tsx",
           "type": "registry:ui"
         }
@@ -6086,6 +6536,7 @@
       "name": "upload-queue",
       "registryDependencies": [
         "@code-still/file-icon",
+        "@code-still/file-trigger",
         "@code-still/icons",
         "@code-still/motion",
         "@code-still/theme",

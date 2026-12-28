@@ -14,6 +14,7 @@ Next.js 16 (App Router), React 19, Tailwind CSS 4, UI SDK for behavior, bklit fo
 - **Primitives use UI SDK** (`@ui-sdk/react`). React Aria only where UI SDK has no behavior. Never Base UI. See [docs/primitives.md](docs/primitives.md).
 - **Icons only through `components/base/icons.tsx`** (Keyline Icons, duotone by default).
 - **No native form controls outside `components/base/`.** Dates, times, ranges, numbers, files, checkboxes, radios and selects use Date Picker, Time Picker, Date Range Picker, Number Input, File Trigger, Checkbox, Radio Group and Select. Missing one? Build it in `components/base/` first. `bun run lint` refuses them.
+- **One primary action per view.** Each view's main action (New, Create, Save, Send, a wizard's last step) uses the Button's default (primary) variant; everything else is outline, secondary or ghost.
 - **`components/` never imports from `catalog/` or `demo/`.** Components take data through props.
 - **Motion:** transform and opacity, token curves, a reduced-motion path on anything that moves. See [docs/motion.md](docs/motion.md).
 - **devl.dev is a quality reference only.** Never copy its code, structure, layouts, interactions or demo content, and never port from its registry. Everything here is designed in this repo, from our tokens and motion spec, with at least one interaction of our own.

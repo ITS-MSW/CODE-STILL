@@ -61,19 +61,53 @@ export interface MemberProfileProps {
   signals: RenewalSignal[];
   invoices: { id: string; amount: string; due: string; status: "paid" | "late" | "open" }[];
   card: { brand: string; last4: string; until: string; expired: boolean };
-  activity: { kind: ActivityKind; text: string; when: string }[];
+  /** Newest first. An id lets a host match notes it pins; without one the position is used. */
+  activity: { id?: string; kind: ActivityKind; text: string; when: string }[];
   tags: string[];
   checkIns: number[][];
+  /** Tab shown first, for restoring the view after a remount. */
+  initialTab?: MemberProfileTab;
+  /** A different tab was opened. */
+  onTabChange?: (tab: MemberProfileTab) => void;
+  /** The account owner changed; undo fires it again with the old owner. */
+  onOwnerChange?: (owner: string) => void | Promise<void>;
+  /** Tags changed: the full new list. */
+  onTagsChange?: (tags: string[]) => void | Promise<void>;
+  /** A person's badge was paused or turned back on (undo included). */
+  onBadgeChange?: (person: string, active: boolean) => void | Promise<void>;
+  /** Someone else became the main contact. */
+  onMainContactChange?: (person: string) => void | Promise<void>;
+  /** A note was added to the activity. */
+  onAddNote?: (note: { id: string; text: string }) => void | Promise<void>;
+  /** A note was pinned to the top or unpinned. */
+  onPinNote?: (noteId: string, pinned: boolean) => void | Promise<void>;
+  /** A reminder for a late invoice was sent to the contact. */
+  onSendReminder?: (invoiceId: string, email: string) => void | Promise<void>;
+  /** The card update link was sent to the contact. */
+  onSendCardLink?: (email: string) => void | Promise<void>;
+  /** Sending the card update link was undone. */
+  onSendCardLinkUndo?: () => void | Promise<void>;
+  /** A renewal signal's next step was ticked off or reopened, by its index in signals. */
+  onSignalToggle?: (index: number, done: boolean) => void | Promise<void>;
+  /** The renewal offer's desk count was set, or removed (null). */
+  onResizeOffer?: (offer: { desks: number; monthly: number } | null) => void | Promise<void>;
   className?: string;
 }
 
-type Tab = "overview" | "people" | "activity" | "billing";
+export type MemberProfileTab = "overview" | "people" | "activity" | "billing";
+type Tab = MemberProfileTab;
 type Item = MemberProfileProps["activity"][number] & { id: string; pinned?: boolean; who?: string };
 
 const BASE = 30;
 const KIND_ICON: Record<ActivityKind, typeof MailIcon> = { booking: CalendarIcon, email: MailIcon, invoice: CreditCardIcon, note: MessageSquareIcon, ticket: WrenchIcon, visit: StarIcon };
 const KIND_LABEL: Record<ActivityKind, string> = { booking: "Bookings", email: "Email", invoice: "Invoices", note: "Notes", ticket: "Tickets", visit: "Visits" };
 const euro = (n: number) => `€${n.toLocaleString("en")}`;
+
+/** Calls a host callback without waiting; a rejected promise leaves the screen as it is. */
+const emit = <A extends unknown[]>(callback: ((...args: A) => void | Promise<void>) | undefined, ...args: A) => {
+  const result = callback?.(...args);
+  if (result instanceof Promise) result.catch(() => {});
+};
 
 /**
  * A member company built around one question: will they renew? The risk
@@ -85,8 +119,9 @@ const euro = (n: number) => `€${n.toLocaleString("en")}`;
  */
 export function MemberProfile(props: MemberProfileProps) {
   const { name, plan, location, memberSince, staff, contact, desks, deskPrice, renewal, signals, invoices, card, tags: initialTags, checkIns, className } = props;
+  const { onTabChange, onOwnerChange, onTagsChange, onBadgeChange, onMainContactChange, onAddNote, onPinNote, onSendReminder, onSendCardLink, onSendCardLinkUndo, onSignalToggle, onResizeOffer } = props;
   const reduce = useReducedMotion();
-  const [tab, setTab] = React.useState<Tab>("overview");
+  const [tab, setTabState] = React.useState<Tab>(props.initialTab ?? "overview");
   const [focus, setFocus] = React.useState<number | null>(null);
   const [done, setDone] = React.useState<number[]>([]);
   const [seats, setSeats] = React.useState(desks.paid);
@@ -96,7 +131,7 @@ export function MemberProfile(props: MemberProfileProps) {
   const [people, setPeople] = React.useState(() => props.people.map((p) => ({ ...p, active: true })));
   const [primary, setPrimary] = React.useState(contact.name);
   const [who, setWho] = React.useState("");
-  const [items, setItems] = React.useState<Item[]>(() => props.activity.map((a, i) => ({ ...a, id: `a${i}` })));
+  const [items, setItems] = React.useState<Item[]>(() => props.activity.map((a, i) => ({ ...a, id: a.id ?? `a${i}` })));
   const [kinds, setKinds] = React.useState<ActivityKind[]>([]);
   const [note, setNote] = React.useState("");
   const [reminded, setReminded] = React.useState<string[]>([]);
@@ -119,19 +154,42 @@ export function MemberProfile(props: MemberProfileProps) {
   // Ticking the next step counts as sending the link, and the other way round.
   const sent = cardSent || done.includes(1);
 
+  const setTab = (next: Tab) => {
+    if (next === tab) return;
+    setTabState(next);
+    emit(onTabChange, next);
+  };
+  /** Marks a next step done; returns whether it changed. */
+  const markDone = (i: number) => {
+    if (done.includes(i)) return false;
+    setDone((d) => [...d, i]);
+    emit(onSignalToggle, i, true);
+    return true;
+  };
+  const reopen = (i: number) => {
+    setDone((d) => d.filter((x) => x !== i));
+    emit(onSignalToggle, i, false);
+  };
   const tick = (i: number) => {
     const s = signals[i];
     if (!s) return;
-    if (done.includes(i)) setDone((d) => d.filter((x) => x !== i));
+    if (done.includes(i)) reopen(i);
     else {
-      setDone((d) => [...d, i]);
-      say(`Done: ${s.action.toLowerCase()}`, () => setDone((d) => d.filter((x) => x !== i)));
+      markDone(i);
+      say(`Done: ${s.action.toLowerCase()}`, () => reopen(i));
     }
+  };
+  /** A new activity id that a host's own ids can't clash with. */
+  const freshId = (prefix: string) => {
+    while (items.some((x) => x.id === `${prefix}${counter.current}`)) counter.current++;
+    return `${prefix}${counter.current++}`;
   };
   const addNote = () => {
     const text = note.trim();
     if (!text) return;
-    setItems((all) => [{ id: `n${counter.current++}`, kind: "note", text, when: "Just now", who: "You" }, ...all]);
+    const id = freshId("n");
+    setItems((all) => [{ id, kind: "note", text, when: "Just now", who: "You" }, ...all]);
+    emit(onAddNote, { id, text });
     setNote("");
   };
 
@@ -277,7 +335,8 @@ export function MemberProfile(props: MemberProfileProps) {
                     disabled={seats === desks.paid || offer.includes(`${seats} desks for ${euro(seats * deskPrice)} a month`)}
                     onClick={() => {
                       setOffer((o) => [...o.filter((x) => !x.includes("desks for")), `${seats} desks for ${euro(seats * deskPrice)} a month`]);
-                      if (!done.includes(0)) setDone((d) => [...d, 0]);
+                      emit(onResizeOffer, { desks: seats, monthly: seats * deskPrice });
+                      markDone(0);
                       say(`Added ${seats} desks to the renewal offer`);
                     }}
                     size="sm"
@@ -314,7 +373,15 @@ export function MemberProfile(props: MemberProfileProps) {
                       </p>
                     </div>
                     {primary !== p.name && (
-                      <Button className="text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100" onClick={() => setPrimary(p.name)} size="xs" variant="ghost">
+                      <Button
+                        className="text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                        onClick={() => {
+                          setPrimary(p.name);
+                          emit(onMainContactChange, p.name);
+                        }}
+                        size="xs"
+                        variant="ghost"
+                      >
                         Make main contact
                       </Button>
                     )}
@@ -323,7 +390,12 @@ export function MemberProfile(props: MemberProfileProps) {
                       checked={p.active}
                       onCheckedChange={(on) => {
                         setPeople((all) => all.map((x) => (x.name === p.name ? { ...x, active: on } : x)));
-                        if (!on) say(`Paused ${p.name}'s badge`, () => setPeople((all) => all.map((x) => (x.name === p.name ? { ...x, active: true } : x))));
+                        emit(onBadgeChange, p.name, on);
+                        if (!on)
+                          say(`Paused ${p.name}'s badge`, () => {
+                            setPeople((all) => all.map((x) => (x.name === p.name ? { ...x, active: true } : x)));
+                            emit(onBadgeChange, p.name, true);
+                          });
                       }}
                     />
                   </li>
@@ -392,7 +464,10 @@ export function MemberProfile(props: MemberProfileProps) {
                             aria-label={a.pinned ? "Unpin" : "Pin to the top"}
                             aria-pressed={!!a.pinned}
                             className={cn("opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100", a.pinned && "opacity-100")}
-                            onClick={() => setItems((all) => all.map((x) => (x.id === a.id ? { ...x, pinned: !x.pinned } : x)))}
+                            onClick={() => {
+                              setItems((all) => all.map((x) => (x.id === a.id ? { ...x, pinned: !x.pinned } : x)));
+                              emit(onPinNote, a.id, !a.pinned);
+                            }}
                             size="icon-xs"
                             variant="ghost"
                           >
@@ -422,8 +497,14 @@ export function MemberProfile(props: MemberProfileProps) {
                     disabled={sent}
                     onClick={() => {
                       setCardSent(true);
-                      if (!done.includes(1)) setDone((d) => [...d, 1]);
-                      say(`Card update link sent to ${contact.email}`, () => setCardSent(false));
+                      emit(onSendCardLink, contact.email);
+                      const ticked = markDone(1);
+                      say(`Card update link sent to ${contact.email}`, () => {
+                        setCardSent(false);
+                        // Sending ticked the next step, so undo opens it again.
+                        if (ticked) reopen(1);
+                        emit(onSendCardLinkUndo);
+                      });
                     }}
                     size="sm"
                     variant={sent ? "ghost" : "default"}
@@ -460,7 +541,8 @@ export function MemberProfile(props: MemberProfileProps) {
                         disabled={reminded.includes(inv.id)}
                         onClick={() => {
                           setReminded((r) => [...r, inv.id]);
-                          setItems((all) => [{ id: `r${counter.current++}`, kind: "email", text: `Reminder for ${inv.id} sent to ${contact.email}.`, when: "Just now", who: "You" }, ...all]);
+                          emit(onSendReminder, inv.id, contact.email);
+                          setItems((all) => [{ id: freshId("r"), kind: "email", text: `Reminder for ${inv.id} sent to ${contact.email}.`, when: "Just now", who: "You" }, ...all]);
                           say(`Reminder for ${inv.id} sent`);
                         }}
                         size="xs"
@@ -508,7 +590,10 @@ export function MemberProfile(props: MemberProfileProps) {
                     {offer.map((o) => (
                       <p className="flex items-center gap-1 text-muted-foreground" key={o}>
                         {o}
-                        <button aria-label={`Remove ${o}`} className="ml-auto rounded p-0.5 hover:text-foreground" onClick={() => setOffer((all) => all.filter((x) => x !== o))} type="button">
+                        <button aria-label={`Remove ${o}`} className="ml-auto rounded p-0.5 hover:text-foreground" onClick={() => {
+                            setOffer((all) => all.filter((x) => x !== o));
+                            emit(onResizeOffer, null);
+                          }} type="button">
                           <XIcon className="size-2.5" variant="stroke" />
                         </button>
                       </p>
@@ -535,8 +620,13 @@ export function MemberProfile(props: MemberProfileProps) {
                       key={s}
                       onSelect={() => {
                         const was = owner;
+                        if (s === was) return;
                         setOwner(s);
-                        if (s !== was) say(`${s} now owns ${name}`, () => setOwner(was));
+                        emit(onOwnerChange, s);
+                        say(`${s} now owns ${name}`, () => {
+                          setOwner(was);
+                          emit(onOwnerChange, was);
+                        });
                       }}
                     >
                       <GradientAvatar name={s} size="xs" />
@@ -548,7 +638,15 @@ export function MemberProfile(props: MemberProfileProps) {
               </MenuContent>
             </Menu>
             <p className="pt-1 text-muted-foreground text-xs">Tags</p>
-            <TagInput aria-label="Tags" onValueChange={setTags} placeholder="Add a tag" value={tags} />
+            <TagInput
+              aria-label="Tags"
+              onValueChange={(next) => {
+                setTags(next);
+                emit(onTagsChange, next);
+              }}
+              placeholder="Add a tag"
+              value={tags}
+            />
           </section>
 
           <section className="flex items-center gap-3 rounded-xl border bg-card p-3">

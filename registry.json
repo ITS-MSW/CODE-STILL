@@ -2324,6 +2324,7 @@
         "@code-still/input",
         "@code-still/kpi-strip-block",
         "@code-still/menu",
+        "@code-still/month-bars",
         "@code-still/motion",
         "@code-still/number-input",
         "@code-still/popover",
@@ -2648,6 +2649,7 @@
         "@code-still/icons",
         "@code-still/input",
         "@code-still/menu",
+        "@code-still/month-bars",
         "@code-still/motion",
         "@code-still/number-input",
         "@code-still/number-ticker",
@@ -4129,6 +4131,64 @@
     },
     {
       "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26",
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/meeting-wizard.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/meeting-wizard.tsx"
+        }
+      ],
+      "name": "meeting-wizard-block",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/checkbox",
+        "@code-still/date-picker",
+        "@code-still/field",
+        "@code-still/filter-chips",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/motion",
+        "@code-still/radio-card",
+        "@code-still/radio-group",
+        "@code-still/segmented-control",
+        "@code-still/status-pill",
+        "@code-still/step-dialog-block",
+        "@code-still/textarea",
+        "@code-still/theme",
+        "@code-still/time-picker",
+        "@code-still/utils"
+      ],
+      "title": "Meeting wizard",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/meeting-wizard.ts",
+          "type": "registry:lib",
+          "target": "demo/meeting-wizard.ts"
+        }
+      ],
+      "name": "meeting-wizard-demo",
+      "registryDependencies": [
+        "@code-still/meeting-wizard-block",
+        "@code-still/theme"
+      ],
+      "title": "Meeting wizard",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
         "demo"
       ],
       "files": [
@@ -4494,6 +4554,28 @@
     },
     {
       "categories": [
+        "charts"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/charts/month-bars.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "name": "month-bars",
+      "registryDependencies": [
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Month bars",
+      "type": "registry:component"
+    },
+    {
+      "categories": [
         "lib"
       ],
       "files": [
@@ -4615,6 +4697,60 @@
         "@code-still/utils"
       ],
       "title": "Notch bar",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/notes-hub.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/notes-hub.ts"
+        }
+      ],
+      "name": "notes-hub-demo",
+      "registryDependencies": [
+        "@code-still/notes-hub-screen",
+        "@code-still/theme"
+      ],
+      "title": "Notes hub",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26",
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/notes-hub.tsx",
+          "type": "registry:block",
+          "target": "components/screens/notes-hub.tsx"
+        }
+      ],
+      "name": "notes-hub-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/combobox",
+        "@code-still/content-swap",
+        "@code-still/filter-chips",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/segmented-control",
+        "@code-still/status-pill",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Notes hub",
       "type": "registry:block"
     },
     {
@@ -5174,12 +5310,14 @@
         "@code-still/field",
         "@code-still/gradient-avatar",
         "@code-still/icons",
+        "@code-still/input",
         "@code-still/menu",
         "@code-still/motion",
         "@code-still/segmented-control",
         "@code-still/slider",
         "@code-still/spinner",
         "@code-still/switch",
+        "@code-still/textarea",
         "@code-still/theme",
         "@code-still/utils"
       ],
@@ -6320,6 +6458,62 @@
       ],
       "title": "Tag input",
       "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/task-board.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/task-board.ts"
+        }
+      ],
+      "name": "task-board-demo",
+      "registryDependencies": [
+        "@code-still/task-board-screen",
+        "@code-still/theme"
+      ],
+      "title": "Task board",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26",
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/task-board.tsx",
+          "type": "registry:block",
+          "target": "components/screens/task-board.tsx"
+        }
+      ],
+      "name": "task-board-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/checkbox",
+        "@code-still/combobox",
+        "@code-still/content-swap",
+        "@code-still/date-picker",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/segmented-control",
+        "@code-still/status-pill",
+        "@code-still/textarea",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Task board",
+      "type": "registry:block"
     },
     {
       "categories": [

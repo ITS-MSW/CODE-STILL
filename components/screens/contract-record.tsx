@@ -22,9 +22,11 @@ import {
   PencilIcon,
   PlusIcon,
   ReceiptIcon,
+  SendIcon,
   Repeat2Icon,
   Trash2Icon,
   Undo2Icon,
+  UserPlusIcon,
   UsersIcon,
   XIcon,
 } from "@/components/base/icons";
@@ -44,7 +46,8 @@ import { duration, ease, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export type ContractStatus = "draft" | "awaiting" | "active" | "expiring" | "ended";
-export type ContractRecordTab = "overview" | "items" | "invoices" | "activity";
+export type ContractRecordTab = "overview" | "items" | "invoices" | "signers" | "activity";
+export type ContractSignerStatus = "waiting" | "sent" | "viewed" | "signed";
 export type ContractBilling = "monthly" | "quarterly" | "yearly";
 export type ContractInvoiceStatus = "draft" | "open" | "late" | "paid";
 export type ContractActivityKind = "change" | "invoice" | "email" | "signature";
@@ -90,6 +93,19 @@ export interface ContractActivity {
 export interface ContractContact {
   name: string;
   email: string;
+}
+
+/** Someone who signs the contract, on either side. Signing itself happens elsewhere; this is its status. */
+export interface ContractSigner {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  /** "client" signs for the member company, "us" for the workspace company. */
+  side: "client" | "us";
+  status: ContractSignerStatus;
+  /** When they signed or last opened it, as shown: "Feb 20, 18:31". */
+  at?: string;
 }
 
 /** An add-on the contract can take on, for amendments. */
@@ -196,6 +212,18 @@ export interface ContractRecordProps {
   onOpenInvoice?: (id: string) => void;
   /** A reminder for a late invoice went to the signer. */
   onRemindInvoice?: (id: string, email: string) => void | Promise<void>;
+  /** Our own company's name, on our side's signers. Defaults to "Us". */
+  company?: string;
+  /** Who signs, in signing order. */
+  signers: ContractSigner[];
+  /** A draft went out for signature: every waiting signer is sent the contract. */
+  onSendForSignature?: () => void | Promise<void>;
+  /** The contract went to a signer again. */
+  onSignerResend?: (id: string, email: string) => void | Promise<void>;
+  onSignerAdd?: (signer: ContractSigner) => void | Promise<void>;
+  /** A signer who hadn't signed was removed. Undo calls onSignerRestore with them and their old position. */
+  onSignerRemove?: (id: string) => void | Promise<void>;
+  onSignerRestore?: (signer: ContractSigner, index: number) => void | Promise<void>;
   /** Add-ons an amendment can add. */
   addons?: ContractAddonOption[];
   /** Amendments waiting for their day. */
@@ -234,13 +262,21 @@ const TABS: { id: ContractRecordTab; label: string; key: string }[] = [
   { id: "overview", key: "1", label: "Overview" },
   { id: "items", key: "2", label: "Line items" },
   { id: "invoices", key: "3", label: "Invoices" },
-  { id: "activity", key: "4", label: "Activity" },
+  { id: "signers", key: "4", label: "Signers" },
+  { id: "activity", key: "5", label: "Activity" },
 ];
 /** Within this many days of renewal without auto-renew, the countdown warns. */
 const RENEWAL_SOON = 60;
 const NO_CONTACTS: ContractContact[] = [];
 const NO_ADDONS: ContractAddonOption[] = [];
 const NO_PENDING: ContractAmendment[] = [];
+const SIGNER: Record<ContractSignerStatus, { label: string; tone: StatusTone }> = {
+  sent: { label: "Sent", tone: "blue" },
+  signed: { label: "Signed", tone: "green" },
+  viewed: { label: "Viewed", tone: "amber" },
+  waiting: { label: "Waiting", tone: "gray" },
+};
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const TERMS = [12, 24, 36];
 const END_REASONS: Record<ContractEndReason, string> = { downsizing: "Downsizing", moving: "Moving out", other: "Other", price: "Price" };
 
@@ -334,6 +370,10 @@ export function ContractRecord(props: ContractRecordProps) {
   const [toast, setToast] = React.useState<Toast | null>(null);
   const [pending, setPending] = React.useState(props.pending ?? NO_PENDING);
   const [amend, setAmend] = React.useState<Amend | null>(null);
+  const [signers, setSigners] = React.useState(props.signers);
+  const [resent, setResent] = React.useState<string[]>([]);
+  const [adding, setAdding] = React.useState(false);
+  const [newSigner, setNewSigner] = React.useState({ email: "", name: "", role: "" });
   const addons = props.addons ?? NO_ADDONS;
 
   React.useEffect(() => {
@@ -345,8 +385,13 @@ export function ContractRecord(props: ContractRecordProps) {
   const say = (text: string, undo?: () => void) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo }));
   const refocus = () => requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
   const freshId = (prefix: string) => `${prefix}-${counter.current++}-${activity.length}`;
-  const log = (kind: ContractActivityKind, text: string) =>
-    setActivity((all) => [{ day: "Today", id: freshId("a"), kind, text, time: clock.format(new Date()), who: me }, ...all]);
+  /** Adds a line to the activity, and returns its id so undo can take it back out. */
+  const log = (kind: ContractActivityKind, text: string) => {
+    const id = freshId("a");
+    setActivity((all) => [{ day: "Today", id, kind, text, time: clock.format(new Date()), who: me }, ...all]);
+    return id;
+  };
+  const unlog = (id: string) => setActivity((all) => all.filter((a) => a.id !== id));
   const update = (fields: ContractRecordUpdate) => emit(onUpdate, fields);
 
   const setTab = (next: ContractRecordTab) => {
@@ -387,8 +432,9 @@ export function ContractRecord(props: ContractRecordProps) {
     if (next === was) return;
     set(next);
     update({ [key]: next });
-    log("change", text);
+    const entry = log("change", text);
     say(text, () => {
+      unlog(entry);
       set(was);
       update({ [key]: was });
     });
@@ -403,8 +449,9 @@ export function ContractRecord(props: ContractRecordProps) {
     const was = signer;
     setSigner(person);
     update({ signer: person.name });
-    log("change", `${person.name} signs for ${client.name}`);
+    const entry = log("change", `${person.name} signs for ${client.name}`);
     say(`${person.name} signs`, () => {
+      unlog(entry);
       setSigner(was);
       update({ signer: was.name });
     });
@@ -427,8 +474,9 @@ export function ContractRecord(props: ContractRecordProps) {
     setQty(to);
     emit(props.onSeatsChange, { effective: today, from, prorated: charge, to });
     const text = `Seats ${from} → ${to}${charge ? `, ${money.format(Math.abs(charge))} ${charge > 0 ? "pro-rated" : "credit"}` : ""}`;
-    log("change", text);
+    const entry = log("change", text);
     say(text, () => {
+      unlog(entry);
       setQty(from);
       emit(props.onSeatsChange, { effective: today, from: to, prorated: -charge, to: from });
     });
@@ -489,8 +537,9 @@ export function ContractRecord(props: ContractRecordProps) {
     if (now) setItems(amendment.items);
     else setPending((all) => [...all, amendment].toSorted((a, b) => a.effective.localeCompare(b.effective)));
     const text = now ? "Line items amended" : `Amendment from ${longDate(amendment.effective)}`;
-    log("change", `${text}: ${draftChanges.map((c) => `${c.name} ${c.text.toLowerCase()}`).join("; ")}`);
+    const entry = log("change", `${text}: ${draftChanges.map((c) => `${c.name} ${c.text.toLowerCase()}`).join("; ")}`);
     say(text, () => {
+      unlog(entry);
       if (now) setItems(before);
       else setPending((all) => all.filter((a) => a.id !== amendment.id));
       emit(props.onAmendCancel, amendment.id);
@@ -499,11 +548,52 @@ export function ContractRecord(props: ContractRecordProps) {
   const callOff = (a: ContractAmendment) => {
     setPending((all) => all.filter((x) => x.id !== a.id));
     emit(props.onAmendCancel, a.id);
-    log("change", `Amendment from ${longDate(a.effective)} called off`);
+    const entry = log("change", `Amendment from ${longDate(a.effective)} called off`);
     say("Amendment called off", () => {
+      unlog(entry);
       setPending((all) => [...all, a].toSorted((x, y) => x.effective.localeCompare(y.effective)));
       emit(props.onAmend, a);
     });
+  };
+
+  /* ----- signers ----- */
+  const signed = signers.filter((x) => x.status === "signed").length;
+  const sendForSignature = () => {
+    if (status !== "draft" || signers.length === 0) return;
+    setStatus("awaiting");
+    setSigners((all) => all.map((x) => (x.status === "waiting" ? { ...x, status: "sent" } : x)));
+    emit(props.onSendForSignature);
+    update({ status: "awaiting" });
+    log("signature", `Sent for signature to ${plural(signers.filter((x) => x.status === "waiting").length, "signer")}`);
+    say("Sent for signature");
+  };
+  const resend = (x: ContractSigner) => {
+    if (resent.includes(x.id)) return;
+    setResent((all) => [...all, x.id]);
+    emit(props.onSignerResend, x.id, x.email);
+    log("email", `Contract sent again to ${x.email}`);
+    say(`Sent again to ${x.name}`);
+  };
+  const removeSigner = (x: ContractSigner) => {
+    const index = signers.findIndex((y) => y.id === x.id);
+    setSigners((all) => all.filter((y) => y.id !== x.id));
+    emit(props.onSignerRemove, x.id);
+    refocus();
+    say(`${x.name} removed`, () => {
+      setSigners((all) => [...all.slice(0, index), x, ...all.slice(index)]);
+      emit(props.onSignerRestore, x, index);
+    });
+  };
+  const signerOk = newSigner.name.trim().length > 1 && EMAIL.test(newSigner.email.trim()) && !signers.some((x) => x.email.toLowerCase() === newSigner.email.trim().toLowerCase());
+  const addSigner = () => {
+    if (!signerOk) return;
+    const sending = status === "awaiting";
+    const x: ContractSigner = { email: newSigner.email.trim(), id: freshId("s"), name: newSigner.name.trim(), role: newSigner.role.trim(), side: "client", status: sending ? "sent" : "waiting" };
+    setSigners((all) => [...all, x]);
+    emit(props.onSignerAdd, x);
+    log("signature", `${x.name} added as a signer${sending ? ", contract sent" : ""}`);
+    setNewSigner({ email: "", name: "", role: "" });
+    say(`${x.name} added`);
   };
 
   const canRenew = status !== "draft" && status !== "awaiting";
@@ -523,8 +613,9 @@ export function ContractRecord(props: ContractRecordProps) {
     setEndsOn(null);
     update(next);
     const text = `Renewed for ${renewTerm} months, to ${longDate(next.renews)}`;
-    log("change", text);
+    const entry = log("change", text);
     say(text, () => {
+      unlog(entry);
       setRenews(was.renews);
       setTermMonths(was.termMonths);
       setStatus(was.status);
@@ -549,8 +640,9 @@ export function ContractRecord(props: ContractRecordProps) {
     setAutoRenew(false);
     update({ autoRenew: false, endReason: endDraft.reason, endsOn: date, status: nextStatus });
     const text = `Ends ${longDate(date)}`;
-    log("change", `${text} · ${END_REASONS[endDraft.reason]}`);
+    const entry = log("change", `${text} · ${END_REASONS[endDraft.reason]}`);
     say(text, () => {
+      unlog(entry);
       setEndsOn(null);
       setStatus(was.status);
       setAutoRenew(was.autoRenew);
@@ -564,8 +656,9 @@ export function ContractRecord(props: ContractRecordProps) {
     setEndsOn(null);
     setStatus(back);
     update({ endReason: null, endsOn: null, status: back });
-    log("change", "End called off");
+    const entry = log("change", "End called off");
     say("End called off", () => {
+      unlog(entry);
       setEndsOn(was.endsOn);
       setStatus(was.status);
       update({ endsOn: was.endsOn, status: was.status });
@@ -587,7 +680,8 @@ export function ContractRecord(props: ContractRecordProps) {
 
   /* ----- keys ----- */
   const onKeyDown = (event: React.KeyboardEvent) => {
-    if (event.defaultPrevented || event.altKey) return;
+    // Keys from menus, popovers and dialogs (portalled, but bubbling through React) belong to them.
+    if (event.defaultPrevented || event.altKey || !root.current?.contains(event.target as Node)) return;
     if (amend && event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
       schedule();
@@ -656,8 +750,8 @@ export function ContractRecord(props: ContractRecordProps) {
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              <Action disabled={!onEmailSigner} icon={<MailIcon />} keys="E" label="Email signer" onClick={emailSigner} />
-              <Action disabled={!onDownload} icon={<DownloadIcon />} keys="P" label="PDF" onClick={() => onDownload?.()} />
+              <Action disabled={!onEmailSigner} icon={<MailIcon />} keys="E" label="Email" onClick={emailSigner} tip={`Email ${signer.name}`} />
+              <Action disabled={!onDownload} icon={<DownloadIcon />} keys="P" label="PDF" onClick={() => onDownload?.()} tip="Download PDF" />
               {canRenew && <Action icon={<Repeat2Icon />} keys="R" label="Renew" onClick={openRenew} />}
               <Menu>
                 <MenuTrigger aria-label="More" render={<Button size="icon-sm" variant="ghost" />}>
@@ -769,6 +863,11 @@ export function ContractRecord(props: ContractRecordProps) {
                 <TabsTab key={t.id} value={t.id}>
                   {t.label}
                   {t.id === "items" && pending.length > 0 && <span aria-label={`${pending.length} pending`} className="size-1.5 rounded-full bg-primary" />}
+                  {t.id === "signers" && signers.length > 0 && (
+                    <span className="font-mono text-muted-foreground text-xs tabular-nums">
+                      {signed}/{signers.length}
+                    </span>
+                  )}
                   {t.id === "invoices" && <span className="font-mono text-muted-foreground text-xs tabular-nums">{invoices.length}</span>}
                   {t.id === "invoices" && late.length > 0 && <span aria-label={`${late.length} late`} className="size-1.5 rounded-full bg-destructive" />}
                 </TabsTab>
@@ -1280,6 +1379,136 @@ export function ContractRecord(props: ContractRecordProps) {
               </section>
             )}
 
+            {tab === "signers" && (
+              <section aria-label="Signers" className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex min-w-0 flex-1 basis-48 flex-col gap-1.5">
+                    <span className="text-muted-foreground text-xs tabular-nums">
+                      {signed} of {plural(signers.length, "signer")} signed
+                    </span>
+                    <div aria-hidden className="flex h-1.5 gap-0.5">
+                      {signers.map((x) => (
+                        <span className={cn("flex-1 rounded-full transition-colors duration-(--duration-base)", x.status === "signed" ? "bg-(--chart-focus)" : x.status === "waiting" ? "bg-(--chart-ink-3)" : "bg-(--chart-ink-2)")} key={x.id} />
+                      ))}
+                    </div>
+                  </div>
+                  {status === "draft" && (
+                    <Button disabled={signers.length === 0} onClick={sendForSignature} size="sm">
+                      <SendIcon />
+                      Send for signature
+                    </Button>
+                  )}
+                  <Button aria-expanded={adding} onClick={() => setAdding((v) => !v)} size="sm" variant={adding ? "secondary" : "outline"}>
+                    <UserPlusIcon />
+                    Add signer
+                  </Button>
+                </div>
+
+                <AnimatePresence initial={false}>
+                  {adding && (
+                    <motion.form
+                      animate={{ height: "auto", opacity: 1 }}
+                      className="overflow-hidden"
+                      exit={{ height: 0, opacity: 0 }}
+                      initial={reduce ? false : { height: 0, opacity: 0 }}
+                      onKeyDown={(e) => {
+                        if (e.key !== "Escape" || e.defaultPrevented) return;
+                        e.preventDefault();
+                        setAdding(false);
+                        refocus();
+                      }}
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        addSigner();
+                      }}
+                      transition={{ duration: duration.base, ease: ease.out }}
+                    >
+                      <div className="grid gap-2 rounded-xl border border-dashed bg-muted/30 p-2.5 @xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,0.8fr)_auto]">
+                        {/* oxlint-disable-next-line jsx-a11y/no-autofocus -- the row opens for this */}
+                        <Input aria-label="Name" autoFocus maxLength={80} onChange={(e) => setNewSigner((v) => ({ ...v, name: e.target.value }))} placeholder="Name" value={newSigner.name} />
+                        <Input aria-label="Email" inputMode="email" maxLength={120} onChange={(e) => setNewSigner((v) => ({ ...v, email: e.target.value }))} placeholder="name@company.com" type="email" value={newSigner.email} />
+                        <Input aria-label="Role" maxLength={60} onChange={(e) => setNewSigner((v) => ({ ...v, role: e.target.value }))} placeholder="Role" value={newSigner.role} />
+                        <Button disabled={!signerOk} size="sm" type="submit">
+                          Add
+                        </Button>
+                      </div>
+                    </motion.form>
+                  )}
+                </AnimatePresence>
+
+                <ol className="flex flex-col overflow-hidden rounded-xl border bg-card">
+                  <AnimatePresence initial={false}>
+                    {signers.map((x, i) => (
+                      <motion.li
+                        animate={{ height: "auto", opacity: 1 }}
+                        className="overflow-hidden border-b last:border-b-0"
+                        exit={{ height: 0, opacity: 0 }}
+                        initial={reduce ? false : { height: 0, opacity: 0 }}
+                        key={x.id}
+                        transition={{ duration: duration.base, ease: ease.out }}
+                      >
+                        <div className="group flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
+                          <span className="w-4 shrink-0 text-center font-mono text-muted-foreground text-xs tabular-nums">{i + 1}</span>
+                          <GradientAvatar className={cn(x.status === "waiting" && "opacity-60")} name={x.name} size="lg" />
+                          <div className="min-w-0 flex-1 basis-40">
+                            <p className="flex min-w-0 items-center gap-1.5 text-sm">
+                              <span className="truncate font-medium">{x.name}</span>
+                              {x.side === "us" && <span className="shrink-0 rounded-full border px-1.5 text-2xs text-muted-foreground">{props.company ?? "Us"}</span>}
+                            </p>
+                            <p className="truncate text-muted-foreground text-xs" title={x.email}>
+                              {[x.role, x.email].filter(Boolean).join(" · ")}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5 max-sm:ms-7">
+                            {(x.status === "sent" || x.status === "viewed") && (
+                              <Button
+                                className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 data-disabled:opacity-60"
+                                disabled={resent.includes(x.id)}
+                                onClick={() => resend(x)}
+                                size="xs"
+                                variant="ghost"
+                              >
+                                {resent.includes(x.id) ? (
+                                  <>
+                                    <CheckIcon variant="stroke" /> Sent again
+                                  </>
+                                ) : (
+                                  "Resend"
+                                )}
+                              </Button>
+                            )}
+                            <span className="flex flex-col items-end gap-0.5">
+                              <StatusPill tone={SIGNER[x.status].tone}>{SIGNER[x.status].label}</StatusPill>
+                              {x.at && <span className="text-2xs text-muted-foreground tabular-nums">{x.at}</span>}
+                            </span>
+                            {x.status !== "signed" && (
+                              <Button
+                                aria-label={`Remove ${x.name}`}
+                                className="text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+                                onClick={() => removeSigner(x)}
+                                size="icon-xs"
+                                variant="ghost"
+                              >
+                                <Trash2Icon />
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      </motion.li>
+                    ))}
+                  </AnimatePresence>
+                  {signers.length === 0 && (
+                    <li className="flex flex-col items-center gap-2 py-8 text-muted-foreground text-sm">
+                      No signers yet
+                      <Button onClick={() => setAdding(true)} size="xs" variant="outline">
+                        <UserPlusIcon /> Add signer
+                      </Button>
+                    </li>
+                  )}
+                </ol>
+              </section>
+            )}
+
             {tab === "activity" && (
               <section aria-label="Activity" className="flex flex-col gap-3">
                 <FilterChips
@@ -1597,7 +1826,7 @@ function PickProperty({ label, value, options, onPick, avatars }: { label: strin
 }
 
 /** A header action: icon and label, with its key in the tooltip. */
-function Action({ icon, label, keys, onClick, disabled }: { icon: React.ReactNode; label: string; keys: string; onClick: () => void; disabled?: boolean }) {
+function Action({ icon, label, keys, onClick, disabled, tip }: { icon: React.ReactNode; label: string; keys: string; onClick: () => void; disabled?: boolean; tip?: string }) {
   return (
     <Tooltip>
       <TooltipTrigger render={<Button disabled={disabled} onClick={onClick} size="sm" variant="outline" />}>
@@ -1605,7 +1834,7 @@ function Action({ icon, label, keys, onClick, disabled }: { icon: React.ReactNod
         {label}
       </TooltipTrigger>
       <TooltipContent>
-        {label}
+        {tip ?? label}
         <TooltipShortcut>{keys}</TooltipShortcut>
       </TooltipContent>
     </Tooltip>

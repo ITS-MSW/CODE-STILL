@@ -23,6 +23,7 @@ export const contractRecord: Omit<ContractRecordProps, "className"> = {
   autoRenew: false,
   billing: "quarterly",
   client: { name: "Northwind Analytics" },
+  company: "Meridian Works",
   contacts: [
     { email: "veronica@northwind.io", name: "Veronica Han" },
     { email: "omar@northwind.io", name: "Omar Benjelloun" },
@@ -81,6 +82,11 @@ export const contractRecord: Omit<ContractRecordProps, "className"> = {
   plans: ["Hot desk", "Dedicated desk", "Private office", "Enterprise suite"],
   renews: "2027-02-15",
   signer: { email: "veronica@northwind.io", name: "Veronica Han" },
+  signers: [
+    { at: "Feb 19, 10:12", email: "salma@meridian.works", id: "s1", name: "Salma Idrissi", role: "Head of Sales", side: "us", status: "signed" },
+    { at: "Feb 20, 18:31", email: "veronica@northwind.io", id: "s2", name: "Veronica Han", role: "Founder & CEO", side: "client", status: "signed" },
+    { at: "Dec 22, 09:04", email: "finance@northwind.io", id: "s3", name: "Hana Kowalski", role: "Finance", side: "client", status: "viewed" },
+  ],
   start: "2026-02-15",
   status: "expiring",
   termMonths: 12,

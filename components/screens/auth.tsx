@@ -26,8 +26,10 @@ export interface AuthProps {
   workspaces: { id: string; name: string; members: number }[];
   /** Called when a workspace is picked at the end, to open the app. */
   onEnter?: (workspace: { id: string; name: string }) => void;
-  /** Starts with the password filled in and this device trusted, so one press reaches the workspaces. For demos. */
+  /** Starts with the password filled in, and signing in opens a workspace straight away. For demos. */
   prefill?: boolean;
+  /** With `prefill`, the workspace that signing in opens. The first one when left out. */
+  workspaceId?: string;
   className?: string;
 }
 
@@ -43,13 +45,13 @@ const first = (who: string) => who.split(" ")[0];
  * invite with a verified email, and a reset that checks strength and
  * that both passwords match. It ends on picking a workspace.
  */
-export function Auth({ product, account, invite, workspaces, onEnter, prefill = false, className }: AuthProps) {
+export function Auth({ product, account, invite, workspaces, onEnter, prefill = false, workspaceId, className }: AuthProps) {
   const reduce = useReducedMotion();
   const [view, setView] = React.useState<View>("signin");
   const [email, setEmail] = React.useState(account.email);
   const [password, setPassword] = React.useState(prefill ? account.password : "");
   const [remember, setRemember] = React.useState(true);
-  const [trusted, setTrusted] = React.useState(prefill);
+  const [trusted, setTrusted] = React.useState(false);
   const [fails, setFails] = React.useState(0);
   const [lockedFor, setLockedFor] = React.useState(0);
   const [caps, setCaps] = React.useState(false);
@@ -116,6 +118,13 @@ export function Auth({ product, account, invite, workspaces, onEnter, prefill = 
       }
       setFails(0);
       setVia("password");
+      const straight = prefill ? (workspaces.find((w) => w.id === workspaceId) ?? workspaces[0]) : undefined;
+      if (straight && onEnter) {
+        // The card stays busy while the app opens behind it.
+        setBusy(true);
+        onEnter({ id: straight.id, name: straight.name });
+        return;
+      }
       go(trusted ? "in" : "two-step");
     });
   };

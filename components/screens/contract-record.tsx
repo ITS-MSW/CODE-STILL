@@ -1,16 +1,19 @@
 "use client";
 
-import { daysBetween, formatDate } from "@ui-sdk/react/date";
+import { addDays, addMonths, daysBetween, formatDate } from "@ui-sdk/react/date";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Button } from "@/components/base/button";
 import { ContentSwap } from "@/components/base/content-swap";
+import { DatePicker } from "@/components/base/date-picker";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/base/dialog";
 import { FilterChips } from "@/components/base/filter-chips";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
 import {
   ArrowUpRightIcon,
   CheckIcon,
   ChevronDownIcon,
+  BanIcon,
   CopyIcon,
   DownloadIcon,
   EllipsisIcon,
@@ -18,12 +21,19 @@ import {
   MailIcon,
   PencilIcon,
   ReceiptIcon,
+  Repeat2Icon,
+  Undo2Icon,
+  UsersIcon,
   XIcon,
 } from "@/components/base/icons";
 import { Input } from "@/components/base/input";
-import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuTrigger } from "@/components/base/menu";
+import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator, MenuTrigger } from "@/components/base/menu";
+import { NumberInput } from "@/components/base/number-input";
 import { NumberTicker } from "@/components/base/number-ticker";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/base/popover";
 import { Property, PropertyEmpty, PropertyList } from "@/components/base/property-list";
+import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/base/select";
 import { StatusPill, type StatusTone } from "@/components/base/status-pill";
 import { Switch } from "@/components/base/switch";
 import { Tabs, TabsList, TabsTab } from "@/components/base/tabs";
@@ -90,6 +100,24 @@ export interface ContractRecordUpdate {
   signer?: string;
   autoRenew?: boolean;
   status?: ContractStatus;
+  /** A renewal moved it: the new renewal date and term. */
+  renews?: string;
+  termMonths?: number;
+  /** The contract was ended on this day (ISO), or the end was called off (null). */
+  endsOn?: string | null;
+  endReason?: ContractEndReason | null;
+}
+
+export type ContractEndReason = "moving" | "downsizing" | "price" | "other";
+
+/** Seats changed mid-term. Undo reports the change back the other way. */
+export interface ContractSeatChange {
+  from: number;
+  to: number;
+  /** Charged now for the rest of the billing period, at the contract price; negative is a credit. */
+  prorated: number;
+  /** ISO date it applies from: today. */
+  effective: string;
 }
 
 export interface ContractRecordProps {
@@ -108,6 +136,12 @@ export interface ContractRecordProps {
   /** ISO dates. */
   start: string;
   renews: string;
+  /** Length of the current term. */
+  termMonths: number;
+  /** Days of notice the contract asks for before it ends. */
+  noticeDays?: number;
+  /** Set when the contract has been ended: its last day, ISO. */
+  endsOn?: string | null;
   autoRenew: boolean;
   owner: string;
   /** Staff who can own the contract. */
@@ -131,7 +165,7 @@ export interface ContractRecordProps {
   /** Tab shown first, for restoring the view. */
   initialTab?: ContractRecordTab;
   onTabChange?: (tab: ContractRecordTab) => void;
-  /** Fields changed (name, plan, billing, owner, signer, auto-renew, status). */
+  /** Fields changed (name, plan, billing, owner, signer, auto-renew, status, renewal, end). */
   onUpdate?: (fields: ContractRecordUpdate) => void | Promise<void>;
   /** Email the client's signer. */
   onEmailSigner?: (email: string) => void;
@@ -142,6 +176,8 @@ export interface ContractRecordProps {
   onOpenInvoice?: (id: string) => void;
   /** A reminder for a late invoice went to the signer. */
   onRemindInvoice?: (id: string, email: string) => void | Promise<void>;
+  /** Seats were added or removed; the plan line's quantity follows. */
+  onSeatsChange?: (change: ContractSeatChange) => void | Promise<void>;
   className?: string;
 }
 
@@ -174,6 +210,8 @@ const TABS: { id: ContractRecordTab; label: string; key: string }[] = [
 /** Within this many days of renewal without auto-renew, the countdown warns. */
 const RENEWAL_SOON = 60;
 const NO_CONTACTS: ContractContact[] = [];
+const TERMS = [12, 24, 36];
+const END_REASONS: Record<ContractEndReason, string> = { downsizing: "Downsizing", moving: "Moving out", other: "Other", price: "Price" };
 
 /** Calls a host callback without waiting; a rejected promise leaves the screen as it is. */
 const emit = <A extends unknown[]>(callback: ((...args: A) => void | Promise<void>) | undefined, ...args: A) => {
@@ -190,6 +228,14 @@ const monthly = (items: ContractLineItem[]) => items.reduce((n, i) => n + i.qty 
 const inDays = (days: number) => (days === 0 ? "today" : days > 0 ? `in ${plural(days, "day")}` : `${plural(-days, "day")} ago`);
 
 type Toast = { id: number; text: string; undo?: () => void };
+
+/** The billing period today falls in: from the start, one cycle at a time. */
+function currentPeriod(start: string, months: number, today: string) {
+  let from = start;
+  for (let i = 0; i < 1200 && addMonths(from, months) <= today; i++) from = addMonths(from, months);
+  const to = addMonths(from, months);
+  return { from, to, left: Math.max(0, daysBetween(today, to)), total: Math.max(1, daysBetween(from, to)) };
+}
 
 /**
  * One membership contract. The left column is who and what: the client,
@@ -211,13 +257,22 @@ export function ContractRecord(props: ContractRecordProps) {
 
   const [tab, setTabState] = React.useState<ContractRecordTab>(() => (TABS.some((t) => t.id === props.initialTab) ? (props.initialTab ?? "overview") : "overview"));
   const [name, setName] = React.useState(props.name);
-  const [status] = React.useState(props.status);
+  const [status, setStatus] = React.useState(props.status);
+  const [renews, setRenews] = React.useState(props.renews);
+  const [termMonths, setTermMonths] = React.useState(props.termMonths);
+  const [endsOn, setEndsOn] = React.useState<string | null>(props.endsOn ?? null);
   const [plan, setPlan] = React.useState(props.plan);
   const [billing, setBilling] = React.useState(props.billing);
   const [owner, setOwner] = React.useState(props.owner);
   const [signer, setSigner] = React.useState(props.signer);
   const [autoRenew, setAutoRenew] = React.useState(props.autoRenew);
-  const [items] = React.useState(props.items);
+  const [items, setItems] = React.useState(props.items);
+  const [seatsOpen, setSeatsOpen] = React.useState<"row" | "card" | null>(null);
+  const [seatDraft, setSeatDraft] = React.useState<number | null>(null);
+  const [renewOpen, setRenewOpen] = React.useState(false);
+  const [renewTerm, setRenewTerm] = React.useState(props.termMonths);
+  const [endOpen, setEndOpen] = React.useState(false);
+  const [endDraft, setEndDraft] = React.useState<{ date: string | null; reason: ContractEndReason }>({ date: null, reason: "moving" });
   const [invoices, setInvoices] = React.useState(props.invoices);
   const [activity, setActivity] = React.useState(props.activity);
   const [kinds, setKinds] = React.useState<ContractActivityKind[]>([]);
@@ -250,7 +305,14 @@ export function ContractRecord(props: ContractRecordProps) {
   const seats = planLine?.qty ?? 0;
   const perMonth = monthly(items);
   const annual = perMonth * 12;
-  const daysLeft = daysBetween(today, props.renews);
+  const daysLeft = daysBetween(today, endsOn ?? renews);
+  const noticeDays = props.noticeDays ?? 0;
+  const noticeBy = addDays(renews, -noticeDays);
+  const earliestEnd = addDays(today, noticeDays);
+  const period = currentPeriod(props.start, BILLING[billing].months, today);
+  const seatPrice = planLine?.price ?? 0;
+  const termStart = addMonths(renews, -termMonths);
+  const elapsed = Math.min(1, Math.max(0, daysBetween(termStart, today) / Math.max(1, daysBetween(termStart, renews))));
   const issued = invoices.filter((i) => i.status !== "draft");
   const invoiced = issued.reduce((n, i) => n + i.amount, 0);
   const owed = invoices.filter((i) => i.status === "open" || i.status === "late");
@@ -259,7 +321,11 @@ export function ContractRecord(props: ContractRecordProps) {
   const byStatus = Object.fromEntries(INVOICE_ORDER.map((s) => [s, invoices.filter((i) => i.status === s).reduce((n, i) => n + i.amount, 0)])) as Record<ContractInvoiceStatus, number>;
   const counts = Object.fromEntries(INVOICE_ORDER.map((s) => [s, invoices.filter((i) => i.status === s).length])) as Record<ContractInvoiceStatus, number>;
   const allInvoiced = INVOICE_ORDER.reduce((n, s) => n + byStatus[s], 0);
-  const warnRenewal = status !== "ended" && !autoRenew && daysLeft <= RENEWAL_SOON;
+  const live = status === "active" || status === "expiring";
+  const warnRenewal = live && !endsOn && !autoRenew && daysLeft <= RENEWAL_SOON;
+  const nextSeats = seatDraft ?? seats;
+  const seatDelta = nextSeats - seats;
+  const prorated = Math.round(seatDelta * seatPrice * BILLING[billing].months * (period.left / period.total));
 
   /* ----- changes ----- */
   const change = <K extends keyof ContractRecordUpdate>(key: K, next: NonNullable<ContractRecordUpdate[K]>, was: NonNullable<ContractRecordUpdate[K]>, set: (v: NonNullable<ContractRecordUpdate[K]>) => void, text: string) => {
@@ -289,6 +355,120 @@ export function ContractRecord(props: ContractRecordProps) {
     });
   };
   const toggleRenew = (next: boolean) => change("autoRenew", next, autoRenew, setAutoRenew, next ? "Renews automatically" : "Auto-renew off");
+
+  const openSeats = (at: "row" | "card" | null) => {
+    setSeatsOpen(at);
+    if (at) setSeatDraft(seats);
+    else refocus();
+  };
+  const saveSeats = () => {
+    setSeatsOpen(null);
+    refocus();
+    if (!planLine || seatDelta === 0) return;
+    const from = seats;
+    const to = nextSeats;
+    const charge = prorated;
+    const setQty = (qty: number) => setItems((all) => all.map((i) => (i.id === planLine.id ? { ...i, qty } : i)));
+    setQty(to);
+    emit(props.onSeatsChange, { effective: today, from, prorated: charge, to });
+    const text = `Seats ${from} → ${to}${charge ? `, ${money.format(Math.abs(charge))} ${charge > 0 ? "pro-rated" : "credit"}` : ""}`;
+    log("change", text);
+    say(text, () => {
+      setQty(from);
+      emit(props.onSeatsChange, { effective: today, from: to, prorated: -charge, to: from });
+    });
+  };
+
+  const seatEditor = (
+    <>
+      <div className="flex items-center justify-between gap-3">
+        <span className="flex items-center gap-1.5 font-medium text-sm">
+          <UsersIcon className="size-3.5 text-muted-foreground" />
+          Seats
+        </span>
+        <NumberInput aria-label="Seats" className="w-28" max={999} min={1} onValueChange={setSeatDraft} value={seatDraft ?? seats} />
+      </div>
+      <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-xs tabular-nums">
+        <dt className="text-muted-foreground">{seatDelta > 0 ? "Now, pro-rated" : seatDelta < 0 ? "Credit, pro-rated" : "Now"}</dt>
+        <dd className={cn("text-right", seatDelta < 0 && "text-success")}>{money.format(Math.abs(prorated))}</dd>
+        <dt className="text-muted-foreground">Then a month</dt>
+        <dd className="text-right">{money.format(perMonth + seatDelta * seatPrice)}</dd>
+        <dt className="text-muted-foreground">Period</dt>
+        <dd className="text-right">
+          {period.left} of {period.total} days
+        </dd>
+      </dl>
+      <Button disabled={seatDelta === 0} onClick={saveSeats} size="sm">
+        {seatDelta === 0 ? "Save" : `${seatDelta > 0 ? "Add" : "Remove"} ${plural(Math.abs(seatDelta), "seat")}`}
+      </Button>
+    </>
+  );
+
+  const canRenew = status !== "draft" && status !== "awaiting";
+  const renewFrom = endsOn && endsOn <= today ? today : renews;
+  const openRenew = () => {
+    if (!canRenew) return;
+    setRenewTerm(termMonths);
+    setRenewOpen(true);
+  };
+  const renew = () => {
+    setRenewOpen(false);
+    const was = { autoRenew, endsOn, renews, status, termMonths };
+    const next = { endsOn: null, renews: addMonths(renewFrom, renewTerm), status: "active" as const, termMonths: renewTerm };
+    setRenews(next.renews);
+    setTermMonths(next.termMonths);
+    setStatus(next.status);
+    setEndsOn(null);
+    update(next);
+    const text = `Renewed for ${renewTerm} months, to ${longDate(next.renews)}`;
+    log("change", text);
+    say(text, () => {
+      setRenews(was.renews);
+      setTermMonths(was.termMonths);
+      setStatus(was.status);
+      setEndsOn(was.endsOn);
+      update({ endsOn: was.endsOn, renews: was.renews, status: was.status, termMonths: was.termMonths });
+    });
+  };
+
+  const openEnd = () => {
+    if (!live || endsOn) return;
+    setEndDraft({ date: renews >= earliestEnd ? renews : earliestEnd, reason: "moving" });
+    setEndOpen(true);
+  };
+  const end = () => {
+    const date = endDraft.date;
+    if (!date || date < earliestEnd) return;
+    setEndOpen(false);
+    const was = { autoRenew, status };
+    const nextStatus: ContractStatus = date <= today ? "ended" : "expiring";
+    setEndsOn(date);
+    setStatus(nextStatus);
+    setAutoRenew(false);
+    update({ autoRenew: false, endReason: endDraft.reason, endsOn: date, status: nextStatus });
+    const text = `Ends ${longDate(date)}`;
+    log("change", `${text} · ${END_REASONS[endDraft.reason]}`);
+    say(text, () => {
+      setEndsOn(null);
+      setStatus(was.status);
+      setAutoRenew(was.autoRenew);
+      update({ autoRenew: was.autoRenew, endReason: null, endsOn: null, status: was.status });
+    });
+  };
+  const keep = () => {
+    if (!endsOn) return;
+    const was = { endsOn, status };
+    const back: ContractStatus = daysBetween(today, renews) <= RENEWAL_SOON ? "expiring" : "active";
+    setEndsOn(null);
+    setStatus(back);
+    update({ endReason: null, endsOn: null, status: back });
+    log("change", "End called off");
+    say("End called off", () => {
+      setEndsOn(was.endsOn);
+      setStatus(was.status);
+      update({ endsOn: was.endsOn, status: was.status });
+    });
+  };
 
   const emailSigner = () => onEmailSigner?.(signer.email);
   const remind = (inv: ContractInvoice) => {
@@ -320,6 +500,12 @@ export function ContractRecord(props: ContractRecordProps) {
     } else if (event.key === "p" && onDownload) {
       event.preventDefault();
       onDownload();
+    } else if (event.key === "r" && canRenew) {
+      event.preventDefault();
+      openRenew();
+    } else if (event.key === "s" && live && planLine) {
+      event.preventDefault();
+      openSeats(tab === "overview" ? "card" : "row");
     }
   };
 
@@ -356,6 +542,7 @@ export function ContractRecord(props: ContractRecordProps) {
             <div className="flex flex-wrap items-center gap-1.5">
               <Action disabled={!onEmailSigner} icon={<MailIcon />} keys="E" label="Email signer" onClick={emailSigner} />
               <Action disabled={!onDownload} icon={<DownloadIcon />} keys="P" label="PDF" onClick={() => onDownload?.()} />
+              {canRenew && <Action icon={<Repeat2Icon />} keys="R" label="Renew" onClick={openRenew} />}
               <Menu>
                 <MenuTrigger aria-label="More" render={<Button size="icon-sm" variant="ghost" />}>
                   <EllipsisIcon />
@@ -365,10 +552,31 @@ export function ContractRecord(props: ContractRecordProps) {
                     <CopyIcon />
                     Copy number
                   </MenuItem>
-                  <MenuItem onSelect={() => navigator.clipboard?.writeText(signer.email).catch(() => {})}>
+                  <MenuItem
+                    onSelect={() => {
+                      navigator.clipboard?.writeText(signer.email).catch(() => {});
+                      say(`Copied ${signer.email}`);
+                    }}
+                  >
                     <MailIcon />
                     Copy signer email
                   </MenuItem>
+                  {live && (
+                    <>
+                      <MenuSeparator />
+                      {endsOn ? (
+                        <MenuItem onSelect={keep}>
+                          <Undo2Icon />
+                          Call off the end
+                        </MenuItem>
+                      ) : (
+                        <MenuItem data-destructive="" onSelect={openEnd}>
+                          <BanIcon />
+                          End contract
+                        </MenuItem>
+                      )}
+                    </>
+                  )}
                 </MenuContent>
               </Menu>
             </div>
@@ -385,7 +593,22 @@ export function ContractRecord(props: ContractRecordProps) {
               <PickProperty label="Plan" onPick={pickPlan} options={props.plans} value={plan} />
             </Property>
             <Property label="Seats">
-              <span className="px-1.5 tabular-nums">{seats}</span>
+              {live && planLine ? (
+                <Popover onOpenChange={(next) => openSeats(next ? "row" : null)} open={seatsOpen === "row"}>
+                  <PopoverTrigger
+                    aria-label={`Seats: ${seats}`}
+                    render={<button className="focus-ring flex min-h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left tabular-nums transition-colors duration-(--duration-fast) hover:bg-accent" type="button" />}
+                  >
+                    <span className="flex-1">{seats}</span>
+                    <PencilIcon className="size-3 shrink-0 text-muted-foreground" />
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="flex w-64 flex-col gap-3">
+                    {seatEditor}
+                  </PopoverContent>
+                </Popover>
+              ) : (
+                <span className="px-1.5 tabular-nums">{seats}</span>
+              )}
             </Property>
             <Property label="Annual value">
               <span className="px-1.5 tabular-nums">{money.format(annual)}</span>
@@ -401,10 +624,10 @@ export function ContractRecord(props: ContractRecordProps) {
             <Property label="Start">
               <span className="px-1.5 tabular-nums">{longDate(props.start)}</span>
             </Property>
-            <Property label="Renews">
-              <span className="flex min-w-0 items-baseline gap-1.5 px-1.5 tabular-nums">
-                {longDate(props.renews)}
-                {status !== "ended" && <span className={cn("text-xs", warnRenewal ? "text-warning-foreground" : "text-muted-foreground")}>{inDays(daysLeft)}</span>}
+            <Property label={endsOn ? "Ends" : "Renews"}>
+              <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 px-1.5 tabular-nums">
+                {longDate(endsOn ?? renews)}
+                {status !== "ended" && <span className={cn("text-xs", warnRenewal || endsOn ? "text-warning-foreground" : "text-muted-foreground")}>{inDays(daysLeft)}</span>}
               </span>
             </Property>
             <Property label="Owner">
@@ -445,7 +668,7 @@ export function ContractRecord(props: ContractRecordProps) {
 
                 <Card
                   action={
-                    status !== "ended" && (
+                    live && !endsOn && (
                       // oxlint-disable-next-line jsx-a11y/label-has-associated-control -- the switch inside is the control
                       <label className="flex cursor-pointer items-center gap-2 text-muted-foreground text-xs">
                         Auto-renew
@@ -453,12 +676,19 @@ export function ContractRecord(props: ContractRecordProps) {
                       </label>
                     )
                   }
-                  label="Renewal"
-                  tone={warnRenewal ? "warn" : undefined}
+                  label={endsOn ? "Ends" : "Renewal"}
+                  tone={warnRenewal || (endsOn && status !== "ended") ? "warn" : undefined}
                 >
-                  <Figure className={cn(warnRenewal && "text-warning-foreground")}>{status === "ended" ? "Ended" : daysLeft < 0 ? "Due" : plural(daysLeft, "day")}</Figure>
-                  <p className="text-muted-foreground text-xs tabular-nums">
-                    {longDate(props.renews)} · {autoRenew ? "renews itself" : "manual renewal"}
+                  <Figure className={cn((warnRenewal || (endsOn && status !== "ended")) && "text-warning-foreground")}>
+                    {status === "ended" ? "Ended" : daysLeft < 0 ? "Due" : plural(daysLeft, "day")}
+                  </Figure>
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-xs tabular-nums">
+                    {longDate(endsOn ?? renews)} · {endsOn ? "last day" : autoRenew ? "renews itself" : `notice by ${shortDate(noticeBy)}`}
+                    {canRenew && (warnRenewal || status === "ended") && (
+                      <Button className="-my-1 ms-auto" onClick={openRenew} size="xs" variant="ghost">
+                        <Repeat2Icon /> Renew
+                      </Button>
+                    )}
                   </p>
                 </Card>
 
@@ -490,6 +720,86 @@ export function ContractRecord(props: ContractRecordProps) {
                     <NumberTicker options={currencyFormat} value={outstanding} />
                   </Figure>
                   <p className="text-muted-foreground text-xs tabular-nums">{owed.length ? `${plural(owed.length, "invoice")}${late.length ? ` · ${late.length} late` : ""}` : "All paid"}</p>
+                </Card>
+
+                <Card
+                  action={
+                    live &&
+                    planLine && (
+                      <Popover onOpenChange={(next) => openSeats(next ? "card" : null)} open={seatsOpen === "card"}>
+                        <PopoverTrigger render={<Button size="xs" variant="outline" />}>Change</PopoverTrigger>
+                        <PopoverContent align="end" className="flex w-64 flex-col gap-3">
+                          {seatEditor}
+                        </PopoverContent>
+                      </Popover>
+                    )
+                  }
+                  label="Seats"
+                >
+                  <Figure>{seats}</Figure>
+                  <p className="text-muted-foreground text-xs tabular-nums">
+                    {money.format(seats * seatPrice)} a month · {planLine?.name ?? plan}
+                  </p>
+                </Card>
+
+                <Card label="Price per seat">
+                  <Figure>
+                    {money.format(seatPrice)}
+                    {planLine?.list && planLine.list > seatPrice ? (
+                      <span className="ms-2 align-middle font-medium text-success text-xs">−{Math.round((1 - seatPrice / planLine.list) * 100)}%</span>
+                    ) : null}
+                  </Figure>
+                  {planLine?.list ? (
+                    <>
+                      <div aria-hidden className="relative h-1.5 rounded-full bg-(--chart-ink-3)">
+                        <motion.div
+                          animate={{ scaleX: 1 }}
+                          className="absolute inset-y-0 left-0 origin-left rounded-full bg-(--chart-ink-1)"
+                          initial={reduce ? false : { scaleX: 0 }}
+                          style={{ width: `${Math.min(100, (seatPrice / Math.max(seatPrice, planLine.list)) * 100)}%` }}
+                          transition={{ duration: duration.slow, ease: ease.out }}
+                        />
+                      </div>
+                      <p className="text-muted-foreground text-xs tabular-nums">
+                        List {money.format(planLine.list)}
+                        {planLine.list > seatPrice && ` · ${money.format((planLine.list - seatPrice) * seats * 12)} a year off`}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-muted-foreground text-xs">No list price</p>
+                  )}
+                </Card>
+
+                <Card className="@2xl:col-span-2" label="Term" meta={`${termMonths} months`}>
+                  <div className="relative mt-1 h-1.5 rounded-full bg-(--chart-ink-3)">
+                    <motion.div
+                      animate={{ scaleX: 1 }}
+                      className="absolute inset-y-0 left-0 origin-left rounded-full bg-(--chart-ink-1)"
+                      initial={reduce ? false : { scaleX: 0 }}
+                      style={{ width: `${elapsed * 100}%` }}
+                      transition={{ duration: duration.slow, ease: ease.out }}
+                    />
+                    {live && (
+                      <span
+                        aria-hidden
+                        className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card bg-(--chart-focus)"
+                        style={{ left: `${elapsed * 100}%` }}
+                      />
+                    )}
+                    {noticeDays > 0 && !endsOn && (
+                      <span
+                        aria-hidden
+                        className="absolute -top-1 h-3.5 w-px bg-warning"
+                        style={{ left: `${Math.min(100, Math.max(0, (daysBetween(termStart, noticeBy) / Math.max(1, daysBetween(termStart, renews))) * 100))}%` }}
+                        title="Notice"
+                      />
+                    )}
+                  </div>
+                  <div className="flex justify-between gap-3 text-muted-foreground text-xs tabular-nums">
+                    <span>{longDate(termStart)}</span>
+                    {noticeDays > 0 && !endsOn && <span className="text-warning-foreground max-sm:hidden">Notice {shortDate(noticeBy)}</span>}
+                    <span>{longDate(endsOn ?? renews)}</span>
+                  </div>
                 </Card>
 
                 <Card className="@2xl:col-span-2" label="Invoices by status" meta={money.format(allInvoiced)}>
@@ -693,6 +1003,96 @@ export function ContractRecord(props: ContractRecordProps) {
           </ContentSwap>
         </section>
       </div>
+
+      <Dialog onOpenChange={setRenewOpen} open={renewOpen}>
+        <DialogContent className="w-[min(24rem,calc(100%-2rem))]">
+          <DialogHeader>
+            <DialogTitle>Renew {number}</DialogTitle>
+          </DialogHeader>
+          <DialogBody className="flex flex-col gap-4">
+            <SegmentedControl aria-label="Term" onValueChange={(v) => v && setRenewTerm(Number(v))} value={String(renewTerm)}>
+              {TERMS.map((t) => (
+                <SegmentedControlItem key={t} value={String(t)}>
+                  {t} months
+                </SegmentedControlItem>
+              ))}
+            </SegmentedControl>
+            <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1.5 text-sm tabular-nums">
+              <dt className="text-muted-foreground">From</dt>
+              <dd className="text-right">{longDate(renewFrom)}</dd>
+              <dt className="text-muted-foreground">To</dt>
+              <dd className="text-right font-medium">
+                <ContentSwap id={String(renewTerm)}>{longDate(addMonths(renewFrom, renewTerm))}</ContentSwap>
+              </dd>
+              <dt className="text-muted-foreground">Value</dt>
+              <dd className="text-right">{money.format(perMonth * renewTerm)}</dd>
+            </dl>
+          </DialogBody>
+          <DialogFooter>
+            <Button onClick={() => setRenewOpen(false)} variant="ghost">
+              Cancel
+            </Button>
+            <Button onClick={renew}>
+              <Repeat2Icon />
+              Renew
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog onOpenChange={setEndOpen} open={endOpen}>
+        <DialogContent className="w-[min(24rem,calc(100%-2rem))]">
+          <DialogHeader>
+            <DialogTitle>End {number}</DialogTitle>
+          </DialogHeader>
+          <DialogBody className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1.5">
+              <span className="text-muted-foreground text-xs" id="contract-end-date">
+                Last day
+              </span>
+              <DatePicker
+                aria-labelledby="contract-end-date"
+                clearable={false}
+                invalid={!!endDraft.date && endDraft.date < earliestEnd}
+                min={earliestEnd}
+                onValueChange={(date) => setEndDraft((d) => ({ ...d, date }))}
+                quickPicks={[
+                  { label: "End of term", value: renews >= earliestEnd ? renews : earliestEnd },
+                  { label: "Earliest", value: earliestEnd },
+                ]}
+                today={today}
+                value={endDraft.date}
+              />
+              {noticeDays > 0 && <span className="text-muted-foreground text-xs tabular-nums">{noticeDays} days notice · earliest {shortDate(earliestEnd)}</span>}
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-muted-foreground text-xs" id="contract-end-reason">
+                Reason
+              </span>
+              <Select onValueChange={(v) => typeof v === "string" && setEndDraft((d) => ({ ...d, reason: v as ContractEndReason }))} value={endDraft.reason}>
+                <SelectTrigger aria-labelledby="contract-end-reason">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(Object.keys(END_REASONS) as ContractEndReason[]).map((r) => (
+                    <SelectItem key={r} value={r}>
+                      {END_REASONS[r]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </DialogBody>
+          <DialogFooter>
+            <Button onClick={() => setEndOpen(false)} variant="ghost">
+              Keep it
+            </Button>
+            <Button disabled={!endDraft.date || endDraft.date < earliestEnd} onClick={end} variant="destructive">
+              End contract
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <AnimatePresence>
         {toast && (

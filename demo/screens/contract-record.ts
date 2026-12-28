@@ -39,6 +39,7 @@ export const contractRecord: Omit<ContractRecordProps, "className"> = {
   lead: "Northwind, Atlas House office",
   me: "Salma Idrissi",
   name: "Private office, Atlas House",
+  noticeDays: 30,
   number: "CT-2041",
   owner: "Salma Idrissi",
   owners: team.map((p) => p.name),
@@ -62,5 +63,6 @@ export const contractRecord: Omit<ContractRecordProps, "className"> = {
   signer: { email: "veronica@northwind.io", name: "Veronica Han" },
   start: "2026-02-15",
   status: "expiring",
+  termMonths: 12,
   today: "2026-12-28",
 };

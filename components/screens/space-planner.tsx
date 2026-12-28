@@ -96,10 +96,31 @@ export interface SpacePlannerProps {
   asks: DeskAsk[];
   /** Today, YYYY-MM-DD. */
   today: string;
+  /** Building showing on first render. */
+  initialLocationId?: string;
+  /** Floor showing on first render, in that building. */
+  initialFloorId?: string;
+  /** Desk colouring on first render. */
+  initialColour?: PlannerColour;
+  /** Fires when another building is opened. */
+  onLocationChange?: (locationId: string) => void;
+  /** Fires when another floor is opened. */
+  onFloorChange?: (locationId: string, floorId: string) => void;
+  /** Fires when the desk colouring changes. */
+  onColourChange?: (colour: PlannerColour) => void;
+  /** Fires after any desk change (assign, hold, move in, release, move, swap, out of order, back in service, note, and their undo) with every desk that changed, in full. */
+  onDesksChange?: (desks: PlannerDesk[]) => void;
+  /** Fires when placing desks or letting an office counts desks off a waiting member, or an undo puts them back, with the asks that changed. */
+  onAsksChange?: (asks: DeskAsk[]) => void;
+  /** Fires when an office is let (member id) or freed (null), and when an undo reverses that. */
+  onOfficeLet?: (officeId: string, member: string | null) => void;
   className?: string;
 }
 
-type Mode = "member" | "status" | "use";
+/** How desks are coloured: by member, by availability or by usage. */
+export type PlannerColour = "member" | "status" | "use";
+type Mode = PlannerColour;
+type Snapshot = { desks: PlannerDesk[]; asks: DeskAsk[]; lets: Lets };
 type Seat = "free" | "taken" | "reserved" | "out";
 type View = { x: number; y: number; k: number };
 type Payload = { kind: "ask"; ask: string; member: string } | { kind: "desk"; from: string; member: string };
@@ -146,6 +167,12 @@ const ZONE_LOOK: Record<PlannerZone["kind"], string> = {
 const REASONS = ["Chair broken", "Monitor fault", "Power socket", "Deep clean", "Being refitted"];
 const SEAT_TONE: Record<Seat, StatusTone> = { free: "green", out: "red", reserved: "amber", taken: "gray" };
 const ARROWS: Record<string, [number, number]> = { ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1] };
+
+/** Changes just these desks, leaving every other desk object as it was. */
+function edit(ids: Iterable<string>, fn: (d: PlannerDesk) => PlannerDesk) {
+  const set = new Set(ids);
+  return (all: PlannerDesk[]) => all.map((d) => (set.has(d.id) ? fn(d) : d));
+}
 
 const seatOf = (d: PlannerDesk): Seat => (d.state === "out" ? "out" : d.state === "reserved" ? "reserved" : d.member ? "taken" : "free");
 const heatOf = (use: number) => Math.min(4, Math.floor(use * 5));
@@ -206,12 +233,29 @@ function countSeats(list: PlannerDesk[]) {
  * availability or by how much each desk is actually used. The legend
  * filters as well as explains.
  */
-export function SpacePlanner({ locations, zones, desks: start, members, asks: startAsks, today, className }: SpacePlannerProps) {
+export function SpacePlanner({
+  locations,
+  zones,
+  desks: start,
+  members,
+  asks: startAsks,
+  today,
+  initialLocationId,
+  initialFloorId,
+  initialColour = "member",
+  onLocationChange,
+  onFloorChange,
+  onColourChange,
+  onDesksChange,
+  onAsksChange,
+  onOfficeLet,
+  className,
+}: SpacePlannerProps) {
   const reduce = useReducedMotion();
   const [desks, setDesks] = React.useState(start);
   const [asks, setAsks] = React.useState(startAsks);
   const [lets, setLets] = React.useState<Lets>({});
-  const [past, setPast] = React.useState<{ desks: PlannerDesk[]; asks: DeskAsk[]; lets: Lets }[]>([]);
+  const [past, setPast] = React.useState<Snapshot[]>([]);
   const [officeId, setOfficeId] = React.useState<string | null>(null);
   const [finder, setFinder] = React.useState<{ n: number; member: string | null } | null>(null);
   const [hot, setHot] = React.useState<string | null>(null);
@@ -221,9 +265,12 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: st
   const [drag, setDrag] = React.useState<Drag | null>(null);
   const [lasso, setLasso] = React.useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
   const [spot, setSpot] = React.useState<string | null>(null);
-  const [locId, setLocId] = React.useState(locations[0]?.id ?? "");
-  const [floorBy, setFloorBy] = React.useState<Record<string, string>>({});
-  const [mode, setMode] = React.useState<Mode>("member");
+  const [locId, setLocId] = React.useState(initialLocationId ?? locations[0]?.id ?? "");
+  const [floorBy, setFloorBy] = React.useState<Record<string, string>>(() => {
+    const at = initialLocationId ?? locations[0]?.id;
+    return at && initialFloorId ? { [at]: initialFloorId } : {};
+  });
+  const [mode, setMode] = React.useState<Mode>(initialColour);
   const [hidden, setHidden] = React.useState<Set<string>>(new Set());
   const [view, setView] = React.useState<View>({ k: 0.6, x: 0, y: 0 });
   const [glide, setGlide] = React.useState(false);
@@ -283,11 +330,28 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: st
 
   // ---- Changes, all undoable ----
   const say = (text: string, undo = false) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo }));
+  const holder = (l: Lets, id: string) => (id in l ? (l[id] ?? null) : (zones.find((z) => z.id === id)?.member ?? null));
+  /** Tells the host what moved between two states: untouched desks and asks keep their objects. */
+  const report = (from: Snapshot, to: Snapshot) => {
+    const was = new Map(from.desks.map((d) => [d.id, d]));
+    const changed = to.desks.filter((d) => was.get(d.id) !== d);
+    if (changed.length) onDesksChange?.(changed);
+    const asked = new Map(from.asks.map((a) => [a.id, a]));
+    const counted = to.asks.filter((a) => asked.get(a.id) !== a);
+    if (counted.length) onAsksChange?.(counted);
+    for (const id of new Set([...Object.keys(from.lets), ...Object.keys(to.lets)])) {
+      const after = holder(to.lets, id);
+      if (holder(from.lets, id) !== after) onOfficeLet?.(id, after);
+    }
+  };
   const commit = (text: string, next?: (all: PlannerDesk[]) => PlannerDesk[], nextAsks?: (all: DeskAsk[]) => DeskAsk[], nextLets?: (all: Lets) => Lets) => {
-    setPast((p) => [...p.slice(-49), { asks, desks, lets }]);
-    if (next) setDesks(next);
-    if (nextAsks) setAsks(nextAsks);
-    if (nextLets) setLets(nextLets);
+    const before: Snapshot = { asks, desks, lets };
+    const after: Snapshot = { asks: nextAsks ? nextAsks(asks) : asks, desks: next ? next(desks) : desks, lets: nextLets ? nextLets(lets) : lets };
+    setPast((p) => [...p.slice(-49), before]);
+    setDesks(after.desks);
+    setAsks(after.asks);
+    setLets(after.lets);
+    report(before, after);
     say(text, true);
   };
   const undo = () => {
@@ -297,11 +361,8 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: st
     setDesks(last.desks);
     setAsks(last.asks);
     setLets(last.lets);
+    report({ asks, desks, lets }, last);
     say("Undone");
-  };
-  const edit = (ids: Iterable<string>, fn: (d: PlannerDesk) => PlannerDesk) => {
-    const set = new Set(ids);
-    return (all: PlannerDesk[]) => all.map((d) => (set.has(d.id) ? fn(d) : d));
   };
   const release = (ids: string[]) => {
     const list = desks.filter((d) => ids.includes(d.id) && d.member);
@@ -588,6 +649,7 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: st
   const goFloor = (id: string) => {
     if (!loc || id === floorId) return;
     setFloorBy((all) => ({ ...all, [loc.id]: id }));
+    onFloorChange?.(loc.id, id);
     setCursor(null);
     setChosen(new Set());
     setOfficeId(null);
@@ -598,6 +660,7 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: st
   const goLocation = (id: string) => {
     const next = locations.find((l) => l.id === id);
     if (!next) return;
+    if (id !== loc?.id) onLocationChange?.(id);
     setLocId(id);
     setCursor(null);
     setChosen(new Set());
@@ -614,6 +677,7 @@ export function SpacePlanner({ locations, zones, desks: start, members, asks: st
     if (next) goFloor(next.id);
   };
   const pickMode = (m: Mode) => {
+    if (m !== mode) onColourChange?.(m);
     setMode(m);
     setHidden(new Set());
   };

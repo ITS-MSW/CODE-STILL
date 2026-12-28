@@ -136,6 +136,8 @@ export function Receivables({
   const [toast, setToast] = React.useState<{ id: number; text: string; undo?: Row[] } | null>(null);
   const [last, setLast] = React.useState<Row[]>([]);
   const searchRef = React.useRef<HTMLInputElement>(null);
+  const listRef = React.useRef<HTMLDivElement>(null);
+  const panelRef = React.useRef<HTMLElement>(null);
 
   const money = (n: number) => `${currency}${Math.round(n).toLocaleString("en-US")}`;
   const due = (late: number) => {
@@ -159,6 +161,12 @@ export function Receivables({
   const setOpenId = (id: string | null) => {
     setOpenIdState(id);
     if (id !== openId) onSelect?.(id);
+    // On narrow widths the panel stacks under the list: bring it into view.
+    if (id)
+      requestAnimationFrame(() => {
+        const panel = panelRef.current;
+        if (panel && listRef.current && panel.offsetTop > listRef.current.offsetTop) panel.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "nearest" });
+      });
   };
 
   const open = list.filter((r) => r.status !== "paid" && r.status !== "written-off");
@@ -241,18 +249,18 @@ export function Receivables({
             {open.length} open invoices across {places.length} locations
           </p>
         </div>
-        <dl className="flex gap-8 text-right">
-          <div>
+        <dl className="flex gap-8 text-right max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:gap-x-4 max-sm:gap-y-3 max-sm:text-left">
+          <div className="max-sm:col-span-2">
             <dt className="text-muted-foreground text-xs">Outstanding</dt>
             <dd className="font-semibold text-2xl tabular-nums tracking-tight">{money(total)}</dd>
           </div>
           <div>
             <dt className="text-muted-foreground text-xs">Late</dt>
-            <dd className="font-semibold text-2xl text-status-orange tabular-nums tracking-tight">{money(lateSum)}</dd>
+            <dd className="font-semibold text-2xl text-status-orange tabular-nums tracking-tight max-sm:text-xl">{money(lateSum)}</dd>
           </div>
           <div>
             <dt className="text-muted-foreground text-xs">Likely within 30 days</dt>
-            <dd className="font-semibold text-2xl text-success tabular-nums tracking-tight">{money(likely)}</dd>
+            <dd className="font-semibold text-2xl text-success tabular-nums tracking-tight max-sm:text-xl">{money(likely)}</dd>
           </div>
         </dl>
       </header>
@@ -300,16 +308,16 @@ export function Receivables({
       </section>
 
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-56">
+        <div className="relative w-56 max-sm:w-full">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input aria-label="Search invoices" className="pl-8" onChange={(e) => setQuery(e.target.value)} placeholder="Member or invoice" ref={searchRef} value={query} />
           <Kbd className="absolute top-1/2 right-1.5 -translate-y-1/2">/</Kbd>
         </div>
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
           {[null, ...places].map((p) => (
             <button
               aria-pressed={place === p}
-              className={cn("focus-ring rounded-full border px-2.5 py-1 text-xs transition-colors", place === p ? "border-primary/40 bg-primary/10" : "text-muted-foreground hover:bg-accent hover:text-foreground")}
+              className={cn("focus-ring whitespace-nowrap rounded-full border px-2.5 py-1 text-xs transition-colors", place === p ? "border-primary/40 bg-primary/10" : "text-muted-foreground hover:bg-accent hover:text-foreground")}
               key={p ?? "all"}
               onClick={() => setPlace(p)}
               type="button"
@@ -332,7 +340,7 @@ export function Receivables({
       </div>
 
       <div className={cn("grid items-start gap-4", row && "xl:grid-cols-[1fr_22rem]")}>
-        <div className="overflow-hidden rounded-xl border bg-card">
+        <div className="overflow-hidden rounded-xl border bg-card" ref={listRef}>
           <div className="grid grid-cols-[2rem_6rem_1fr_7rem_8rem_7rem] items-center gap-3 border-b px-3 py-2 text-muted-foreground text-xs max-md:grid-cols-[2rem_1fr_6rem]">
             <Checkbox
               aria-label="Choose every invoice shown"
@@ -429,6 +437,7 @@ export function Receivables({
               animate={{ opacity: 1, x: 0 }}
               aria-label={row.number}
               className="flex flex-col gap-3 rounded-xl border bg-card p-4 xl:sticky xl:top-4"
+              ref={panelRef}
               exit={{ opacity: 0, x: 8 }}
               initial={reduce ? false : { opacity: 0, x: 8 }}
               transition={{ duration: duration.base, ease: ease.out }}

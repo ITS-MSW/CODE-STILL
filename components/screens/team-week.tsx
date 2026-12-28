@@ -280,7 +280,7 @@ export function TeamWeek({ week, days, opens, closes, today, now, team, events: 
               </button>
             ))}
           </div>
-          <Button onClick={addNext} size="sm" variant="outline">
+          <Button onClick={addNext} size="sm">
             <PlusIcon className="size-3.5" variant="stroke" /> New <Kbd>N</Kbd>
           </Button>
         </header>

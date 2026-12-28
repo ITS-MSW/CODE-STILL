@@ -353,7 +353,6 @@ export function AgentRuns({
                 if (template) start(template, `Manual run, ${template.title}`);
               }}
               size="sm"
-              variant="outline"
             >
               <PlayIcon className="size-3.5" variant="stroke" /> Run now
             </Button>

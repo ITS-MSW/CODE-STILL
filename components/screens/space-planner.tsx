@@ -795,7 +795,7 @@ export function SpacePlanner({
           ))}
         </SegmentedControl>
         <Occupancy counts={counts} offices={[offices.filter((o) => o.member).length, offices.length]} reduce={!!reduce} />
-        <Button aria-pressed={!!finder} className="ml-auto hidden lg:inline-flex" onClick={toggleFinder} size="sm" variant={finder ? "secondary" : "ghost"}>
+        <Button aria-pressed={!!finder} className="ml-auto hidden lg:inline-flex" onClick={toggleFinder} size="sm" variant={finder ? "secondary" : "default"}>
           <SearchIcon className="size-3.5" /> Find space <Kbd className="ml-0.5">S</Kbd>
         </Button>
         <SegmentedControl aria-label="Colour by" onValueChange={(v) => v && pickMode(v as Mode)} value={mode}>

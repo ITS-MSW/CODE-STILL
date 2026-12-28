@@ -171,7 +171,7 @@ export function FinanceDashboard({ months, payers, currency, className }: Financ
       </header>
 
       {/* Figures */}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {kpis.map((k) => {
           const up = (k.delta ?? 0) > 0.0005;
           const down = (k.delta ?? 0) < -0.0005;
@@ -196,7 +196,7 @@ export function FinanceDashboard({ months, payers, currency, className }: Financ
       </div>
 
       {/* Bridge and the members behind a step */}
-      <div className="grid gap-3 lg:grid-cols-[1fr_19rem]">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_19rem]">
         <section className="flex flex-col gap-3 rounded-xl border bg-card p-4">
           <h2 className="font-medium text-sm">Where it moved in {month.name}</h2>
           <BridgeChart
@@ -258,7 +258,7 @@ export function FinanceDashboard({ months, payers, currency, className }: Financ
       </div>
 
       {/* Forecast and payers */}
-      <div className="grid gap-3 lg:grid-cols-[1fr_19rem]">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_19rem]">
         <section className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4">
           <header className="flex items-center gap-2">
             <h2 className="font-medium text-sm">Next 12 months</h2>
@@ -277,7 +277,7 @@ export function FinanceDashboard({ months, payers, currency, className }: Financ
               </Button>
             )}
           </header>
-          <div className="grid gap-4 md:grid-cols-[1fr_14rem]">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_14rem]">
             <LineChart aspectRatio="5 / 2" data={forecast}>
               <Grid horizontal />
               <Line dashFromIndex={history.length - 1} dataKey="revenue" stroke="var(--chart-1)" />

@@ -5,6 +5,7 @@ import * as React from "react";
 import { StepDialog } from "@/components/blocks/step-dialog";
 import { Button } from "@/components/base/button";
 import { Checkbox } from "@/components/base/checkbox";
+import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/base/combobox";
 import { DatePicker } from "@/components/base/date-picker";
 import { Field, FieldLabel } from "@/components/base/field";
 import { FilterChips } from "@/components/base/filter-chips";
@@ -22,8 +23,10 @@ import {
   MonitorIcon,
   PlusIcon,
   Repeat2Icon,
+  ScrollTextIcon,
   SearchIcon,
   SparklesIcon,
+  UserIcon,
   UsersIcon,
 } from "@/components/base/icons";
 import { Input, InputGroup } from "@/components/base/input";
@@ -115,12 +118,16 @@ export interface MeetingWizardProps {
   today: string;
   /** What the meeting is about; its contacts are invited at first. */
   record?: MeetingRecord | null;
+  /** Records to pick from on the first step. Without it, the meeting stays on `record`. */
+  records?: MeetingRecord[];
+  /** A record was picked or cleared on the first step; pass its contacts in `people`, and the first is invited. */
+  onRecordChange?: (record: MeetingRecord | null) => void;
   /** First and last bookable time, "HH:mm". */
   dayStart?: string;
   dayEnd?: string;
   /** Where generated video links live. */
   videoHost?: string;
-  /** Values to start from, for a form a host restores or a meeting rescheduled. */
+  /** Values to start from, for a form a host restores or a meeting rescheduled. The form starts over when these or `record` change. */
   initialValues?: Partial<NewMeeting>;
   className?: string;
 }
@@ -138,6 +145,9 @@ const REMINDERS = [
   { label: "1 day", value: "1440" },
 ];
 const NO_VALUES: Partial<NewMeeting> = {};
+const RECORD_ICON: Record<MeetingRecord["kind"], typeof UsersIcon> = { booking: CalendarIcon, client: Building2Icon, contract: ScrollTextIcon, lead: UserIcon };
+const contactsOf = (people: MeetingPerson[]) => people.filter((p) => p.group === "contact").map((p) => p.id);
+const kindFor = (record: MeetingRecord | null): MeetingKind => (record?.kind === "lead" ? "tour" : record ? "check-in" : "internal");
 
 const overlaps = (busy: MeetingBusy[] | undefined, date: string, from: number, to: number) =>
   (busy ?? []).filter((b) => b.date === date && (toMinutes(b.start) ?? 0) < to && (toMinutes(b.end) ?? 0) > from);
@@ -182,7 +192,9 @@ export function MeetingWizard({
   rooms,
   me,
   today,
-  record = null,
+  record: recordProp = null,
+  records,
+  onRecordChange,
   dayStart = "08:00",
   dayEnd = "19:00",
   videoHost = "meet.meridian.works",
@@ -195,9 +207,9 @@ export function MeetingWizard({
 
   const blank = (): Draft => {
     const v = initialValues;
-    const kind = v.kind ?? (record?.kind === "lead" ? "tour" : record ? "check-in" : "internal");
+    const kind = v.kind ?? kindFor(v.record ?? recordProp);
     const preset = KINDS.find((k) => k.id === kind) ?? KINDS[0];
-    const contacts = people.filter((p) => p.group === "contact").map((p) => p.id);
+    const contacts = contactsOf(people);
     return {
       agenda: v.agenda ?? "",
       attendees: v.attendees ?? [me, ...contacts.slice(0, 1)],
@@ -222,13 +234,48 @@ export function MeetingWizard({
     setWasOpen(open);
     if (open) setStep(0);
   }
+  const [record, setRecord] = React.useState<MeetingRecord | null>(initialValues.record ?? recordProp);
+  // New starting values from the host start the form over, so no `key` reset is needed.
+  const source = JSON.stringify([initialValues, recordProp?.id ?? null]);
+  const [seen, setSeen] = React.useState(source);
+  if (source !== seen) {
+    setSeen(source);
+    const next = blank();
+    setDraft(next);
+    setPristine(next);
+    setRecord(initialValues.record ?? recordProp);
+    setWho("");
+    setStep(0);
+  }
+  // When the host swaps in another record's contacts and none is invited, invite the first.
+  const contactKey = contactsOf(people).join();
+  const [seenContacts, setSeenContacts] = React.useState(contactKey);
+  if (contactKey !== seenContacts) {
+    setSeenContacts(contactKey);
+    const contacts = contactsOf(people);
+    if (contacts[0] && !draft.attendees.some((id) => contacts.includes(id))) setDraft((d) => ({ ...d, attendees: [...d.attendees, contacts[0] as string] }));
+  }
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
   const reset = () => {
     const next = blank();
     setDraft(next);
     setPristine(next);
+    setRecord(initialValues.record ?? recordProp);
     setWho("");
+  };
+  const pickRecord = (next: MeetingRecord | null) => {
+    if (next?.id === record?.id) return;
+    const contacts = contactsOf(people);
+    const preset = KINDS.find((k) => k.id === kindFor(next)) ?? KINDS[0];
+    setRecord(next);
+    // The old record's contacts leave with it; an untouched kind follows the new record.
+    setDraft((d) => ({
+      ...d,
+      attendees: d.attendees.filter((id) => !contacts.includes(id)),
+      ...(d.kind === pristine.kind && d.duration === pristine.duration ? { duration: preset.minutes, kind: preset.id, mode: preset.mode } : {}),
+    }));
+    onRecordChange?.(next);
   };
 
   const kind = KINDS.find((k) => k.id === draft.kind) ?? KINDS[0];
@@ -303,6 +350,28 @@ export function MeetingWizard({
   const fields: React.ReactNode[] = [
     // 1 · What
     <React.Fragment key="what">
+      {records && (
+        <Field>
+          <FieldLabel>About</FieldLabel>
+          <Combobox onValueChange={(v) => pickRecord(typeof v === "string" ? (records.find((r) => r.id === v) ?? null) : null)} value={record?.id ?? null}>
+            <ComboboxInput placeholder="Link a client, lead or contract" showClear />
+            <ComboboxContent>
+              <ComboboxEmpty>No record matches.</ComboboxEmpty>
+              <ComboboxList>
+                {records.map((r) => {
+                  const Icon = RECORD_ICON[r.kind];
+                  return (
+                    <ComboboxItem key={r.id} label={r.name} value={r.id}>
+                      <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+                      <span className="truncate">{r.name}</span>
+                    </ComboboxItem>
+                  );
+                })}
+              </ComboboxList>
+            </ComboboxContent>
+          </Combobox>
+        </Field>
+      )}
       <Field>
         <FieldLabel>Title</FieldLabel>
         <Input data-step-focus="" onChange={(e) => set("title", e.target.value)} placeholder={suggestion || "Weekly sync"} value={draft.title} />

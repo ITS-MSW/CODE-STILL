@@ -480,7 +480,7 @@ export function Settings({
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- settings shortcuts work anywhere inside
-    <div className={cn("relative grid h-[38rem] overflow-hidden rounded-2xl border bg-background md:grid-cols-[14rem_1fr]", className)} onKeyDown={onKeyDown}>
+    <div className={cn("relative grid h-[38rem] grid-cols-1 overflow-hidden rounded-2xl border bg-background md:grid-cols-[14rem_1fr]", className)} onKeyDown={onKeyDown}>
       {/* Navigation */}
       <nav aria-label="Settings" className="flex min-h-0 flex-col gap-3 border-r bg-sunken p-2 max-md:hidden">
         <label className="flex h-8 items-center gap-2 rounded-md border bg-background px-2 text-sm focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25">
@@ -564,7 +564,7 @@ export function Settings({
       </nav>
 
       {/* Content */}
-      <div className="flex min-h-0 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-col">
         <div className="scrollbar-none flex shrink-0 gap-1 overflow-x-auto overflow-y-hidden border-b p-2 md:hidden">
           {SECTIONS.map((s) => (
             <Button className="shrink-0" key={s.id} onClick={() => setSection(s.id)} size="xs" variant={section === s.id ? "secondary" : "ghost"}>
@@ -700,10 +700,10 @@ export function Settings({
                           transition={{ duration: duration.base, ease: ease.out }}
                         >
                           <div className="flex items-center gap-2 text-sm">
-                            From
-                            <Input aria-label="Quiet from" className="w-28 font-mono" onChange={(e) => set("quietFrom", e.target.value)} type="time" value={values.quietFrom} />
+                            <span className="max-sm:hidden">From</span>
+                            <Input aria-label="Quiet from" className="w-28 font-mono max-sm:w-auto max-sm:flex-1" onChange={(e) => set("quietFrom", e.target.value)} type="time" value={values.quietFrom} />
                             to
-                            <Input aria-label="Quiet until" className="w-28 font-mono" onChange={(e) => set("quietTo", e.target.value)} type="time" value={values.quietTo} />
+                            <Input aria-label="Quiet until" className="w-28 font-mono max-sm:w-auto max-sm:flex-1" onChange={(e) => set("quietTo", e.target.value)} type="time" value={values.quietTo} />
                           </div>
                         </motion.div>
                       )}
@@ -872,11 +872,11 @@ export function Settings({
                     <div className="flex h-9 items-center overflow-hidden rounded-md border bg-background text-sm focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25 aria-invalid:border-destructive" aria-invalid={!!errors.slug && changed.includes("slug")}>
                       <span className="flex h-full items-center border-r bg-muted px-2.5 text-muted-foreground">meridian.app/</span>
                       <input aria-label="Workspace address" className="h-full min-w-0 flex-1 bg-transparent px-2.5 font-mono outline-none" onChange={(e) => set("slug", slugify(e.target.value))} value={values.slug} />
-                      <span className="flex w-24 items-center justify-end gap-1 pr-2.5 text-xs">
+                      <span className="flex w-24 items-center justify-end gap-1 pr-2.5 text-xs max-sm:w-8">
                         {slugCheck === "checking" && <LoaderCircleIcon className="size-3.5 animate-spin text-muted-foreground" variant="stroke" />}
                         {slugCheck === "free" && (
                           <span className="flex items-center gap-1 text-success">
-                            <CheckIcon className="size-3.5" variant="stroke" /> Available
+                            <CheckIcon className="size-3.5" variant="stroke" /> <span className="max-sm:sr-only">Available</span>
                           </span>
                         )}
                       </span>
@@ -1178,13 +1178,13 @@ export function Settings({
                       <h2 className="font-medium text-sm">Invoices</h2>
                       <ul className="divide-y rounded-xl border">
                         {invoices.map((inv) => (
-                          <li className="flex items-center gap-3 px-3 py-2 text-sm" key={inv.id}>
-                            <span className="w-16 text-muted-foreground">{inv.date}</span>
-                            <span className="flex-1 font-mono text-muted-foreground text-xs">{inv.id}</span>
+                          <li className="flex items-center gap-3 px-3 py-2 text-sm max-sm:gap-2" key={inv.id}>
+                            <span className="w-16 shrink-0 text-muted-foreground">{inv.date}</span>
+                            <span className="min-w-0 flex-1 truncate whitespace-nowrap font-mono text-muted-foreground text-xs">{inv.id}</span>
                             <span className={cn("rounded-full px-2 py-0.5 text-xs", inv.status === "Paid" ? "bg-success/12 text-success" : inv.status === "Due" ? "bg-status-amber/15 text-status-amber" : "bg-muted text-muted-foreground")}>
                               {inv.status}
                             </span>
-                            <span className="w-20 text-right tabular-nums">{inv.amount}</span>
+                            <span className="w-20 text-right tabular-nums max-sm:w-auto">{inv.amount}</span>
                             <Button aria-label={`Download ${inv.id}`} onClick={() => (onDownloadInvoice ? onDownloadInvoice(inv.id) : say(`${inv.id}.pdf downloaded`))} size="icon-sm" variant="ghost">
                               <DownloadIcon className="size-3.5" />
                             </Button>

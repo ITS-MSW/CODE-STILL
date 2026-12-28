@@ -304,13 +304,15 @@
        sunken   wells inside a panel: inputs, kbd keys, tracks
        card     raised panels, cards, tables
        popover  floating layers: menus, dialogs, toasts */
-  --stage: color-mix(in oklab, var(--brand-ink) 3%, var(--brand-ivory));
+  /* The light page: very near white, any tint leaning to the violet, never warm. */
+  --paper: oklch(0.986 0.0035 295);
+  --stage: color-mix(in oklab, var(--brand-ink) 3%, var(--paper));
   --stage-glow: white;
-  --background: var(--brand-ivory);
-  --sunken: color-mix(in oklab, var(--brand-ink) 3%, var(--brand-ivory));
-  --card: color-mix(in oklab, var(--brand-ivory) 30%, white);
+  --background: var(--paper);
+  --sunken: color-mix(in oklab, var(--brand-ink) 3%, var(--paper));
+  --card: color-mix(in oklab, var(--paper) 30%, white);
   --card-foreground: var(--foreground);
-  --popover: color-mix(in oklab, var(--brand-ivory) 15%, white);
+  --popover: color-mix(in oklab, var(--paper) 15%, white);
   --popover-foreground: var(--foreground);
   --raised: var(--card);
   --overlay: oklch(0.187 0.012 300.4 / 0.32);
@@ -363,7 +365,7 @@
   --status-teal: oklch(0.6 0.11 190);
 
   /* The app's navigation sits one step behind the page, so the content reads as its own raised pane. */
-  --sidebar: color-mix(in oklab, var(--brand-ink) 6%, var(--brand-ivory));
+  --sidebar: color-mix(in oklab, var(--brand-ink) 6%, var(--paper));
   --sidebar-foreground: var(--subtle-foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);

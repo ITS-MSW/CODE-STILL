@@ -16,7 +16,8 @@ Every token is a CSS variable in `app/global.css`, and nowhere else ([ADR 0003](
 | Token | Color | Use |
 | --- | --- | --- |
 | `--brand-ink` | #141218 | Text in light, the base of dark surfaces |
-| `--brand-ivory` | #F5F2EC | The light page, text in dark |
+| `--brand-ivory` | #F5F2EC | Text and lines in dark |
+| `--paper` | near white, leaning violet | The light page; surfaces in light are steps from it |
 | `--brand-violet` | #7024F5 | The only accent: primary, ring, selection, first chart series |
 | `--brand-lavender` | #DCCBFF | Soft fills: selected rows, text selection |
 

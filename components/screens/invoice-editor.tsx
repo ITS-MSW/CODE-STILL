@@ -123,6 +123,40 @@ export interface InvoiceLineDraft {
   /** Percent off this line. */
   discount?: number;
   catalogId?: string;
+  /** The unbilled usage this line bills. */
+  usageId?: string;
+}
+
+export type InvoiceStatus = { kind: "draft" } | { kind: "scheduled"; day: string; time: string } | { kind: "sent"; viewed: boolean };
+
+/** Everything a backend needs to keep an invoice or credit note, and to open it again with initialInvoice. */
+export interface InvoiceDocument {
+  kind: "invoice" | "credit";
+  number: string;
+  memberId: string;
+  currency: string;
+  /** YYYY-MM-DD. */
+  issued: string;
+  /** Days to pay. */
+  terms: number;
+  /** YYYY-MM-DD, worked out from issued and terms. */
+  due: string;
+  /** What it bills. A credit note's lines have negative quantities. */
+  lines: InvoiceLineDraft[];
+  totals: { subtotal: number; discounts: number; vat: number; total: number; rates: { rate: number; base: number; vat: number }[] };
+  /** Who pays the VAT. */
+  regime: "domestic" | "reverse" | "export";
+  vatNumber?: string;
+  note?: string;
+  /** A pay link goes with the invoice. */
+  payLink: boolean;
+  /** When it is split, each instalment; dates are YYYY-MM-DD. */
+  instalments?: { amount: number; date: string }[];
+  /** For a credit note: the invoice it credits, why, how it is settled, and how many of each past line it takes back. */
+  credit?: { of: string; reason: string; settle: "next" | "refund"; picks: Record<string, number> };
+  status: InvoiceStatus;
+  /** Goes up each time a sent invoice is corrected. */
+  version: number;
 }
 
 export interface InvoiceEditorProps {
@@ -147,15 +181,33 @@ export interface InvoiceEditorProps {
   snippets: string[];
   /** Today, as YYYY-MM-DD. */
   today: string;
+  /** A saved invoice to open instead of a fresh draft. Its worked-out fields (due, totals, regime) are ignored. */
+  initialInvoice?: Partial<InvoiceDocument>;
+  /** The draft changed; fires half a second after the last edit, while it is a draft. */
+  onSaveDraft?: (invoice: InvoiceDocument) => void;
+  /** It was sent, or sent again, once the send's pause ran out. */
+  onSend?: (invoice: InvoiceDocument) => void;
+  /** The send's Undo took it back; status says whether it is a draft again. */
+  onSendUndo?: (invoice: InvoiceDocument) => void;
+  /** It was scheduled; status holds the day and time. */
+  onSchedule?: (invoice: InvoiceDocument) => void;
+  /** A schedule was cancelled or undone; it is a draft again. */
+  onCancelSchedule?: (invoice: InvoiceDocument) => void;
+  /** A sent invoice was reopened as a draft to correct, with the next version. */
+  onCorrect?: (invoice: InvoiceDocument) => void;
+  /** A VAT number was checked and saved to a member. */
+  onSaveVatNumber?: (memberId: string, vatNumber: string) => void;
+  /** The note was saved as a snippet. */
+  onSaveSnippet?: (text: string) => void;
   className?: string;
 }
 
-type Line = Omit<InvoiceLineDraft, "discount"> & { id: string; discount: number; usageId?: string };
+type Line = Omit<InvoiceLineDraft, "discount"> & { id: string; discount: number };
 type Device = "desktop" | "phone";
 type Mode = "invoice" | "credit";
 type Settle = "next" | "refund";
 type Toast = { id: number; text: string; undo?: () => void };
-type Status = { kind: "draft" } | { kind: "scheduled"; day: string; time: string } | { kind: "sent"; viewed: boolean };
+type Status = InvoiceStatus;
 
 const TERMS = [
   { days: 0, label: "On receipt" },
@@ -193,6 +245,7 @@ const longDate = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateStrin
 const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
 const countryName = (code: string) => regionNames.of(code) ?? code;
 const qtyText = (n: number) => `${n < 0 ? "−" : ""}${Number.isInteger(n) ? Math.abs(n) : Math.abs(round2(n))}`;
+const draftOf = ({ description, quantity, unit, price, vat, discount, catalogId, usageId }: Line): InvoiceLineDraft => ({ catalogId, description, discount, price, quantity, unit, usageId, vat });
 const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && Boolean(t.closest("input, textarea, [contenteditable]"));
 const lineOf = (t: EventTarget | null) => (t instanceof HTMLElement ? (t.closest("[data-line]")?.getAttribute("data-line") ?? null) : null);
 
@@ -238,38 +291,70 @@ function figures(lines: Line[], charge = true) {
  * change, at desktop or phone width. N adds a line, Cmd or Ctrl+D
  * duplicates the focused one, Delete removes it with undo.
  */
-export function InvoiceEditor({ currency, seller, members, memberId, catalog, lines: start, vatRates, sequence, creditSequence, used, snippets: savedSnippets, today, className }: InvoiceEditorProps) {
+export function InvoiceEditor({
+  currency,
+  seller,
+  members,
+  memberId,
+  catalog,
+  lines: given,
+  vatRates,
+  sequence,
+  creditSequence,
+  used,
+  snippets: savedSnippets,
+  today,
+  initialInvoice: init,
+  onSaveDraft,
+  onSend,
+  onSendUndo,
+  onSchedule,
+  onCancelSchedule,
+  onCorrect,
+  onSaveVatNumber,
+  onSaveSnippet,
+  className,
+}: InvoiceEditorProps) {
   const reduce = useReducedMotion();
   const root = React.useRef<HTMLDivElement>(null);
+  const start = init?.lines && init.kind !== "credit" ? init.lines : given;
   const counter = React.useRef(start.length);
   const fields = React.useRef(new Map<string, HTMLInputElement>());
   const [lines, setLines] = React.useState<Line[]>(() => start.map((l, i) => ({ ...l, discount: l.discount ?? 0, id: `l${i + 1}` })));
-  const [memberKey, setMemberKey] = React.useState(memberId);
-  const [mode, setMode] = React.useState<Mode>("invoice");
-  const [numbers, setNumbers] = React.useState<Record<Mode, string>>({ credit: `${creditSequence.prefix}${creditSequence.next}`, invoice: `${sequence.prefix}${sequence.next}` });
-  const [creditOf, setCreditOf] = React.useState<string | null>(null);
-  const [picks, setPicks] = React.useState<Record<string, number>>({});
-  const [reason, setReason] = React.useState(REASONS[0] ?? "");
-  const [settle, setSettle] = React.useState<Settle>("next");
-  const [payLink, setPayLink] = React.useState(true);
-  const [split, setSplit] = React.useState<{ on: boolean; count: number; set: (number | null)[] }>({ count: 2, on: false, set: [] });
-  const [note, setNote] = React.useState("");
+  const [memberKey, setMemberKey] = React.useState(init?.memberId ?? memberId);
+  const [mode, setMode] = React.useState<Mode>(init?.kind ?? "invoice");
+  const [numbers, setNumbers] = React.useState<Record<Mode, string>>(() => ({
+    credit: `${creditSequence.prefix}${creditSequence.next}`,
+    invoice: `${sequence.prefix}${sequence.next}`,
+    ...(init?.number ? { [init.kind ?? "invoice"]: init.number } : {}),
+  }));
+  const [creditOf, setCreditOf] = React.useState<string | null>(init?.credit?.of ?? null);
+  const [picks, setPicks] = React.useState<Record<string, number>>(init?.credit?.picks ?? {});
+  const [reason, setReason] = React.useState(init?.credit?.reason ?? REASONS[0] ?? "");
+  const [settle, setSettle] = React.useState<Settle>(init?.credit?.settle ?? "next");
+  const [payLink, setPayLink] = React.useState(init?.payLink ?? true);
+  const [split, setSplit] = React.useState<{ on: boolean; count: number; set: (number | null)[] }>(() =>
+    init?.instalments && init.instalments.length > 1
+      ? { count: Math.min(3, init.instalments.length), on: true, set: init.instalments.slice(0, Math.min(3, init.instalments.length) - 1).map((x) => x.amount) }
+      : { count: 2, on: false, set: [] },
+  );
+  const [note, setNote] = React.useState(init?.note ?? "");
   const [snippets, setSnippets] = React.useState(savedSnippets);
-  const [status, setStatus] = React.useState<Status>({ kind: "draft" });
-  const [version, setVersion] = React.useState(1);
+  const [status, setStatus] = React.useState<Status>(init?.status ?? { kind: "draft" });
+  const [version, setVersion] = React.useState(init?.version ?? 1);
   const [scheduleOpen, setScheduleOpen] = React.useState(false);
   const [when, setWhen] = React.useState({ day: addDays(today, 6), time: "09:00" });
   const [pdf, setPdf] = React.useState(false);
   const [sends, setSends] = React.useState(0);
   const timers = React.useRef<ReturnType<typeof setTimeout>[]>([]);
   React.useEffect(() => () => timers.current.forEach(clearTimeout), []);
-  const [issued, setIssued] = React.useState(today);
+  const [issued, setIssued] = React.useState(init?.issued ?? today);
   const [dateOpen, setDateOpen] = React.useState(false);
-  const [terms, setTerms] = React.useState(14);
+  const [terms, setTerms] = React.useState(init?.terms ?? 14);
   const [device, setDevice] = React.useState<Device>("desktop");
   const [hot, setHot] = React.useState<string | null>(null);
   const [toast, setToast] = React.useState<Toast | null>(null);
-  const [vatNumbers, setVatNumbers] = React.useState<Record<string, string>>({});
+  const [vatNumbers, setVatNumbers] = React.useState<Record<string, string>>(() => (init?.vatNumber ? { [init.memberId ?? memberId]: init.vatNumber } : {}));
   const [vatDraft, setVatDraft] = React.useState("");
   const [vatCheck, setVatCheck] = React.useState<"idle" | "checking" | "bad">("idle");
   const [dragging, setDragging] = React.useState<string | null>(null);
@@ -304,6 +389,45 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
     [currency],
   );
 
+  // The invoice as a host keeps it.
+  const doc: InvoiceDocument = {
+    credit: credit && past ? { of: past.number, picks, reason, settle } : undefined,
+    currency,
+    due,
+    instalments: plan.length ? plan : undefined,
+    issued,
+    kind: mode,
+    lines: shownLines.map(draftOf),
+    memberId: member.id,
+    note: note.trim() || undefined,
+    number: number.trim(),
+    payLink: payLink && !credit,
+    regime,
+    status,
+    terms,
+    totals: { discounts: f.discounts, rates: f.rates, subtotal: f.subtotal, total: f.total, vat: f.vat },
+    vatNumber,
+    version,
+  };
+  const docKey = JSON.stringify(doc);
+  // Autosave: half a second after the last edit, and before the screen goes away.
+  const saved = React.useRef<string | null>(null);
+  const pending = React.useRef<(() => void) | null>(null);
+  React.useEffect(() => {
+    if (saved.current === null) saved.current = docKey;
+    if (docKey === saved.current) return;
+    const flush = () => {
+      pending.current = null;
+      saved.current = docKey;
+      const d = JSON.parse(docKey) as InvoiceDocument;
+      if (d.status.kind === "draft") onSaveDraft?.(d);
+    };
+    pending.current = flush;
+    const t = setTimeout(flush, 500);
+    return () => clearTimeout(t);
+  }, [docKey, onSaveDraft, saved, pending]);
+  React.useEffect(() => () => pending.current?.(), [pending]);
+
   const expected = `${seq.prefix}${seq.next}`;
   const numberIssue = !number.trim()
     ? { text: "Needs a number", tone: "bad" as const }
@@ -332,20 +456,22 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
         : planBad
           ? "Fix the instalments"
           : !credit && f.total <= 0
-            ? "The total has to be more than €0"
+            ? `The total has to be more than ${money(0)}`
             : null;
   const send = () => {
     setSends((n) => n + 1);
-    if (status.kind === "sent") return;
+    if (status.kind === "sent") return onSend?.(doc);
     setStatus({ kind: "sent", viewed: false });
     later(2800, () => setStatus((st) => (st.kind === "sent" ? { kind: "sent", viewed: true } : st)));
+    onSend?.({ ...doc, status: { kind: "sent", viewed: false } });
   };
   const unsend = () => {
     setSends((n) => Math.max(0, n - 1));
-    if (sends > 1) return;
+    if (sends > 1) return onSendUndo?.(doc);
     timers.current.forEach(clearTimeout);
     timers.current = [];
     setStatus({ kind: "draft" });
+    onSendUndo?.({ ...doc, status: { kind: "draft" } });
   };
   const correct = () => {
     timers.current.forEach(clearTimeout);
@@ -353,12 +479,19 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
     setVersion((v) => v + 1);
     setSends(0);
     setStatus({ kind: "draft" });
+    onCorrect?.({ ...doc, status: { kind: "draft" }, version: version + 1 });
     refocus();
   };
+  const cancelSchedule = () => {
+    setStatus({ kind: "draft" });
+    onCancelSchedule?.({ ...doc, status: { kind: "draft" } });
+  };
   const schedule = () => {
+    const at: Status = { day: when.day, kind: "scheduled", time: when.time };
     setScheduleOpen(false);
-    setStatus({ day: when.day, kind: "scheduled", time: when.time });
-    say(`Goes out ${longDate(when.day)}, ${when.time}`, () => setStatus({ kind: "draft" }));
+    setStatus(at);
+    say(`Goes out ${longDate(when.day)}, ${when.time}`, cancelSchedule);
+    onSchedule?.({ ...doc, status: at });
     refocus();
   };
   const download = () => {
@@ -458,6 +591,7 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
         setVatCheck("idle");
         setVatDraft("");
         say(`VAT number saved to ${who.name}`);
+        onSaveVatNumber?.(who.id, text);
       },
       reduce ? 0 : 900,
     );
@@ -573,7 +707,7 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
                     ) : null}
                   </ContentSwap>
                   {status.kind === "scheduled" ? (
-                    <Button onClick={() => setStatus({ kind: "draft" })} size="sm" variant="outline">
+                    <Button onClick={cancelSchedule} size="sm" variant="outline">
                       Cancel
                     </Button>
                   ) : (
@@ -1064,7 +1198,7 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
                   </ol>
                   <div className="flex items-center gap-2 text-xs">
                     <span className={cn("mr-auto", planBad ? "text-destructive-foreground" : "text-muted-foreground")}>
-                      {planBad ? "The last instalment has to be more than €0" : `Adds up to ${money(plan.reduce((n, x) => n + x.amount, 0))}`}
+                      {planBad ? `The last instalment has to be more than ${money(0)}` : `Adds up to ${money(plan.reduce((n, x) => n + x.amount, 0))}`}
                     </span>
                     {split.set.length > 0 && (
                       <Button onClick={() => setSplit((x) => ({ ...x, set: [] }))} size="xs" variant="ghost">
@@ -1093,6 +1227,7 @@ export function InvoiceEditor({ currency, seller, members, memberId, catalog, li
                         onSelect={() => {
                           setSnippets((all) => [...all, note.trim()]);
                           say("Saved as a snippet");
+                          onSaveSnippet?.(note.trim());
                         }}
                       >
                         <PlusIcon className="size-3.5" /> Save this note

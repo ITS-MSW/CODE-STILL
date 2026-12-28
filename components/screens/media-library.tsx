@@ -52,15 +52,41 @@ export interface MediaFile {
   tags?: string[];
 }
 
+/** A sidebar entry: a smart folder or one of the locations. */
+export type MediaPlace = "all" | "recent" | "starred" | "trash" | (string & {});
+export type MediaSort = "newest" | "name" | "size";
+export type MediaView = "grid" | "list";
+
 export interface MediaLibraryProps {
   files: MediaFile[];
   locations: string[];
   me: string;
+  /** Which folder opens first. Defaults to all files. */
+  initialFolder?: MediaPlace;
+  initialSort?: MediaSort;
+  initialView?: MediaView;
+  onFolderChange?: (folder: MediaPlace) => void;
+  onSortChange?: (sort: MediaSort) => void;
+  onViewChange?: (view: MediaView) => void;
+  /** Files were dropped or picked; `files` are the new records, `raw` the browser files. */
+  onUpload?: (files: MediaFile[], raw: File[]) => void;
+  /** Files moved to another location (drag, menu, undo). */
+  onMove?: (ids: string[], location: string) => void;
+  onRename?: (id: string, name: string) => void;
+  onStar?: (id: string, starred: boolean) => void;
+  onTagsChange?: (id: string, tags: string[]) => void;
+  /** Files went to Trash, or an undo took back a restore. */
+  onTrash?: (ids: string[]) => void;
+  /** Files came back from Trash, or an undo took back a trash. */
+  onRestore?: (ids: string[]) => void;
+  /** Replaces the preview on Enter and double-click, so a host can open the file's page. Space still previews. */
+  onOpen?: (file: MediaFile) => void;
   className?: string;
 }
 
-type Place = "all" | "recent" | "starred" | "trash" | string;
-type Sort = "newest" | "name" | "size";
+type Place = MediaPlace;
+type Sort = MediaSort;
+type Report = Pick<MediaLibraryProps, "onMove" | "onRename" | "onStar" | "onTagsChange" | "onTrash" | "onRestore">;
 type Item = MediaFile & { trashed?: boolean; progress?: number };
 
 const KINDS: { id: MediaKind; name: string }[] = [
@@ -71,6 +97,31 @@ const KINDS: { id: MediaKind; name: string }[] = [
 ];
 const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} GB` : n >= 1024 ? `${(n / 1024).toFixed(1)} MB` : `${n} KB`);
 const kindOf = (name: string): MediaKind => (/\.(mp4|mov|webm)$/i.test(name) ? "video" : /\.(svg|dwg)$/i.test(name) ? "plan" : /\.(pdf|docx?|txt|xlsx?)$/i.test(name) ? "document" : "photo");
+const plain = ({ progress: _p, trashed: _t, ...f }: Item): MediaFile => f;
+/** The values `o` had for the keys that `patch` sets. */
+const fieldsOf = (o: Item, patch: Partial<Item>) => Object.fromEntries(Object.keys(patch).map((k) => [k, o[k as keyof Item]])) as Partial<Item>;
+const sameTags = (a: string[] = [], b: string[] = []) => a.length === b.length && a.every((t, i) => t === b[i]);
+
+/** Tells a host what changed between two versions of the drive, grouped where it can. */
+function reportChanges(before: Item[], after: Item[], cb: Report) {
+  const was = new Map(before.map((f) => [f.id, f]));
+  const moved = new Map<string, string[]>();
+  const trashed: string[] = [];
+  const restored: string[] = [];
+  for (const f of after) {
+    const old = was.get(f.id);
+    if (!old) continue;
+    if (old.location !== f.location) moved.set(f.location, [...(moved.get(f.location) ?? []), f.id]);
+    if (!!old.trashed !== !!f.trashed) (f.trashed ? trashed : restored).push(f.id);
+    if (old.name !== f.name) cb.onRename?.(f.id, f.name);
+    if (!!old.starred !== !!f.starred) cb.onStar?.(f.id, !!f.starred);
+    if (!sameTags(old.tags, f.tags)) cb.onTagsChange?.(f.id, f.tags ?? []);
+  }
+  for (const [to, ids] of moved) cb.onMove?.(ids, to);
+  if (trashed.length) cb.onTrash?.(trashed);
+  if (restored.length) cb.onRestore?.(restored);
+}
+
 const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName));
 
 /**
@@ -79,13 +130,44 @@ const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isCo
  * location to move them, Space opens a preview, F2 renames, and deleting
  * goes to Trash with Undo. Grid or list, sorted how you like.
  */
-export function MediaLibrary({ files, locations, me, className }: MediaLibraryProps) {
+export function MediaLibrary({
+  files,
+  locations,
+  me,
+  initialFolder = "all",
+  initialSort = "newest",
+  initialView = "grid",
+  onFolderChange,
+  onSortChange,
+  onViewChange,
+  onUpload,
+  onMove,
+  onRename,
+  onStar,
+  onTagsChange,
+  onTrash,
+  onRestore,
+  onOpen,
+  className,
+}: MediaLibraryProps) {
   const [items, setItems] = React.useState<Item[]>(files);
-  const [place, setPlace] = React.useState<Place>("all");
+  const [place, setPlaceState] = React.useState<Place>(initialFolder);
   const [kind, setKind] = React.useState<MediaKind | null>(null);
   const [query, setQuery] = React.useState("");
-  const [sort, setSort] = React.useState<Sort>("newest");
-  const [view, setView] = React.useState<"grid" | "list">("grid");
+  const [sort, setSortState] = React.useState<Sort>(initialSort);
+  const [view, setViewState] = React.useState<MediaView>(initialView);
+  const setPlace = (p: Place) => {
+    setPlaceState(p);
+    if (p !== place) onFolderChange?.(p);
+  };
+  const setSort = (s: Sort) => {
+    setSortState(s);
+    if (s !== sort) onSortChange?.(s);
+  };
+  const setView = (v: MediaView) => {
+    setViewState(v);
+    if (v !== view) onViewChange?.(v);
+  };
   const [cols, setCols] = React.useState(4);
   const [picked, setPicked] = React.useState<string[]>([]);
   const [anchor, setAnchor] = React.useState<string | null>(null);
@@ -129,11 +211,34 @@ export function MediaLibrary({ files, locations, me, className }: MediaLibraryPr
     return () => clearInterval(id);
   }, [uploading]);
 
+  const latest = React.useRef(items);
+  React.useLayoutEffect(() => {
+    latest.current = items;
+  });
+  const report: Report = { onMove, onRename, onRestore, onStar, onTagsChange, onTrash };
+  const commit = (from: Item[], next: Item[]) => {
+    reportChanges(from, next, report);
+    setItems(next);
+  };
   const change = (ids: string[], patch: Partial<Item>, text: string) => {
     const before = items;
-    setItems((all) => all.map((f) => (ids.includes(f.id) ? { ...f, ...patch } : f)));
-    setNotice({ id: nextId(), text, undo: () => setItems(before) });
+    const next = items.map((f) => (ids.includes(f.id) ? { ...f, ...patch } : f));
+    commit(before, next);
+    // Undo puts back only the fields this change touched, so uploads still running keep going.
+    const undo = () => {
+      const now = latest.current;
+      const old = new Map(before.map((f) => [f.id, f]));
+      commit(
+        now,
+        now.map((f) => {
+          const o = old.get(f.id);
+          return o && ids.includes(f.id) ? { ...f, ...fieldsOf(o, patch) } : f;
+        }),
+      );
+    };
+    setNotice({ id: nextId(), text, undo });
   };
+  const openFile = (f: Item) => (onOpen ? onOpen(plain(f)) : setPreview(f.id));
   const these = (id?: string) => (id && !picked.includes(id) ? [id] : picked.length ? picked : focus ? [focus] : []);
   const label = (ids: string[]) => (ids.length === 1 ? items.find((f) => f.id === ids[0])?.name : `${ids.length} files`);
   const trash = (ids: string[]) => {
@@ -163,6 +268,7 @@ export function MediaLibrary({ files, locations, me, className }: MediaLibraryPr
     }));
     if (fresh.length === 0) return;
     setItems((all) => [...fresh, ...all]);
+    onUpload?.(fresh.map(plain), [...list]);
     setNotice({ id: nextId(), text: `Uploading ${fresh.length} ${fresh.length === 1 ? "file" : "files"} to ${to}` });
     if (place === "trash" || place === "starred") setPlace(to);
   };
@@ -393,16 +499,16 @@ export function MediaLibrary({ files, locations, me, className }: MediaLibraryPr
                             aria-selected={picked.includes(f.id)}
                             className="group flex cursor-default flex-col gap-1.5 rounded-xl outline-none"
                             data-id={f.id}
-                            draggable={!f.trashed && f.progress === undefined}
+                            draggable={!f.trashed && (f.progress ?? 1) >= 1}
                             onClick={(event) => select(f.id, event)}
-                            onDoubleClick={() => setPreview(f.id)}
+                            onDoubleClick={() => openFile(f)}
                             onDragStart={(event) => {
                               const ids = picked.includes(f.id) ? picked : [f.id];
                               event.dataTransfer.setData("text/x-media", ids.join(","));
                               event.dataTransfer.effectAllowed = "move";
                             }}
                             onFocus={() => setFocus(f.id)}
-                            onKeyDown={(event) => event.key === "Enter" && setPreview(f.id)}
+                            onKeyDown={(event) => event.key === "Enter" && openFile(f)}
                             role="option"
                             tabIndex={f.id === (focus ?? shown[0]?.id) ? 0 : -1}
                           />
@@ -462,12 +568,12 @@ export function MediaLibrary({ files, locations, me, className }: MediaLibraryPr
                               f.trashed && "text-muted-foreground",
                             )}
                             data-id={f.id}
-                            draggable={!f.trashed && f.progress === undefined}
+                            draggable={!f.trashed && (f.progress ?? 1) >= 1}
                             onClick={(event) => select(f.id, event)}
-                            onDoubleClick={() => setPreview(f.id)}
+                            onDoubleClick={() => openFile(f)}
                             onDragStart={(event) => event.dataTransfer.setData("text/x-media", (picked.includes(f.id) ? picked : [f.id]).join(","))}
                             onFocus={() => setFocus(f.id)}
-                            onKeyDown={(event) => event.key === "Enter" && setPreview(f.id)}
+                            onKeyDown={(event) => event.key === "Enter" && openFile(f)}
                             role="option"
                             tabIndex={f.id === (focus ?? shown[0]?.id) ? 0 : -1}
                           />

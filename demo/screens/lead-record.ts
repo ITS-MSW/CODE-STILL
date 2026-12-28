@@ -1,0 +1,47 @@
+import type { LeadRecordProps } from "@/components/screens/lead-record";
+import { team } from "@/demo/team";
+
+/** Halcyon Bio, a lab team of 14 looking at Canal Studio and Riverside, three days after Christmas 2026. */
+export const leadRecord: Omit<LeadRecordProps, "className"> = {
+  activity: [
+    { at: "2026-12-27T16:05", by: "Salma Idrissi", id: "a1", kind: "email", text: "Sent desk and office pricing for 14 people at Canal Studio" },
+    { at: "2026-12-27T15:40", by: "Salma Idrissi", id: "a2", kind: "call", minutes: 22, outcome: "connected", text: "Wants a closed room for wet-lab paperwork and a phone booth per 5 people" },
+    { at: "2026-12-27T15:41", by: "Salma Idrissi", id: "a3", kind: "stage", text: "Moved to Contacted" },
+    { at: "2026-12-24T11:12", by: "Salma Idrissi", id: "a4", kind: "call", minutes: 0, outcome: "voicemail", text: "Left a message about the tour slots" },
+    { at: "2026-12-22T09:30", by: "Noah Berger", id: "a5", kind: "note", text: "Their lease at Sloterdijk ends March 31. They need to be in before then; parking for 3 cars matters." },
+    { at: "2026-12-21T18:02", by: "Website", id: "a6", kind: "email", text: "Asked about private offices for 12–16 people from March" },
+    { at: "2026-12-21T18:02", by: "Website", id: "a7", kind: "stage", text: "Came in from the website form" },
+  ],
+  currency: "EUR",
+  lead: {
+    contact: { email: "ines.varga@halcyon.bio", name: "Inés Varga", phone: "+31 6 1234 5678", role: "Head of Operations" },
+    created: "2026-12-21",
+    id: "ld-1042",
+    kind: "company",
+    name: "Halcyon Bio",
+    needs: {
+      budget: { max: 6000, min: 4500 },
+      kinds: ["office", "meeting"],
+      locations: ["Canal Studio", "Riverside"],
+      moveIn: "2027-03-01",
+      mustHaves: ["Parking", "Phone booths"],
+      teamSize: 14,
+    },
+    next: { due: "2026-12-29", text: "Book a tour" },
+    owner: "Salma Idrissi",
+    source: "website",
+    stage: "contacted",
+    tags: ["Biotech", "Series A"],
+    value: 5600,
+    website: "halcyon.bio",
+  },
+  locations: [
+    { city: "Casablanca", free: 14, name: "Atlas House" },
+    { city: "Lisbon", free: 6, name: "Riverside" },
+    { city: "Amsterdam", free: 22, name: "Canal Studio" },
+  ],
+  me: "Salma Idrissi",
+  mustHaveOptions: ["Parking", "Phone booths", "24/7 access", "Lockers", "Bike storage", "Natural light", "Showers"],
+  owners: team.map((p) => p.name),
+  today: "2026-12-28",
+};

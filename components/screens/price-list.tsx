@@ -1,8 +1,22 @@
 "use client";
 
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
+import { Button } from "@/components/base/button";
+import { Checkbox } from "@/components/base/checkbox";
+import { ContentSwap } from "@/components/base/content-swap";
+import { Field, FieldLabel } from "@/components/base/field";
+import { PlusIcon, Trash2Icon, XIcon } from "@/components/base/icons";
+import { Input } from "@/components/base/input";
+import { Kbd } from "@/components/base/kbd";
+import { MoneyInput } from "@/components/base/money-input";
+import { NumberInput } from "@/components/base/number-input";
+import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
+import { Slider } from "@/components/base/slider";
+import { Switch } from "@/components/base/switch";
 import { StatusDot, StatusPill, type StatusTone } from "@/components/base/status-pill";
 import { DataView, type DataViewColumn, DataViewHighlight, type DataViewState } from "@/components/blocks/data-view";
+import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 /* ------------------------------------------------------------------ */
@@ -70,6 +84,14 @@ export interface PriceListProps {
   initialState?: Partial<DataViewState>;
   /** Filters, sort, grouping, columns, density or layout changed. */
   onStateChange?: (state: DataViewState) => void;
+  /** The product open in the side panel at first. */
+  initialProductId?: string | null;
+  /** The side panel opened on a product ("new" for a new one) or closed (null). */
+  onOpenChange?: (id: string | null) => void;
+  /** A new product was saved. Its id is made here; contracts and use start at 0. */
+  onCreate?: (product: PriceListProduct) => void;
+  /** A product's changes were saved: the whole product as it now stands. */
+  onUpdate?: (product: PriceListProduct) => void;
   className?: string;
 }
 
@@ -124,6 +146,26 @@ export function priceListUnitPrice(p: Pick<PriceListProduct, "price" | "tiers" |
   return { price: round(ladder[tier].price * share), tier };
 }
 
+/** The units and cycles each kind can take, the first being where a new one starts. */
+const UNITS_FOR: Record<PriceListKind, PriceListUnit[]> = { addon: ["month", "item"], oneoff: ["item"], plan: ["seat-month", "month", "item"], room: ["hour", "day"] };
+const CYCLES_FOR: Record<PriceListKind, PriceListCycle[]> = { addon: ["monthly", "yearly"], oneoff: ["once"], plan: ["monthly", "yearly"], room: ["usage"] };
+const VAT_RATES = [0, 9, 21];
+/** Volume pricing fits units counted in more than ones. */
+const tiered = (p: Pick<PriceListProduct, "unit" | "kind">) => p.kind !== "room" && (p.unit === "seat-month" || p.unit === "item");
+const NEW = "new";
+
+/** What is wrong with a draft, by field; tiers by their place in the list. */
+function problemsOf(d: PriceListProduct) {
+  const tiers: Record<number, string> = {};
+  const list = d.tiers ?? [];
+  list.forEach((t, i) => {
+    const prev = i === 0 ? { from: 1, price: d.price } : list[i - 1];
+    if (t.from <= prev.from) tiers[i] = `From ${prev.from + 1} up`;
+    else if (t.price >= prev.price) tiers[i] = "Lower than the step before";
+  });
+  return { locations: d.locations.length === 0, name: d.name.trim() === "", tiers };
+}
+
 /** What a product brings in a month at list price, from what is in use. */
 const monthly = (p: PriceListProduct) => (p.archived ? 0 : p.cycle === "monthly" ? p.price * p.sold : p.cycle === "yearly" ? (p.price * p.sold) / 12 : 0);
 
@@ -136,13 +178,55 @@ const monthly = (p: PriceListProduct) => (p.archived ? 0 : p.cycle === "monthly"
  * costs, how it bills, where it is sold and how many contracts use it.
  * Data comes in as props; every change goes out through callbacks.
  */
-export function PriceList({ products, locations, currency, today, initialState, onStateChange, className }: PriceListProps) {
+export function PriceList({ products, locations, currency, today, initialState, onStateChange, initialProductId = null, onOpenChange, onCreate, onUpdate, className }: PriceListProps) {
   const [list, setList] = React.useState<readonly PriceListProduct[]>(products);
   const [seen, setSeen] = React.useState(products);
   if (seen !== products) {
     setSeen(products);
     setList(products);
   }
+  const reduce = useReducedMotion();
+  const root = React.useRef<HTMLDivElement>(null);
+  const [openId, setOpenId] = React.useState<string | null>(initialProductId);
+  const opened = openId === NEW ? null : list.find((p) => p.id === openId);
+  /* The panel says when its draft has changes; leaving it then asks first, and goes where it was asked to after a discard. */
+  const [dirty, setDirty] = React.useState(false);
+  const [leaving, setLeaving] = React.useState<{ to: string | null } | null>(null);
+  const open = (id: string | null) => {
+    setLeaving(null);
+    if (id === openId) return;
+    setDirty(false);
+    setOpenId(id);
+    onOpenChange?.(id);
+    if (id === null) requestAnimationFrame(() => root.current?.querySelector<HTMLElement>("[data-slot=data-view]")?.focus({ preventScroll: true }));
+  };
+  const request = (id: string | null) => {
+    if (openId !== null && dirty && id !== openId) setLeaving({ to: id });
+    else open(id);
+  };
+
+  const [toast, setToast] = React.useState<{ id: number; text: string; undo?: () => void } | null>(null);
+  const say = (text: string, undo?: () => void) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo }));
+  React.useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(t);
+  }, [toast]);
+  const [picking, setPicking] = React.useState(false);
+
+  const save = (p: PriceListProduct) => {
+    if (openId === NEW) {
+      const made = { ...p, contracts: 0, id: `prod-${Math.random().toString(36).slice(2, 8)}`, sold: 0 };
+      setList((all) => [...all, made]);
+      onCreate?.(made);
+      say(`${made.name} added`);
+    } else {
+      setList((all) => all.map((x) => (x.id === p.id ? p : x)));
+      onUpdate?.(p);
+      say(`${p.name} saved`);
+    }
+    open(null);
+  };
 
   const money = React.useMemo(() => {
     const whole = new Intl.NumberFormat("en-IE", { currency, maximumFractionDigits: 0, style: "currency" });
@@ -286,11 +370,33 @@ export function PriceList({ products, locations, currency, today, initialState, 
     { label: "Archived", value: String(list.length - live.length) },
   ];
 
+  const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const t = e.target instanceof HTMLElement ? e.target : null;
+    if (!t || t.closest("input, textarea, [contenteditable], [data-editor], [role=dialog], [role=menu]") || e.defaultPrevented) return;
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && toast?.undo) {
+      e.preventDefault();
+      toast.undo();
+      setToast(null);
+      return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "n" || e.key === "N") {
+      e.preventDefault();
+      request(NEW);
+    }
+  };
+
   return (
-    <div className={cn("relative flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-background outline-none", className)} tabIndex={-1}>
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
+    <div className={cn("relative flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-background outline-none", className)} onKeyDown={onKey} ref={root} tabIndex={-1}>
       <header className="flex flex-col gap-4 border-b p-5">
         <div className="flex items-center gap-3">
           <h1 className="mr-auto text-balance font-semibold text-lg tracking-tight">Price list</h1>
+          <Button onClick={() => request(NEW)} size="sm">
+            <PlusIcon className="size-3.5" />
+            New product
+            <Kbd className="bg-primary-foreground/15 text-primary-foreground max-sm:hidden">N</Kbd>
+          </Button>
         </div>
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {figures.map((f) => (
@@ -312,11 +418,437 @@ export function PriceList({ products, locations, currency, today, initialState, 
         layouts={LAYOUTS}
         list={LIST}
         noun={NOUN}
+        onOpen={(p) => request(p.id)}
+        onSelectionChange={(ids) => setPicking(ids.length > 0)}
         onStateChange={onStateChange}
         quickFilter="kind"
         rows={list}
         summary={(rows) => `${money(Math.round(rows.reduce((n, p) => n + monthly(p), 0)))} a month`}
       />
+
+      <AnimatePresence>
+        {openId !== null && (openId === NEW || opened) && (
+          <motion.aside
+            animate={{ opacity: 1, x: 0 }}
+            aria-label={opened ? opened.name : "New product"}
+            className="absolute inset-y-2 right-2 z-30 flex w-[27rem] flex-col overflow-hidden rounded-xl border bg-popover shadow-lg max-sm:left-2 max-sm:w-auto"
+            data-editor=""
+            exit={{ opacity: 0, transition: { duration: duration.fast }, x: reduce ? 0 : 16 }}
+            initial={reduce ? { opacity: 0 } : { opacity: 0, x: 16 }}
+            key={openId}
+            transition={{ duration: duration.slow, ease: ease.out }}
+          >
+            <Editor
+              asking={leaving !== null}
+              currency={currency}
+              locations={locations}
+              money={money}
+              onDirty={setDirty}
+              onDiscard={() => open(leaving ? leaving.to : null)}
+              onKeep={() => setLeaving(null)}
+              onLeave={() => request(null)}
+              onSave={save}
+              start={opened ?? blank(locations)}
+            />
+          </motion.aside>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            animate={{ opacity: 1, y: 0 }}
+            className={cn("absolute left-3 z-40 flex max-w-[calc(100%-1.5rem)] items-center gap-3 rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md", picking ? "bottom-28" : "bottom-12")}
+            exit={{ opacity: 0, transition: { duration: duration.fast }, y: 6 }}
+            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6 }}
+            key={toast.id}
+            role="status"
+            transition={{ duration: duration.base, ease: ease.out }}
+          >
+            <span className="max-w-72 truncate">{toast.text}</span>
+            {toast.undo && (
+              <button
+                className="focus-ring flex shrink-0 items-center gap-1.5 rounded font-medium text-primary hover:underline"
+                onClick={() => {
+                  toast.undo?.();
+                  setToast(null);
+                }}
+                type="button"
+              >
+                Undo <Kbd className="max-sm:hidden">⌘Z</Kbd>
+              </button>
+            )}
+            <button aria-label="Dismiss" className="focus-ring shrink-0 rounded text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
+              <XIcon className="size-3" variant="stroke" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+const blank = (locations: readonly string[]): PriceListProduct => ({ contracts: 0, cycle: "monthly", id: "", kind: "plan", locations: [...locations], name: "", price: 0, sold: 0, unit: "seat-month", vat: 21 });
+
+/* ------------------------------------------------------------------ */
+/* Editor                                                              */
+/* ------------------------------------------------------------------ */
+
+type EditorTab = "details" | "pricing";
+
+interface EditorProps {
+  start: PriceListProduct;
+  locations: readonly string[];
+  currency: string;
+  money: (n: number) => string;
+  onSave: (p: PriceListProduct) => void;
+  /** Close, asking first when there are changes. */
+  onLeave: () => void;
+  onDirty: (dirty: boolean) => void;
+  /** Whether "Discard changes?" shows. */
+  asking: boolean;
+  onKeep: () => void;
+  onDiscard: () => void;
+}
+
+/** One product's details and prices, kept as a draft until saved. Leaving with changes asks first. */
+function Editor({ start, locations, currency, money, onSave, onLeave, onDirty, asking, onKeep, onDiscard }: EditorProps) {
+  const isNew = start.id === "";
+  const [draft, setDraft] = React.useState(start);
+  const [tab, setTab] = React.useState<EditorTab>("details");
+  const dirty = JSON.stringify(draft) !== JSON.stringify(start);
+  React.useEffect(() => onDirty(dirty), [dirty, onDirty]);
+  const problems = problemsOf(draft);
+  const valid = !problems.name && !problems.locations && Object.keys(problems.tiers).length === 0;
+  const set = (patch: Partial<PriceListProduct>) => {
+    setDraft((d) => ({ ...d, ...patch }));
+    if (asking) onKeep();
+  };
+  const save = () => {
+    if (!valid) {
+      setTab(problems.name || problems.locations ? "details" : "pricing");
+      return;
+    }
+    if (!dirty) return onDiscard();
+    const overrides = Object.fromEntries(Object.entries(draft.overrides ?? {}).filter(([l]) => draft.locations.includes(l)));
+    const tiers = draft.tiers?.toSorted((a, b) => a.from - b.from);
+    onSave({ ...draft, name: draft.name.trim(), overrides: Object.keys(overrides).length ? overrides : undefined, tiers: tiers?.length ? tiers : undefined });
+  };
+  const close = onLeave;
+  /** Focus lands in the panel so its keys work: on the name for a new product. */
+  const land = React.useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const first = el.querySelector<HTMLElement>("[data-first]");
+    (first ?? el).focus({ preventScroll: true });
+  }, []);
+
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      if (asking) onKeep();
+      else close();
+    } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      e.stopPropagation();
+      save();
+    }
+  };
+
+  const kind = (k: PriceListKind) => {
+    const units = UNITS_FOR[k];
+    const cycles = CYCLES_FOR[k];
+    const unit = units.includes(draft.unit) ? draft.unit : units[0];
+    set({ cycle: cycles.includes(draft.cycle) ? draft.cycle : cycles[0], dayRate: k === "room" ? draft.dayRate : undefined, kind: k, tiers: tiered({ kind: k, unit }) ? draft.tiers : undefined, unit });
+  };
+
+  return (
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Escape and ⌘↵ for the panel
+    <div className="flex min-h-0 flex-1 flex-col outline-none" onKeyDown={onKey} ref={land} tabIndex={-1}>
+      <div className="flex items-center gap-2 border-b px-4 py-2.5">
+        <StatusDot tone={PRICE_LIST_KINDS[draft.kind].tone} />
+        <h2 className="min-w-0 flex-1 truncate font-semibold text-sm">{draft.name.trim() || (isNew ? "New product" : start.name)}</h2>
+        <Button aria-label="Close" onClick={close} size="icon-xs" variant="ghost">
+          <XIcon className="size-3.5" variant="stroke" />
+        </Button>
+      </div>
+      <div className="border-b px-4 py-2">
+        <SegmentedControl aria-label="Section" onValueChange={(v) => v && setTab(v as EditorTab)} value={tab}>
+          <SegmentedControlItem size="sm" value="details">
+            Details
+            {(problems.name || problems.locations) && <StatusDot tone="red" />}
+          </SegmentedControlItem>
+          <SegmentedControlItem size="sm" value="pricing">
+            Pricing
+            {Object.keys(problems.tiers).length > 0 && <StatusDot tone="red" />}
+          </SegmentedControlItem>
+        </SegmentedControl>
+      </div>
+
+      <ContentSwap className="min-h-0 flex-1 overflow-y-auto" id={tab}>
+        {tab === "details" ? (
+          <Details draft={draft} isNew={isNew} kind={kind} locations={locations} problems={problems} set={set} />
+        ) : (
+          <Pricing currency={currency} draft={draft} money={money} problems={problems} set={set} />
+        )}
+      </ContentSwap>
+
+      <div className="flex items-center gap-2 border-t px-4 py-2.5">
+        <ContentSwap className="flex min-w-0 flex-1 items-center gap-2" id={asking ? "ask" : "edit"}>
+          {asking ? (
+            <>
+              <span className="mr-auto truncate text-sm">Discard changes?</span>
+              <Button onClick={onKeep} size="sm" variant="ghost">
+                Keep editing
+              </Button>
+              <Button onClick={onDiscard} size="sm" variant="destructive-outline">
+                Discard
+              </Button>
+            </>
+          ) : (
+            <>
+              <span className="mr-auto flex items-center gap-1.5 text-muted-foreground text-xs">{dirty && <StatusDot tone="amber" />}{dirty ? "Unsaved" : ""}</span>
+              <Button onClick={close} size="sm" variant="ghost">
+                Cancel
+              </Button>
+              <Button disabled={!dirty && !isNew} onClick={save} size="sm">
+                {isNew ? "Add product" : "Save"}
+                <Kbd className="bg-primary-foreground/15 text-primary-foreground max-sm:hidden">⌘↵</Kbd>
+              </Button>
+            </>
+          )}
+        </ContentSwap>
+      </div>
+    </div>
+  );
+}
+
+type Problems = ReturnType<typeof problemsOf>;
+type SetDraft = (patch: Partial<PriceListProduct>) => void;
+
+function Details({ draft, isNew, kind, locations, problems, set }: { draft: PriceListProduct; isNew: boolean; kind: (k: PriceListKind) => void; locations: readonly string[]; problems: Problems; set: SetDraft }) {
+  const units = UNITS_FOR[draft.kind];
+  const cycles = CYCLES_FOR[draft.kind];
+  return (
+    <div className="flex flex-col gap-5 p-4">
+      <Field>
+        <FieldLabel>Name</FieldLabel>
+        <Input aria-invalid={problems.name && draft.name !== "" ? true : undefined} data-first={isNew ? "" : undefined} onChange={(e) => set({ name: e.target.value })} placeholder="Dedicated desk" value={draft.name} />
+      </Field>
+      <Row label="Kind">
+        <SegmentedControl aria-label="Kind" onValueChange={(v) => v && kind(v as PriceListKind)} value={draft.kind}>
+          {KIND_ORDER.map((k) => (
+            <SegmentedControlItem key={k} size="sm" value={k}>
+              {PRICE_LIST_KINDS[k].label}
+            </SegmentedControlItem>
+          ))}
+        </SegmentedControl>
+      </Row>
+      {units.length > 1 && (
+        <Row label="Priced">
+          <SegmentedControl aria-label="Priced" onValueChange={(v) => v && set({ tiers: tiered({ kind: draft.kind, unit: v as PriceListUnit }) ? draft.tiers : undefined, unit: v as PriceListUnit })} value={draft.unit}>
+            {units.map((u) => (
+              <SegmentedControlItem key={u} size="sm" value={u}>
+                {PRICE_LIST_UNITS[u].label}
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
+        </Row>
+      )}
+      {cycles.length > 1 && (
+        <Row label="Billing">
+          <SegmentedControl aria-label="Billing" onValueChange={(v) => v && set({ cycle: v as PriceListCycle })} value={draft.cycle}>
+            {cycles.map((c) => (
+              <SegmentedControlItem key={c} size="sm" value={c}>
+                {PRICE_LIST_CYCLES[c]}
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
+        </Row>
+      )}
+      <Row label="VAT">
+        <SegmentedControl aria-label="VAT" onValueChange={(v) => v && set({ vat: Number(v) })} value={String(draft.vat)}>
+          {[...new Set([...VAT_RATES, draft.vat])].toSorted((a, b) => a - b).map((r) => (
+            <SegmentedControlItem key={r} size="sm" value={String(r)}>
+              {r}%
+            </SegmentedControlItem>
+          ))}
+        </SegmentedControl>
+      </Row>
+      <fieldset className="flex flex-col gap-2">
+        <legend className={cn("mb-2 font-medium text-sm", problems.locations && "text-destructive")}>Sold at</legend>
+        {locations.map((l) => {
+          const on = draft.locations.includes(l);
+          return (
+            // oxlint-disable-next-line jsx-a11y/label-has-associated-control -- the checkbox inside is the control
+            <label className="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-md text-sm" key={l}>
+              <Checkbox checked={on} onCheckedChange={(next) => set({ locations: next === true ? locations.filter((x) => x === l || draft.locations.includes(x)) : draft.locations.filter((x) => x !== l) })} />
+              <span className="min-w-0 truncate" title={l}>
+                {l}
+              </span>
+            </label>
+          );
+        })}
+      </fieldset>
+    </div>
+  );
+}
+
+/** A label beside its control, wrapping under it when the panel is narrow. */
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="font-medium text-sm">{label}</span>
+      <div className="scrollbar-none -mx-1 overflow-x-auto overflow-y-hidden px-1">{children}</div>
+    </div>
+  );
+}
+
+function Pricing({ draft, currency, money, problems, set }: { draft: PriceListProduct; currency: string; money: (n: number) => string; problems: Problems; set: SetDraft }) {
+  const unit = PRICE_LIST_UNITS[draft.unit];
+  const tiers = draft.tiers ?? [];
+  const canTier = tiered(draft);
+  const ladder = [{ from: 1, price: draft.price }, ...tiers];
+  const top = ladder[ladder.length - 1].from;
+  const span = Math.max(40, top + 15);
+  const [sample, setSample] = React.useState(() => Math.min(span, Math.max(12, tiers[0]?.from ?? 12)));
+  const at = Math.min(sample, span);
+  const { price: each, tier } = priceListUnitPrice(draft, at);
+  const setTier = (i: number, patch: Partial<PriceListTier>) => set({ tiers: tiers.map((t, j) => (j === i ? { ...t, ...patch } : t)) });
+  const addTier = () => {
+    const last = ladder[ladder.length - 1];
+    set({ tiers: [...tiers, { from: last.from === 1 ? 10 : last.from + 15, price: Math.max(0, Math.round(last.price * 0.92)) }] });
+  };
+  const sold = draft.locations;
+
+  return (
+    <div className="flex flex-col gap-6 p-4">
+      <div className={cn("grid gap-3", draft.kind === "room" && "grid-cols-2")}>
+        <Field>
+          <FieldLabel>{draft.kind === "room" ? unit.label : `Price · ${unit.label.toLowerCase()}`}</FieldLabel>
+          <MoneyInput aria-label="Price" currency={currency} min={0} onValueChange={(v) => set({ price: v ?? 0 })} value={draft.price} />
+        </Field>
+        {draft.kind === "room" && draft.unit === "hour" && (
+          <Field>
+            <FieldLabel>Per day</FieldLabel>
+            <MoneyInput aria-label="Price per day" currency={currency} min={0} onValueChange={(v) => set({ dayRate: v ?? undefined })} value={draft.dayRate ?? null} />
+          </Field>
+        )}
+      </div>
+
+      {canTier && (
+        <section className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-3">
+            <span className="font-medium text-sm">Volume pricing</span>
+            <Switch aria-label="Volume pricing" checked={tiers.length > 0} onCheckedChange={(on) => (on ? addTier() : set({ tiers: undefined }))} />
+          </div>
+          <AnimatePresence initial={false}>
+            {tiers.length > 0 && (
+              <motion.div animate={{ height: "auto", opacity: 1 }} className="overflow-hidden" exit={{ height: 0, opacity: 0 }} initial={{ height: 0, opacity: 0 }} transition={{ duration: duration.base, ease: ease.out }}>
+                <div className="flex flex-col gap-3 pt-0.5">
+                  <ol className="flex flex-col gap-1.5">
+                    {ladder.map((t, i) => {
+                      const next = ladder[i + 1];
+                      const range = next ? (next.from - 1 > t.from ? `${t.from}–${next.from - 1}` : `${t.from}`) : `${t.from}+`;
+                      const problem = i > 0 ? problems.tiers[i - 1] : undefined;
+                      return (
+                        <li className={cn("grid grid-cols-[5.5rem_1fr_1.5rem] items-start gap-2 rounded-lg p-1 transition-colors duration-(--duration-fast)", i === tier && "bg-accent")} key={i === 0 ? "base" : `t${i}-${tiers.length}`}>
+                          {i === 0 ? (
+                            <span className="flex h-7 items-center px-1 text-sm tabular-nums">{range}</span>
+                          ) : (
+                            <NumberInput aria-label={`Tier ${i + 1} starts at`} max={100_000} min={2} onValueChange={(v) => v !== null && setTier(i - 1, { from: Math.round(v) })} value={t.from} />
+                          )}
+                          <div className="flex min-w-0 flex-col gap-1">
+                            {i === 0 ? (
+                              <span className="flex h-7 items-center text-muted-foreground text-sm tabular-nums">{money(draft.price)}</span>
+                            ) : (
+                              <MoneyInput aria-label={`Tier ${i + 1} price`} currency={currency} min={0} onValueChange={(v) => setTier(i - 1, { price: v ?? 0 })} value={t.price} />
+                            )}
+                            {problem && <span className="text-destructive text-xs">{problem}</span>}
+                            {i > 0 && !next && <span className="sr-only">{range}</span>}
+                          </div>
+                          {i > 0 && (
+                            <Button aria-label={`Remove tier ${i + 1}`} onClick={() => set({ tiers: tiers.filter((_, j) => j !== i - 1).length ? tiers.filter((_, j) => j !== i - 1) : undefined })} size="icon-xs" variant="ghost">
+                              <Trash2Icon className="size-3.5" />
+                            </Button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  <Button className="self-start" onClick={addTier} size="xs" variant="ghost">
+                    <PlusIcon className="size-3" /> Step
+                  </Button>
+                  <TierRuler ladder={ladder} money={money} span={span} tier={tier} />
+                  <Slider aria-label={`Example ${unit.other}`} bubble format={{ maximumFractionDigits: 0 }} max={span} min={1} onValueChange={(v) => setSample(typeof v === "number" ? v : v[0])} step={1} value={at} />
+                  <p className="text-sm tabular-nums">
+                    {plural(at, unit.one, unit.other)} × {money(each)} = <span className="font-semibold">{money(round(at * each))}</span>
+                    {draft.cycle === "monthly" ? <span className="text-muted-foreground"> a month</span> : draft.cycle === "yearly" ? <span className="text-muted-foreground"> a year</span> : null}
+                  </p>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </section>
+      )}
+
+      {sold.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <span className="font-medium text-sm">Price by location</span>
+          <ul className="flex flex-col gap-1.5">
+            {sold.map((l) => {
+              const own = draft.overrides?.[l];
+              const diff = own !== undefined && draft.price > 0 ? Math.round(((own - draft.price) / draft.price) * 100) : null;
+              return (
+                <li className="grid grid-cols-[minmax(0,1fr)_8.5rem_3rem] items-center gap-2" key={l}>
+                  <span className="truncate text-sm" title={l}>
+                    {l}
+                  </span>
+                  <MoneyInput
+                    aria-label={`Price at ${l}`}
+                    currency={currency}
+                    min={0}
+                    onValueChange={(v) => {
+                      const rest = { ...draft.overrides };
+                      delete rest[l];
+                      set({ overrides: v === null ? (Object.keys(rest).length ? rest : undefined) : { ...rest, [l]: v } });
+                    }}
+                    value={own ?? null}
+                  />
+                  <span className={cn("text-right text-xs tabular-nums", diff === null ? "text-muted-foreground" : diff > 0 ? "text-warning-foreground" : "text-success")}>{diff === null ? "List" : `${diff > 0 ? "+" : ""}${diff}%`}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The tiers as one bar, each step as wide as the quantities it covers, so
+ * the example slider under it lands on the step it prices.
+ */
+function TierRuler({ ladder, span, tier, money }: { ladder: PriceListTier[]; span: number; tier: number; money: (n: number) => string }) {
+  return (
+    <div aria-hidden className="flex h-9 w-full gap-0.5">
+      {ladder.map((t, i) => {
+        const end = Math.min(span, (ladder[i + 1]?.from ?? span + 1) - 1);
+        const width = Math.max(0, end - t.from + 1);
+        if (width === 0) return null;
+        const on = i === tier;
+        return (
+          <div
+            className={cn("flex min-w-0 flex-col justify-center rounded-md border px-1.5 transition-colors duration-(--duration-fast)", on ? "border-primary/40 bg-primary/10 text-foreground" : "border-transparent bg-muted text-muted-foreground")}
+            key={t.from}
+            style={{ flexGrow: width, flexBasis: 0 }}
+            title={`${t.from}${ladder[i + 1] ? `–${ladder[i + 1].from - 1}` : "+"}`}
+          >
+            <span className="truncate text-2xs tabular-nums">{money(t.price)}</span>
+            <span className="truncate text-2xs tabular-nums opacity-70">{ladder[i + 1] ? `${t.from}–${ladder[i + 1].from - 1}` : `${t.from}+`}</span>
+          </div>
+        );
+      })}
     </div>
   );
 }

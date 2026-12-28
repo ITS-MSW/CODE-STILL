@@ -100,6 +100,32 @@ export interface DocEditorProps {
   comments: DocComment[];
   /** Saved versions, newest first. The first is the current one. */
   versions: DocVersion[];
+  /** A stored body (HTML) to open in place of `content`. */
+  initialContent?: string;
+  /** A stored title to open in place of `title`. */
+  initialTitle?: string;
+  /** A stored status to open in place of `status`. */
+  initialStatus?: DocStatus;
+  /** Stored comments to open in place of `comments`. */
+  initialComments?: DocComment[];
+  /** Whether anyone at the company can open it by link. Defaults to on. */
+  initialLinkShared?: boolean;
+  /** The body as HTML, once typing settles, after a restore or undo, and on unmount if unsent. */
+  onChange?: (html: string) => void;
+  /** The title, once typing settles (and on unmount if unsent). */
+  onTitleChange?: (title: string) => void;
+  /** The status was picked from its menu. */
+  onStatusChange?: (status: DocStatus) => void;
+  /** A new comment was posted. Its anchor arrives with the next `onChange`. */
+  onComment?: (comment: DocComment) => void;
+  /** Someone replied in a thread. */
+  onReply?: (commentId: string, reply: DocComment["replies"][number]) => void;
+  /** A thread was resolved, or `false` when the resolve was undone. */
+  onResolve?: (commentId: string, resolved: boolean) => void;
+  /** The people list or link setting changed: invite, role, remove, link switch. */
+  onAccessChange?: (access: DocEditorProps["access"], linkShared: boolean) => void;
+  /** A saved version was restored, or the one before when the restore was undone. */
+  onRestoreVersion?: (versionId: string | undefined) => void;
   className?: string;
 }
 
@@ -344,11 +370,39 @@ const filterBlocks = (query: string) => BLOCKS.filter((b) => [b.name.toLowerCase
 
 const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName));
 
-function Editor({ title: initialTitle, content, path, status: initialStatus, me, editedAt, viewers, access: initialAccess, comments: initialComments, versions, className }: DocEditorProps) {
+function Editor({
+  title: titleProp,
+  content: contentProp,
+  path,
+  status: statusProp,
+  me,
+  editedAt,
+  viewers,
+  access: initialAccess,
+  comments: commentsProp,
+  versions,
+  initialContent,
+  initialTitle,
+  initialStatus,
+  initialComments,
+  initialLinkShared = true,
+  onChange,
+  onTitleChange,
+  onStatusChange,
+  onComment,
+  onReply,
+  onResolve,
+  onAccessChange,
+  onRestoreVersion,
+  className,
+}: DocEditorProps) {
   const reduce = useReducedMotion();
-  const [title, setTitle] = React.useState(initialTitle);
-  const [status, setStatus] = React.useState(initialStatus);
+  const content = initialContent ?? contentProp;
+  const [title, setTitle] = React.useState(initialTitle ?? titleProp);
+  const [status, setStatus] = React.useState(initialStatus ?? statusProp);
   const [saved, setSaved] = React.useState(true);
+  // Bumped on every edit, so saving waits until typing stops.
+  const [edits, setEdits] = React.useState(0);
   const [side, setSide] = React.useState<Side | null>("outline");
   const [sideOpened, setSideOpened] = React.useState(false);
   const [focusMode, setFocusMode] = React.useState(false);
@@ -357,14 +411,14 @@ function Editor({ title: initialTitle, content, path, status: initialStatus, me,
   const [pick, setPick] = React.useState(0);
   const [bubble, setBubble] = React.useState<{ x: number; y: number } | null>(null);
   const [linking, setLinking] = React.useState<string | null>(null);
-  const [comments, setComments] = React.useState(initialComments);
+  const [comments, setComments] = React.useState(initialComments ?? commentsProp);
   const [thread, setThread] = React.useState<string | null>(null);
   const [showResolved, setShowResolved] = React.useState(false);
   const [find, setFind] = React.useState<{ query: string; replace: string; index: number; replacing: boolean } | null>(null);
   const [notice, setNotice] = React.useState<{ id: number; text: string; undo?: () => void } | null>(null);
   const [access, setAccess] = React.useState(initialAccess);
   const [invite, setInvite] = React.useState("");
-  const [linkShared, setLinkShared] = React.useState(true);
+  const [linkShared, setLinkShared] = React.useState(initialLinkShared);
   const [copied, setCopied] = React.useState(false);
   const [progress, setProgress] = React.useState(0);
   const [version, setVersion] = React.useState(versions[0]?.id);
@@ -374,6 +428,9 @@ function Editor({ title: initialTitle, content, path, status: initialStatus, me,
   const scroller = React.useRef<HTMLDivElement>(null);
   const bubbleRef = React.useRef<HTMLDivElement>(null);
   const findInput = React.useRef<HTMLInputElement>(null);
+
+  // What changed since the host last heard; sent when typing settles.
+  const unsent = React.useRef<{ body: boolean; title: string | null }>({ body: false, title: null });
 
   const say = (text: string, undo?: () => void) => setNotice({ id: ++ids.current, text, undo });
 
@@ -452,7 +509,9 @@ function Editor({ title: initialTitle, content, path, status: initialStatus, me,
     },
     onSelectionUpdate: ({ editor: e }) => watch(e),
     onUpdate: ({ editor: e }) => {
+      unsent.current.body = true;
       setSaved(false);
+      setEdits((n) => n + 1);
       watch(e);
     },
   });
@@ -460,6 +519,26 @@ function Editor({ title: initialTitle, content, path, status: initialStatus, me,
   React.useLayoutEffect(() => {
     editorRef.current = editor;
   });
+
+  /* ----- telling a host ----- */
+  const hooks = React.useRef({ onChange, onTitleChange });
+  React.useLayoutEffect(() => {
+    hooks.current = { onChange, onTitleChange };
+  });
+  const send = React.useCallback(() => {
+    const u = unsent.current;
+    const e = editorRef.current;
+    if (u.body && e && !e.isDestroyed) hooks.current.onChange?.(e.getHTML());
+    if (u.title !== null) hooks.current.onTitleChange?.(u.title);
+    unsent.current = { body: false, title: null };
+  }, []);
+  // Content set without an update event (restore, undo) is sent straight away.
+  const sendBody = () => {
+    unsent.current.body = true;
+    send();
+  };
+  // Layout cleanup runs before Tiptap tears the editor down.
+  React.useLayoutEffect(() => send, [send]);
 
   function watch(e: TiptapEditor) {
     const { $from, empty, from, to } = e.state.selection;
@@ -492,12 +571,15 @@ function Editor({ title: initialTitle, content, path, status: initialStatus, me,
     });
   }
 
-  // Pretend to save a moment after typing stops.
+  // Save a moment after typing stops.
   React.useEffect(() => {
-    if (saved) return;
-    const id = setTimeout(() => setSaved(true), 900);
+    if (saved || !edits) return;
+    const id = setTimeout(() => {
+      setSaved(true);
+      send();
+    }, 900);
     return () => clearTimeout(id);
-  }, [saved]);
+  }, [saved, edits, send]);
 
   React.useEffect(() => {
     if (!notice) return;
@@ -605,7 +687,9 @@ function Editor({ title: initialTitle, content, path, status: initialStatus, me,
 
   const saveComment = (id: string, text: string) => {
     if (!text.trim()) return;
-    setComments((list) => list.map((c) => (c.id === id ? { ...c, text: text.trim() } : c)));
+    const c = comments.find((x) => x.id === id);
+    setComments((list) => list.map((x) => (x.id === id ? { ...x, text: text.trim() } : x)));
+    if (c) onComment?.({ ...c, text: text.trim() });
   };
 
   const cancelComment = (id: string) => {
@@ -616,7 +700,9 @@ function Editor({ title: initialTitle, content, path, status: initialStatus, me,
 
   const reply = (id: string, text: string) => {
     if (!text.trim()) return;
-    setComments((list) => list.map((c) => (c.id === id ? { ...c, replies: [...c.replies, { at: "now", author: me, text: text.trim() }] } : c)));
+    const r = { at: "now", author: me, text: text.trim() };
+    setComments((list) => list.map((c) => (c.id === id ? { ...c, replies: [...c.replies, r] } : c)));
+    onReply?.(id, r);
   };
 
   const resolve = (id: string) => {
@@ -624,9 +710,12 @@ function Editor({ title: initialTitle, content, path, status: initialStatus, me,
     dropMarks(id);
     setComments((list) => list.map((c) => (c.id === id ? { ...c, resolved: true } : c)));
     setThread(null);
+    onResolve?.(id, true);
     say("Comment resolved", () => {
       if (html) editor?.commands.setContent(html, { emitUpdate: false });
       setComments((list) => list.map((c) => (c.id === id ? { ...c, resolved: false } : c)));
+      onResolve?.(id, false);
+      if (html) sendBody();
     });
   };
 
@@ -641,9 +730,13 @@ function Editor({ title: initialTitle, content, path, status: initialStatus, me,
     const was = version;
     editor.commands.setContent(v.content, { emitUpdate: false });
     setVersion(v.id);
+    onRestoreVersion?.(v.id);
+    sendBody();
     say(`Restored the version from ${v.at}`, () => {
       editor.commands.setContent(before, { emitUpdate: false });
       setVersion(was);
+      onRestoreVersion?.(was);
+      sendBody();
     });
   };
 
@@ -656,8 +749,13 @@ function Editor({ title: initialTitle, content, path, status: initialStatus, me,
   const addPerson = () => {
     const name = invite.trim();
     if (!name || access.some((a) => a.name.toLowerCase() === name.toLowerCase())) return;
-    setAccess((list) => [...list, { name, role: "Can view" }]);
+    shareWith([...access, { name, role: "Can view" }]);
     setInvite("");
+  };
+  const shareWith = (next: DocEditorProps["access"], link = linkShared) => {
+    setAccess(next);
+    setLinkShared(link);
+    onAccessChange?.(next, link);
   };
 
   const copyMarkdown = () => {
@@ -744,6 +842,7 @@ function Editor({ title: initialTitle, content, path, status: initialStatus, me,
                   <MenuRadioGroup
                     onValueChange={(v) => {
                       setStatus(v as DocStatus);
+                      onStatusChange?.(v as DocStatus);
                       if (v === "Published") say("Published for Riverside members");
                     }}
                     value={status}
@@ -847,7 +946,7 @@ function Editor({ title: initialTitle, content, path, status: initialStatus, me,
                                 <ChevronDownIcon className="size-3" variant="stroke" />
                               </MenuTrigger>
                               <MenuContent align="end" className="w-40">
-                                <MenuRadioGroup onValueChange={(v) => setAccess((list) => list.map((x) => (x.name === a.name ? { ...x, role: v as string } : x)))} value={a.role}>
+                                <MenuRadioGroup onValueChange={(v) => shareWith(access.map((x) => (x.name === a.name ? { ...x, role: v as string } : x)))} value={a.role}>
                                   {["Can edit", "Can comment", "Can view"].map((r) => (
                                     <MenuRadioItem key={r} value={r}>
                                       {r}
@@ -855,7 +954,7 @@ function Editor({ title: initialTitle, content, path, status: initialStatus, me,
                                   ))}
                                 </MenuRadioGroup>
                                 <MenuSeparator />
-                                <MenuItem className="text-destructive" onSelect={() => setAccess((list) => list.filter((x) => x.name !== a.name))}>
+                                <MenuItem className="text-destructive" onSelect={() => shareWith(access.filter((x) => x.name !== a.name))}>
                                   Remove
                                 </MenuItem>
                               </MenuContent>
@@ -866,7 +965,7 @@ function Editor({ title: initialTitle, content, path, status: initialStatus, me,
                     </ul>
                     <div className="flex items-center gap-2 border-t pt-3">
                       <label className="flex min-w-0 flex-1 items-center gap-2 text-sm" htmlFor="doc-link-share">
-                        <Switch checked={linkShared} id="doc-link-share" onCheckedChange={setLinkShared} />
+                        <Switch checked={linkShared} id="doc-link-share" onCheckedChange={(on) => shareWith(access, on)} />
                         <span className="truncate">{linkShared ? "Anyone at Meridian Works" : "Only people invited"}</span>
                       </label>
                       <Button className="gap-1.5" onClick={copyLink} size="sm" variant="outline">
@@ -1017,7 +1116,12 @@ function Editor({ title: initialTitle, content, path, status: initialStatus, me,
             <input
               aria-label="Title"
               className="mb-1 w-full bg-transparent font-semibold text-3xl tracking-tight outline-none placeholder:text-muted-foreground/50"
-              onChange={(event) => setTitle(event.target.value)}
+              onChange={(event) => {
+                setTitle(event.target.value);
+                unsent.current.title = event.target.value;
+                setSaved(false);
+                setEdits((n) => n + 1);
+              }}
               onKeyDown={(event) => {
                 if (event.key === "Enter" || event.key === "ArrowDown") {
                   event.preventDefault();

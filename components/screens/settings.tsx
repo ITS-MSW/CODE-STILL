@@ -39,6 +39,7 @@ import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmen
 import { Switch } from "@/components/base/switch";
 import { TagInput } from "@/components/base/tag-input";
 import { Textarea } from "@/components/base/textarea";
+import { TimePicker } from "@/components/base/time-picker";
 import { SaveBar } from "@/components/blocks/save-bar";
 import { duration, ease, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -701,9 +702,9 @@ export function Settings({
                         >
                           <div className="flex items-center gap-2 text-sm">
                             <span className="max-sm:hidden">From</span>
-                            <Input aria-label="Quiet from" className="w-28 font-mono max-sm:w-auto max-sm:flex-1" onChange={(e) => set("quietFrom", e.target.value)} type="time" value={values.quietFrom} />
+                            <TimePicker aria-label="Quiet from" className="w-32 max-sm:w-auto max-sm:flex-1" onValueChange={(v) => v && set("quietFrom", v)} step={30} value={values.quietFrom} />
                             to
-                            <Input aria-label="Quiet until" className="w-28 font-mono max-sm:w-auto max-sm:flex-1" onChange={(e) => set("quietTo", e.target.value)} type="time" value={values.quietTo} />
+                            <TimePicker aria-label="Quiet until" className="w-32 max-sm:w-auto max-sm:flex-1" onValueChange={(v) => v && set("quietTo", v)} step={30} value={values.quietTo} />
                           </div>
                         </motion.div>
                       )}

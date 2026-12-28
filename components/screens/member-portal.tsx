@@ -39,6 +39,7 @@ import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuRadioGroup,
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import { StatusPill, type StatusTone } from "@/components/base/status-pill";
 import { Switch } from "@/components/base/switch";
+import { TimePicker } from "@/components/base/time-picker";
 import { duration, ease, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -1389,9 +1390,9 @@ function GuestsView({
                     ))}
                   </div>
                 </div>
-                <Field className="w-28" invalid={tried && !!errors.time}>
+                <Field className="w-32" invalid={tried && !!errors.time}>
                   <FieldLabel>Arrives</FieldLabel>
-                  <Input onChange={(e) => set({ time: e.target.value })} step={900} type="time" value={draft.time} />
+                  <TimePicker max={clock(close - 1)} min={clock(open)} onValueChange={(time) => set({ time: time ?? "" })} value={draft.time || null} />
                 </Field>
                 <div className="flex flex-col gap-1.5">
                   <span className="font-medium text-sm">Where</span>

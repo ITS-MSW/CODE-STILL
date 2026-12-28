@@ -38,6 +38,34 @@ export interface BookingsCalendarProps {
   locations: string[];
   /** Today, YYYY-MM-DD. */
   today: string;
+  /** Month shown first, YYYY-MM, for restoring the view after a remount. Defaults to today's month. */
+  initialMonth?: string;
+  /** Another month was opened, YYYY-MM. */
+  onMonthChange?: (month: string) => void;
+  /** A booking was added from the new booking panel. */
+  onCreate?: (booking: CalendarBooking) => void | Promise<void>;
+  /** A booking was copied a week later. The copy never repeats. */
+  onDuplicate?: (booking: CalendarBooking, sourceId: string) => void | Promise<void>;
+  /** A booking, or a whole series, moved; undo fires it again with the old dates. */
+  onMove?: (bookingId: string, dates: Pick<CalendarBooking, "start" | "end" | "repeat">) => void | Promise<void>;
+  /** A booking, or a whole series, was cancelled. */
+  onCancel?: (bookingId: string) => void | Promise<void>;
+  /** A tentative booking was confirmed. */
+  onConfirm?: (bookingId: string) => void | Promise<void>;
+  /** The title changed, sent once typing pauses. */
+  onRename?: (bookingId: string, title: string) => void | Promise<void>;
+  /**
+   * One day of a repeating booking changed, by its original date: moved to
+   * another day, "skip" when only that one was cancelled, or null when undo
+   * puts it back in step with the series.
+   */
+  onOccurrenceChange?: (bookingId: string, date: string, override: string | "skip" | null) => void | Promise<void>;
+  /** Undo took away a booking that was added or copied. */
+  onCreateUndo?: (bookingId: string) => void | Promise<void>;
+  /** Undo brought a cancelled booking back. */
+  onCancelUndo?: (bookingId: string) => void | Promise<void>;
+  /** Undo made a confirmed booking tentative again. */
+  onConfirmUndo?: (bookingId: string) => void | Promise<void>;
   className?: string;
 }
 
@@ -63,6 +91,14 @@ const ms = (d: string) => Date.parse(`${d}T00:00:00Z`);
 const add = (d: string, n: number) => new Date(ms(d) + n * DAY).toISOString().slice(0, 10);
 const diff = (a: string, b: string) => Math.round((ms(b) - ms(a)) / DAY);
 const fmt = (d: string, o: Intl.DateTimeFormatOptions) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { ...o, timeZone: "UTC" });
+const monthKey = (m: { y: number; m: number }) => `${m.y}-${String(m.m + 1).padStart(2, "0")}`;
+const sameDates = (a: CalendarBooking, b: CalendarBooking) => a.start === b.start && a.end === b.end && a.repeat?.until === b.repeat?.until;
+
+/** Calls a host callback without waiting; a rejected promise leaves the screen as it is. */
+const emit = <A extends unknown[]>(callback: ((...args: A) => void | Promise<void>) | undefined, ...args: A) => {
+  const result = callback?.(...args);
+  if (result instanceof Promise) result.catch(() => {});
+};
 const toneOf = (k: BookingKind) => statusTone[KINDS.find((x) => x.value === k)?.tone ?? "gray"];
 
 function monthWeeks(y: number, m: number) {
@@ -83,11 +119,32 @@ function monthWeeks(y: number, m: number) {
  * check. Filter by location and kind. Arrows move between days, N adds,
  * T jumps to today, [ and ] change month, and every change can be undone.
  */
-export function BookingsCalendar({ bookings: start, locations, today, className }: BookingsCalendarProps) {
+export function BookingsCalendar({
+  bookings: start,
+  locations,
+  today,
+  initialMonth,
+  onMonthChange,
+  onCreate,
+  onDuplicate,
+  onMove,
+  onCancel,
+  onConfirm,
+  onRename,
+  onOccurrenceChange,
+  onCreateUndo,
+  onCancelUndo,
+  onConfirmUndo,
+  className,
+}: BookingsCalendarProps) {
   const reduce = useReducedMotion();
   const [list, setList] = React.useState(start);
   const [skips, setSkips] = React.useState<Record<string, string>>({});
-  const [month, setMonth] = React.useState(() => ({ m: Number(today.slice(5, 7)) - 1, y: Number(today.slice(0, 4)) }));
+  const [month, setMonthState] = React.useState(() => {
+    const from = /^\d{4}-(0[1-9]|1[0-2])$/.test(initialMonth ?? "") ? `${initialMonth}-01` : today;
+    return { m: Number(from.slice(5, 7)) - 1, y: Number(from.slice(0, 4)) };
+  });
+  const renames = React.useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const [places, setPlaces] = React.useState<string[]>([]);
   const [kinds, setKinds] = React.useState<BookingKind[]>(KINDS.map((k) => k.value));
   const [sel, setSel] = React.useState<Selection>({ date: today, type: "day" });
@@ -110,6 +167,54 @@ export function BookingsCalendar({ bookings: start, locations, today, className 
   const first = weeks[0]?.[0] ?? today;
   const last = weeks.at(-1)?.[6] ?? today;
   const say = (text: string, undoable = true) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo: undoable ? [list, skips] : undefined }));
+  const setMonth = (next: { y: number; m: number }) => {
+    if (next.y === month.y && next.m === month.m) return;
+    setMonthState(next);
+    emit(onMonthChange, monthKey(next));
+  };
+  /** Waits for typing to pause before telling the host about a new title. */
+  const rename = (id: string, title: string) => {
+    setList((all) => all.map((b) => (b.id === id ? { ...b, title } : b)));
+    clearTimeout(renames.current.get(id));
+    renames.current.set(
+      id,
+      setTimeout(() => {
+        renames.current.delete(id);
+        emit(onRename, id, title);
+      }, 500),
+    );
+  };
+  /** A new booking id that a host's own ids can't clash with. */
+  const freshId = () => {
+    while (list.some((b) => b.id === `n${counter.current}`)) counter.current++;
+    return `n${counter.current++}`;
+  };
+  /** Puts back an undo snapshot and tells the host everything that moved back. */
+  const restore = ([before, beforeSkips]: [CalendarBooking[], Record<string, string>]) => {
+    const now = new Map(list.map((b) => [b.id, b]));
+    const then = new Set(before.map((b) => b.id));
+    for (const b of list) if (!then.has(b.id)) emit(onCreateUndo, b.id);
+    for (const b of before) {
+      const cur = now.get(b.id);
+      if (!cur) continue;
+      if (cur.cancelled && !b.cancelled) emit(onCancelUndo, b.id);
+      if (!sameDates(cur, b)) emit(onMove, b.id, { end: b.end, repeat: b.repeat, start: b.start });
+      if (!cur.tentative && b.tentative) emit(onConfirmUndo, b.id);
+      if (cur.title !== b.title) {
+        // A title still waiting to be sent would otherwise land after the undo.
+        clearTimeout(renames.current.get(b.id));
+        renames.current.delete(b.id);
+        emit(onRename, b.id, b.title);
+      }
+    }
+    for (const key of new Set([...Object.keys(skips), ...Object.keys(beforeSkips)])) {
+      if (skips[key] === beforeSkips[key]) continue;
+      const [id = "", date = ""] = key.split("@");
+      emit(onOccurrenceChange, id, date, beforeSkips[key] ?? null);
+    }
+    setList(before);
+    setSkips(beforeSkips);
+  };
 
   // Every occurrence that touches the visible weeks.
   const occs: Occ[] = [];
@@ -151,17 +256,16 @@ export function BookingsCalendar({ bookings: start, locations, today, className 
     return segs;
   };
 
-  const shift = (n: number) =>
-    setMonth(({ y, m }) => {
-      const t = m + n;
-      return { m: (t + 12) % 12, y: y + Math.floor(t / 12) };
-    });
+  const shift = (n: number) => {
+    const t = month.m + n;
+    setMonth({ m: (t + 12) % 12, y: month.y + Math.floor(t / 12) });
+  };
   const focusDate = sel.type === "event" ? occs.find((o) => o.key === sel.key)?.start ?? today : sel.date;
   const goTo = (d: string) => {
     setSel({ date: d, type: "day" });
     const y = Number(d.slice(0, 4));
     const m = Number(d.slice(5, 7)) - 1;
-    if (y !== month.y || m !== month.m) setMonth({ m, y });
+    setMonth({ m, y });
   };
 
   const onKey = (e: React.KeyboardEvent) => {
@@ -183,12 +287,22 @@ export function BookingsCalendar({ bookings: start, locations, today, className 
     const o = occs.find((x) => x.key === key);
     if (!o) return;
     say(`Cancelled ${o.booking.title}${series ? " and its repeats" : ""}`);
-    if (o.booking.repeat && !series) setSkips((s) => ({ ...s, [key]: "skip" }));
-    else setList((all) => all.map((b) => (b.id === o.id ? { ...b, cancelled: true } : b)));
+    if (o.booking.repeat && !series) {
+      setSkips((s) => ({ ...s, [key]: "skip" }));
+      emit(onOccurrenceChange, o.id, key.split("@")[1] ?? o.start, "skip");
+    } else {
+      setList((all) => all.map((b) => (b.id === o.id ? { ...b, cancelled: true } : b)));
+      emit(onCancel, o.id);
+    }
     setSel({ date: o.start, type: "day" });
   }
-  const moveBooking = (id: string, delta: number) =>
-    setList((all) => all.map((b) => (b.id === id ? { ...b, end: b.end && add(b.end, delta), repeat: b.repeat && { until: add(b.repeat.until, delta) }, start: add(b.start, delta) } : b)));
+  const moveBooking = (id: string, delta: number) => {
+    const b = list.find((x) => x.id === id);
+    if (!b) return;
+    const dates = { end: b.end && add(b.end, delta), repeat: b.repeat && { until: add(b.repeat.until, delta) }, start: add(b.start, delta) };
+    setList((all) => all.map((x) => (x.id === id ? { ...x, ...dates } : x)));
+    emit(onMove, id, dates);
+  };
 
   const down = (e: React.PointerEvent, o: Occ) => {
     if (e.button !== 0) return;
@@ -367,16 +481,19 @@ export function BookingsCalendar({ bookings: start, locations, today, className 
               onConfirm={() => {
                 say(`${selected.booking.title} confirmed`);
                 setList((all) => all.map((b) => (b.id === selected.id ? { ...b, tentative: false } : b)));
+                emit(onConfirm, selected.id);
               }}
               onDuplicate={() => {
-                const id = `n${counter.current++}`;
+                const id = freshId();
                 const at = add(selected.start, 7);
                 say(`Copied to ${fmt(at, { day: "numeric", month: "short" })}`);
-                setList((all) => [...all, { ...selected.booking, end: selected.booking.end && add(at, diff(selected.start, selected.end)), id, repeat: undefined, start: at }]);
+                const copy = { ...selected.booking, end: selected.booking.end && add(at, diff(selected.start, selected.end)), id, repeat: undefined, start: at };
+                setList((all) => [...all, copy]);
+                emit(onDuplicate, copy, selected.id);
                 setCreated(id);
                 goTo(at);
               }}
-              onRename={(title) => setList((all) => all.map((b) => (b.id === selected.id ? { ...b, title } : b)))}
+              onRename={(title) => rename(selected.id, title)}
             />
           ) : sel.type === "new" ? (
             <NewBooking
@@ -388,9 +505,11 @@ export function BookingsCalendar({ bookings: start, locations, today, className 
                 refocus();
               }}
               onSave={(b) => {
-                const id = `n${counter.current++}`;
+                const id = freshId();
                 say(`Added ${b.title}`);
-                setList((all) => [...all, { ...b, id }]);
+                const booking = { ...b, id };
+                setList((all) => [...all, booking]);
+                emit(onCreate, booking);
                 setCreated(id);
                 setSel({ key: `${id}@${b.start}`, type: "event" });
                 refocus();
@@ -416,6 +535,7 @@ export function BookingsCalendar({ bookings: start, locations, today, className 
                     const to = add(from, pending.delta);
                     say(`Moved one ${list.find((b) => b.id === pending.id)?.title} to ${fmt(to, { day: "numeric", month: "short" })}`);
                     setSkips((s) => ({ ...s, [o]: to }));
+                    emit(onOccurrenceChange, pending.id, o.split("@")[1] ?? from, to);
                     setSel({ key: o, type: "event" });
                     setPending(null);
                     refocus();
@@ -469,10 +589,7 @@ export function BookingsCalendar({ bookings: start, locations, today, className 
               <button
                 className="font-medium text-primary hover:underline"
                 onClick={() => {
-                  if (toast.undo) {
-                    setList(toast.undo[0]);
-                    setSkips(toast.undo[1]);
-                  }
+                  if (toast.undo) restore(toast.undo);
                   setToast(null);
                 }}
                 type="button"

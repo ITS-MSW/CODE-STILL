@@ -2534,6 +2534,64 @@
     },
     {
       "categories": [
+        "demo"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/contact-network.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/contact-network.ts"
+        }
+      ],
+      "name": "contact-network-demo",
+      "registryDependencies": [
+        "@code-still/contact-network-screen",
+        "@code-still/theme"
+      ],
+      "title": "Contact network",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/contact-network.tsx",
+          "type": "registry:block",
+          "target": "components/screens/contact-network.tsx"
+        }
+      ],
+      "name": "contact-network-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/data-view-block",
+        "@code-still/date-picker",
+        "@code-still/filter-chips",
+        "@code-still/gradient-avatar",
+        "@code-still/highlight",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/segmented-control",
+        "@code-still/select",
+        "@code-still/status-pill",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Contact network",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
         "components"
       ],
       "dependencies": [
@@ -5275,6 +5333,61 @@
     },
     {
       "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/project-timeline.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/project-timeline.ts"
+        }
+      ],
+      "name": "project-timeline-demo",
+      "registryDependencies": [
+        "@code-still/project-timeline-screen",
+        "@code-still/theme"
+      ],
+      "title": "Project timeline",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "@ui-sdk/react@0.1.0-beta.26",
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/project-timeline.tsx",
+          "type": "registry:block",
+          "target": "components/screens/project-timeline.tsx"
+        }
+      ],
+      "name": "project-timeline-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/content-swap",
+        "@code-still/date-picker",
+        "@code-still/date-range-picker",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/segmented-control",
+        "@code-still/select",
+        "@code-still/slider",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Project timeline",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
         "components"
       ],
       "files": [
@@ -7106,18 +7219,75 @@
       "registryDependencies": [
         "@code-still/button",
         "@code-still/content-swap",
+        "@code-still/empty",
         "@code-still/icons",
         "@code-still/input",
         "@code-still/kbd",
+        "@code-still/menu",
         "@code-still/motion",
         "@code-still/segmented-control",
         "@code-still/status-pill",
         "@code-still/switch",
         "@code-still/theme",
-        "@code-still/utils"
+        "@code-still/tooltip",
+        "@code-still/utils",
+        "@code-still/workflow-wizard-block"
       ],
       "title": "Workflow replay",
       "type": "registry:block"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/workflow-wizard.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/workflow-wizard.tsx"
+        }
+      ],
+      "name": "workflow-wizard-block",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/combobox",
+        "@code-still/field",
+        "@code-still/filter-chips",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/motion",
+        "@code-still/radio-card",
+        "@code-still/radio-group",
+        "@code-still/step-dialog-block",
+        "@code-still/switch",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Workflow wizard",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/workflow-wizard.ts",
+          "type": "registry:lib",
+          "target": "demo/workflow-wizard.ts"
+        }
+      ],
+      "name": "workflow-wizard-demo",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/workflow-wizard-block"
+      ],
+      "title": "Workflow wizard",
+      "type": "registry:lib"
     },
     {
       "categories": [

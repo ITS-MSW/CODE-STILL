@@ -44,6 +44,7 @@ import { StatusDot, type StatusTone } from "@/components/base/status-pill";
 import { Tag } from "@/components/base/tag";
 import { TimePicker } from "@/components/base/time-picker";
 import { TagInput } from "@/components/base/tag-input";
+import { SelectionBar } from "@/components/blocks/selection-bar";
 import { useControllableState } from "@/hooks/use-controllable-state";
 import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -368,6 +369,8 @@ export function MailClient({
   // Phones show the list or the conversation, never both.
   const [reading, setReading] = React.useState(Boolean(initialThreadId));
   const [expanded, setExpanded] = React.useState<ReadonlySet<string>>(() => new Set());
+  // Conversations picked with X, ⌘-click or Shift-click, for acting on several at once.
+  const [picked, setPicked] = React.useState<ReadonlySet<string>>(() => new Set());
   const [toast, setToast] = React.useState<Toast | null>(null);
   React.useEffect(() => {
     if (!toast) return;
@@ -395,6 +398,28 @@ export function MailClient({
     .toSorted((a, b) => lastAt(b).localeCompare(lastAt(a)));
   const open = shown.find((t) => t.id === openId) ?? items.find((t) => t.id === openId && (inMailFolder(t, folder) || compose?.threadId === t.id)) ?? null;
   const index = shown.findIndex((t) => t.id === open?.id);
+  const pickedShown = shown.filter((t) => picked.has(t.id));
+  const clearPicked = React.useCallback(() => setPicked(new Set()), []);
+  const togglePick = (id: string) =>
+    setPicked((p) => {
+      const next = new Set(p);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  /** Picks every conversation between the open one and `id`. */
+  const pickRange = (id: string) => {
+    const to = shown.findIndex((t) => t.id === id);
+    const from = index === -1 ? to : index;
+    const [a, b] = from < to ? [from, to] : [to, from];
+    setPicked((p) => new Set([...p, ...shown.slice(a, b + 1).map((t) => t.id)]));
+  };
+  const readPicked = () => {
+    const read = pickedShown.some((t) => t.unread);
+    setItems((all) => all.map((t) => (picked.has(t.id) ? { ...t, unread: !read } : t)));
+    for (const t of pickedShown) if (Boolean(t.unread) === read) onRead?.(t.id, read);
+    clearPicked();
+  };
 
   const counts: Partial<Record<MailFolder, number>> = {
     drafts: items.filter((t) => inMailFolder(t, "drafts")).length,
@@ -435,6 +460,7 @@ export function MailClient({
     if (compose && !compose.floating) keep(compose);
     setReading(false);
     setLabel(null);
+    setPicked(new Set());
   };
 
   const star = (t: MailThread) => {
@@ -462,6 +488,7 @@ export function MailClient({
     const rest = shown.filter((t) => !ids.includes(t.id));
     const next = rest[Math.min(Math.max(index, 0), rest.length - 1)];
     setItems((all) => all.map((t) => (ids.includes(t.id) ? { ...t, folder: to } : t)));
+    setPicked((p) => (p.size ? new Set([...p].filter((id) => !ids.includes(id))) : p));
     if (to === "archive") onArchive?.(ids);
     else if (to === "trash") onDelete?.(ids);
     else onMove?.(ids, to);
@@ -688,6 +715,11 @@ export function MailClient({
     else if (k === "j" || k === "ArrowDown") select(shown[Math.min(shown.length - 1, index + 1)]?.id);
     else if (k === "k" || k === "ArrowUp") select(shown[Math.max(0, index - 1)]?.id);
     else if (k === "c") startNew();
+    else if (k === "x" && open) togglePick(open.id);
+    else if (pickedShown.length && (k === "e" || k === "#" || k === "u")) {
+      if (k === "u") readPicked();
+      else move(pickedShown.map((t) => t.id), k === "e" ? (folder === "archive" ? "inbox" : "archive") : folder === "trash" ? "inbox" : "trash");
+    }
     else if (k === "z") {
       if (!undoSend() && !undo()) return;
     } else if (k === "Escape" && reading) {
@@ -766,7 +798,7 @@ export function MailClient({
         </nav>
 
         {/* Conversations */}
-        <section aria-label={FOLDER_LABEL[folder]} className={cn("flex min-h-0 flex-col border-r max-md:border-r-0", reading && "max-md:hidden")}>
+        <section aria-label={FOLDER_LABEL[folder]} className={cn("relative flex min-h-0 flex-col border-r max-md:border-r-0", reading && "max-md:hidden")}>
           <div className="flex flex-col gap-2 border-b p-2">
             <div className="flex h-8 items-center gap-1">
               <Menu>
@@ -859,10 +891,15 @@ export function MailClient({
                     mailbox={mailbox}
                     me={me}
                     now={now}
-                    onSelect={() => {
-                      select(t.id, { focus: false });
-                      setReading(true);
+                    onSelect={(event) => {
+                      if (event.metaKey || event.ctrlKey) togglePick(t.id);
+                      else if (event.shiftKey) pickRange(t.id);
+                      else {
+                        select(t.id, { focus: false });
+                        setReading(true);
+                      }
                     }}
+                    picked={picked.has(t.id)}
                     q={q}
                     query={query}
                     sending={sending?.threadId === t.id}
@@ -891,6 +928,17 @@ export function MailClient({
               </li>
             )}
           </ul>
+          <SelectionBar className="absolute inset-x-2 bottom-2 gap-2 px-3 py-2" count={pickedShown.length} noun="conversation" onClear={clearPicked}>
+            <Button aria-label={folder === "archive" ? "Move to Inbox" : "Archive"} onClick={() => move(pickedShown.map((t) => t.id), folder === "archive" ? "inbox" : "archive")} size="icon" title="Archive (E)" variant="ghost">
+              {folder === "archive" ? <InboxIcon /> : <ArchiveIcon />}
+            </Button>
+            <Button aria-label={folder === "trash" ? "Restore" : "Delete"} onClick={() => move(pickedShown.map((t) => t.id), folder === "trash" ? "inbox" : "trash")} size="icon" title="Delete (#)" variant="ghost">
+              {folder === "trash" ? <Undo2Icon /> : <Trash2Icon />}
+            </Button>
+            <Button aria-label={pickedShown.some((t) => t.unread) ? "Mark read" : "Mark unread"} onClick={readPicked} size="icon" title="Read or unread (U)" variant="ghost">
+              {pickedShown.some((t) => t.unread) ? <MailOpenIcon /> : <MailIcon />}
+            </Button>
+          </SelectionBar>
         </section>
 
         {/* The open conversation */}
@@ -1087,10 +1135,11 @@ interface ThreadRowProps {
   q: string;
   query: string;
   sending: boolean;
-  onSelect: () => void;
+  picked: boolean;
+  onSelect: (event: React.MouseEvent) => void;
 }
 
-function ThreadRow({ thread: t, active, fresh, folder, labelById, mailbox, me, now, q, query, sending, onSelect }: ThreadRowProps) {
+function ThreadRow({ thread: t, active, fresh, folder, labelById, mailbox, me, now, q, query, sending, picked, onSelect }: ThreadRowProps) {
   const last = t.messages.at(-1);
   const preview = folder === "drafts" || folder === "scheduled" || !last ? (t.draft?.body ?? "") : last.body;
   const files = t.messages.reduce((n, m) => n + (m.attachments?.length ?? 0), 0);
@@ -1098,16 +1147,21 @@ function ThreadRow({ thread: t, active, fresh, folder, labelById, mailbox, me, n
   return (
     <button
       aria-current={active}
+      aria-pressed={picked}
       className={cn(
         "focus-ring group flex w-full flex-col gap-0.5 rounded-lg px-3 py-2 text-left transition-colors duration-75",
-        active ? "bg-selected/60" : fresh ? "bg-primary/8 duration-(--duration-slow)" : "hover:bg-accent/50",
+        picked ? "bg-primary/10 ring-1 ring-primary/30 ring-inset" : active ? "bg-selected/60" : fresh ? "bg-primary/8 duration-(--duration-slow)" : "hover:bg-accent/50",
       )}
       data-id={t.id}
       onClick={onSelect}
       type="button"
     >
       <span className="flex items-center gap-2 text-sm">
-        <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", t.unread ? "bg-primary" : "bg-transparent")} />
+        {picked ? (
+          <CheckIcon aria-label="Picked" className="-mx-[3px] size-3 shrink-0 text-primary" variant="stroke" />
+        ) : (
+          <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", t.unread ? "bg-primary" : "bg-transparent")} />
+        )}
         <span className={cn("truncate", t.unread ? "font-semibold" : "font-medium")}>
           <Highlight query={query} text={participants(t, mailbox, me, folder)} />
         </span>

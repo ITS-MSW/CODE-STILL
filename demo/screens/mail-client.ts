@@ -48,7 +48,6 @@ export const mailClient: Omit<MailClientProps, "className"> = {
       ],
       record: { id: "CT-1042", kind: "contract", label: "CT-1042 Fjord Robotics" },
       subject: "Contract extension: two options for 2027",
-      unread: true,
     },
     {
       folder: "inbox",

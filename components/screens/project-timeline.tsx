@@ -113,6 +113,11 @@ const emit = <A extends unknown[]>(callback: ((...args: A) => void | Promise<voi
   if (result instanceof Promise) result.catch(() => {});
 };
 
+type Ghost = { id: string; start: string; end: string };
+type Drag = { id: string; mode: "move" | "start" | "end"; grabDay: number; start: string; end: string; moved: boolean; next?: { start: string; end: string } };
+/** Pointer handlers a bar spreads on its body and its two edges. */
+type Grab = (mode: Drag["mode"]) => Pick<React.DOMAttributes<HTMLElement>, "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel">;
+
 type Row = { kind: "group"; project: TimelineProject; tasks: TimelineTask[] } | { kind: "task"; task: TimelineTask };
 type Toast = { id: number; text: string; undo?: TimelineTask[] };
 
@@ -149,6 +154,8 @@ export function ProjectTimeline({
   const [toast, setToast] = React.useState<Toast | null>(null);
   /** Keyboard nudges land at once; undo, folding and knock-on moves glide. */
   const [instant, setInstant] = React.useState(false);
+  const [ghost, setGhost] = React.useState<Ghost | null>(null);
+  const drag = React.useRef<Drag | null>(null);
   const root = React.useRef<HTMLDivElement>(null);
   const scroller = React.useRef<HTMLDivElement>(null);
   const keepCenter = React.useRef<number | null>(null);
@@ -274,6 +281,75 @@ export function ProjectTimeline({
     setSelected(t.id);
     reveal(t);
   };
+
+  /* Dragging: the body moves a task, the edges move its first or last day. Days are read off the lane, so scrolling mid-drag keeps the grip. */
+  const dayUnder = (clientX: number, el: Element) => {
+    const lane = el.closest("[data-lane]");
+    return lane ? (clientX - lane.getBoundingClientRect().left) / px : 0;
+  };
+  /** Nudges the view when a drag nears either edge. */
+  const edgeScroll = (clientX: number) => {
+    const el = scroller.current;
+    if (!el) return;
+    const box = el.getBoundingClientRect();
+    if (clientX > box.right - 48) el.scrollLeft += 14;
+    else if (clientX < box.left + LEFT + 48) el.scrollLeft -= 14;
+  };
+  const grab =
+    (t: TimelineTask): Grab =>
+    (mode) => ({
+      onPointerCancel: () => {
+        drag.current = null;
+        setGhost(null);
+      },
+      onPointerDown: (event) => {
+        if (event.button !== 0) return;
+        event.stopPropagation();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        drag.current = { end: t.end, grabDay: dayUnder(event.clientX, event.currentTarget), id: t.id, mode, moved: false, start: t.start };
+      },
+      onPointerMove: (event) => {
+        const d = drag.current;
+        if (!d || d.id !== t.id) return;
+        const by = Math.round(dayUnder(event.clientX, event.currentTarget) - d.grabDay);
+        edgeScroll(event.clientX);
+        if (!d.moved && by === 0) return;
+        let start = d.mode === "end" ? d.start : addDays(d.start, by);
+        let end = d.mode === "start" ? d.end : t.milestone ? start : addDays(d.end, by);
+        if (between(origin, start) < 0) {
+          if (d.mode === "move") end = addDays(end, -between(origin, start));
+          start = origin;
+        }
+        if (between(start, end) < 0) {
+          if (d.mode === "start") start = end;
+          else end = start;
+        }
+        d.moved = true;
+        d.next = { end, start };
+        setGhost({ end, id: t.id, start });
+      },
+      onPointerUp: () => {
+        const d = drag.current;
+        if (!d) return;
+        const g = d.next;
+        setGhost(null);
+        if (!d.moved || !g || d.id !== t.id) {
+          drag.current = null;
+          return;
+        }
+        // Keep the flag until the click that follows this release has been ignored.
+        requestAnimationFrame(() => {
+          drag.current = null;
+        });
+        if (g.start === t.start && g.end === t.end) return;
+        setSelected(t.id);
+        commit(
+          tasks.map((other) => (other.id === t.id ? { ...other, end: g.end, start: g.start } : other)),
+          d.mode === "move" ? `${t.title}: ${short(g.start)}${t.milestone ? "" : ` to ${short(g.end)}`}` : `${t.title}: ${plural(between(g.start, g.end) + 1, "day")}`,
+          true,
+        );
+      },
+    });
 
   const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (isTyping(e.target) || e.defaultPrevented) return;
@@ -420,7 +496,7 @@ export function ProjectTimeline({
             </div>
 
             {/* Bars. */}
-            <motion.div animate={{ opacity: 1 }} className="relative shrink-0" initial={reduce ? false : { opacity: 0.4 }} key={zoom} style={{ height: bodyHeight, width }} transition={{ duration: duration.fast, ease: ease.out }}>
+            <motion.div animate={{ opacity: 1 }} className="relative shrink-0" data-lane="" initial={reduce ? false : { opacity: 0.4 }} key={zoom} style={{ height: bodyHeight, width }} transition={{ duration: duration.fast, ease: ease.out }}>
               <Grid days={days} months={months} origin={origin} px={px} zoom={zoom} />
               {rows.map((row, i) => (
                 // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- mirrors hover to the name column
@@ -440,19 +516,28 @@ export function ProjectTimeline({
               {tasks
                 .filter((t) => rowOf.has(t.id))
                 .toSorted((a, b) => a.id.localeCompare(b.id))
-                .map((t) => (
-                  <Bar
-                    key={t.id}
-                    left={x(t.start)}
-                    onPick={() => setSelected(t.id)}
-                    px={px}
-                    instant={Boolean(reduce) || instant}
-                    selected={t.id === selected}
-                    task={t}
-                    top={(rowOf.get(t.id) ?? 0) * ROW}
-                    width={span(t)}
-                  />
-                ))}
+                .map((t) => {
+                  const g = ghost?.id === t.id ? ghost : null;
+                  const shape = g ? { ...t, end: g.end, start: g.start } : t;
+                  return (
+                    <Bar
+                      dragging={Boolean(g)}
+                      grab={grab(t)}
+                      instant={Boolean(reduce) || instant || Boolean(g)}
+                      key={t.id}
+                      left={x(shape.start)}
+                      onPick={() => {
+                        if (drag.current?.moved) return;
+                        setSelected(t.id);
+                      }}
+                      px={px}
+                      selected={t.id === selected}
+                      task={shape}
+                      top={(rowOf.get(t.id) ?? 0) * ROW}
+                      width={span(shape)}
+                    />
+                  );
+                })}
             </motion.div>
           </div>
         </div>
@@ -679,11 +764,14 @@ interface BarProps {
   selected: boolean;
   /** Land without gliding: keyboard nudges, drags and reduced motion. */
   instant: boolean;
+  /** Being dragged: lifts the bar and shows its dates. */
+  dragging: boolean;
+  grab: Grab;
   onPick: () => void;
 }
 
 /** One task as a bar, or a milestone as a diamond. */
-function Bar({ task, left, width, top, px, selected, instant, onPick }: BarProps) {
+function Bar({ task, left, width, top, px, selected, instant, dragging, grab, onPick }: BarProps) {
   const label = `${task.title}, ${task.owner}, ${short(task.start)}${task.milestone ? "" : ` to ${short(task.end)}`}, ${TIMELINE_STATUSES[task.status].label}`;
   // Position glides on transform; length always lands at once, so nothing animates layout.
   const move = instant ? { duration: 0 } : { default: spring.snappy, width: { duration: 0 } };
@@ -694,30 +782,34 @@ function Bar({ task, left, width, top, px, selected, instant, onPick }: BarProps
           aria-label={label}
           aria-pressed={selected}
           className={cn(
-            "focus-ring size-3.5 rotate-45 rounded-[3px] transition-[background-color,box-shadow] duration-(--duration-fast)",
+            "focus-ring size-3.5 cursor-grab touch-none rotate-45 rounded-[3px] transition-[background-color,box-shadow] duration-(--duration-fast) active:cursor-grabbing",
             selected ? "bg-primary ring-4 ring-primary/20" : task.status === "done" ? "bg-foreground" : "border-2 border-foreground bg-background hover:bg-foreground/20",
           )}
           onClick={onPick}
           type="button"
+          {...grab("move")}
         />
-        <span className={cn("pointer-events-none whitespace-nowrap text-xs", selected ? "font-medium text-foreground" : "text-muted-foreground")}>{task.title}</span>
+        <span className={cn("pointer-events-none whitespace-nowrap text-xs", selected ? "font-medium text-foreground" : "text-muted-foreground")}>{dragging ? short(task.start) : task.title}</span>
       </motion.div>
     );
   }
   const inside = width >= LABEL_MIN;
   return (
-    <motion.div animate={{ width: Math.max(width - 2, 4), x: left + 1, y: top + 6 }} className="group absolute top-0 left-0" initial={false} style={{ height: ROW - 12 }} transition={move}>
+    <motion.div animate={{ width: Math.max(width - 2, 4), x: left + 1, y: top + 6 }} className={cn("group absolute top-0 left-0", dragging && "z-20")} initial={false} style={{ height: ROW - 12 }} transition={move}>
       <button
         aria-label={label}
         aria-pressed={selected}
         className={cn(
-          "focus-ring relative flex size-full items-center gap-1.5 overflow-hidden rounded-md border px-1.5 text-left text-xs transition-[background-color,border-color,box-shadow] duration-(--duration-fast)",
-          selected ? "border-primary bg-primary/12 shadow-sm ring-2 ring-primary/25" : "border-foreground/15 bg-foreground/[0.06] hover:border-foreground/30 hover:bg-foreground/10",
-          task.status === "done" && !selected && "border-foreground/10 bg-foreground/[0.03] text-muted-foreground",
+          "focus-ring relative flex size-full cursor-grab touch-none items-center gap-1.5 overflow-hidden rounded-md border bg-background px-1.5 text-left text-xs transition-[background-color,border-color,box-shadow] duration-(--duration-fast) active:cursor-grabbing",
+          selected ? "border-primary shadow-sm ring-2 ring-primary/25" : "border-foreground/15 hover:border-foreground/30",
+          task.status === "done" && !selected && "border-foreground/10 text-muted-foreground",
+          dragging && "shadow-md",
         )}
         onClick={onPick}
         type="button"
+        {...grab("move")}
       >
+        <span aria-hidden className={cn("absolute inset-0", selected ? "bg-primary/10" : task.status === "done" ? "bg-foreground/[0.03]" : "bg-foreground/[0.06] group-hover:bg-foreground/10")} />
         <span aria-hidden className={cn("absolute inset-y-0 left-0", selected ? "bg-primary/18" : "bg-foreground/[0.07]")} style={{ width: `${task.progress}%` }} />
         {task.status === "blocked" && <span aria-hidden className="relative size-1.5 shrink-0 rounded-full bg-destructive" />}
         {inside && (
@@ -727,7 +819,28 @@ function Bar({ task, left, width, top, px, selected, instant, onPick }: BarProps
           </>
         )}
       </button>
-      {!inside && <span className={cn("pointer-events-none absolute top-1/2 left-full ml-2 -translate-y-1/2 whitespace-nowrap text-xs", selected ? "font-medium" : "text-muted-foreground")}>{task.title}</span>}
+      {(["start", "end"] as const).map((edge) => (
+        <span
+          aria-hidden
+          className={cn("absolute inset-y-0 z-1 w-2 cursor-ew-resize touch-none opacity-0 transition-opacity duration-(--duration-fast) group-hover:opacity-100", edge === "start" ? "-left-0.5" : "-right-0.5", dragging && "opacity-100")}
+          key={edge}
+          {...grab(edge)}
+        >
+          <span className="absolute inset-y-1.5 left-1/2 w-0.5 -translate-x-1/2 rounded-full bg-foreground/40" />
+        </span>
+      ))}
+      {dragging ? (
+        <span
+          className={cn(
+            "pointer-events-none absolute left-0 z-1 whitespace-nowrap rounded-md bg-foreground px-1.5 py-0.5 font-mono text-2xs text-background tabular-nums",
+            top < ROW * 2 ? "top-full mt-1.5" : "bottom-full mb-1.5",
+          )}
+        >
+          {short(task.start)} – {short(task.end)} · {between(task.start, task.end) + 1}d
+        </span>
+      ) : (
+        !inside && <span className={cn("pointer-events-none absolute top-1/2 left-full ml-2 -translate-y-1/2 whitespace-nowrap text-xs", selected ? "font-medium" : "text-muted-foreground")}>{task.title}</span>
+      )}
     </motion.div>
   );
 }

@@ -393,7 +393,7 @@ export function WorkflowWizard({
   const fields: React.ReactNode[] = [
     // 1 · Trigger
     <React.Fragment key="trigger">
-      <div className="scrollbar-none -mx-1 overflow-x-auto overflow-y-hidden px-1">
+      <div className="scrollbar-none -mx-1 -my-1 overflow-x-auto overflow-y-hidden p-1">
         <FilterChips
           aria-label="Source"
           className="flex-nowrap"

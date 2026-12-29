@@ -64,7 +64,7 @@ export function FilterChips<T extends string>(props: FilterChipsProps<T>) {
           transition={reduce ? { duration: 0 } : spring.snappy}
         />
       )}
-      <span className="relative">{children}</span>
+      <span className="relative inline-flex items-center gap-1.5 [&_svg]:shrink-0">{children}</span>
       {count !== undefined && <span className="relative font-mono text-2xs tabular-nums">{count}</span>}
     </button>
   );

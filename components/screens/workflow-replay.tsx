@@ -116,6 +116,10 @@ export interface WorkflowReplayProps {
   onDelete?: (id: string) => void;
   /** Fires when a deletion is undone, with the workflow as it was. */
   onRestore?: (workflow: Workflow) => void;
+  /** The New workflow dialog, controlled: true opens it, false closes it. Leave it out and N and New workflow open it as before. */
+  creating?: boolean;
+  /** The New workflow dialog opened or closed, from N, New workflow, Escape, Cancel or a workflow made. */
+  onCreatingChange?: (open: boolean) => void;
   /** Run replayed on first render. */
   initialRunId?: string;
   /** Run filter on first render. */
@@ -145,7 +149,7 @@ const NO_NODES: FlowNode[] = [];
 const NO_RUNS: FlowRun[] = [];
 const NO_OPTIONS: WorkflowCreateOptions = { locations: [], owners: [] };
 
-type ReplayProps = Omit<WorkflowReplayProps, "workflows" | "initialWorkflowId" | "onSelectWorkflow" | "onCreate" | "createOptions" | "onDelete" | "onRestore" | "className" | "nodes" | "runs" | "name"> & {
+type ReplayProps = Omit<WorkflowReplayProps, "workflows" | "initialWorkflowId" | "onSelectWorkflow" | "onCreate" | "createOptions" | "onDelete" | "onRestore" | "creating" | "onCreatingChange" | "className" | "nodes" | "runs" | "name"> & {
   workflow: Workflow;
   /** Header controls the list owns: the menu and New workflow. */
   actions?: React.ReactNode;
@@ -194,6 +198,8 @@ export function WorkflowReplay({
   createOptions,
   onDelete,
   onRestore,
+  creating: creatingProp,
+  onCreatingChange,
   enabled,
   onEnabledChange,
   className,
@@ -203,7 +209,14 @@ export function WorkflowReplay({
   const listed = listProp !== undefined;
   const [list, setList] = React.useState<Workflow[]>(() => listProp ?? [{ enabled, id, name, nodes, runs }]);
   const [openId, setOpenId] = React.useState(() => (listProp?.some((w) => w.id === initialWorkflowId) ? initialWorkflowId : list[0]?.id) ?? null);
-  const [creating, setCreating] = React.useState(false);
+  /* The New workflow dialog: the host's when it passes creating, the screen's own otherwise. */
+  const [ownCreating, setOwnCreating] = React.useState(false);
+  const creating = creatingProp ?? ownCreating;
+  const setCreating = (next: boolean) => {
+    if (next === creating) return;
+    if (creatingProp === undefined) setOwnCreating(next);
+    onCreatingChange?.(next);
+  };
   const [toast, setToast] = React.useState<{ id: number; text: string; undo?: () => void } | null>(null);
   const root = React.useRef<HTMLDivElement>(null);
   const railRef = React.useRef<HTMLDivElement>(null);
@@ -224,6 +237,13 @@ export function WorkflowReplay({
   }, [toast]);
   const say = (text: string, undo?: () => void) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo }));
   const refocus = () => requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
+  // A host closing the dialog hands the keys back to the screen, unless the focus already went elsewhere.
+  const wasCreating = React.useRef(creating);
+  React.useEffect(() => {
+    const at = document.activeElement;
+    if (wasCreating.current && !creating && (!at || at === document.body)) requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
+    wasCreating.current = creating;
+  }, [creating]);
 
   const options = React.useMemo<WorkflowCreateOptions>(() => {
     if (createOptions) return createOptions;

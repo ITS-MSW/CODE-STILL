@@ -4,6 +4,7 @@ import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/r
 import * as React from "react";
 import {
   Building2Icon,
+  GripVerticalIcon,
   CalendarDaysIcon,
   HandshakeIcon,
   HouseIcon,
@@ -109,6 +110,43 @@ function reconcile(saved: SidebarLayout, base: SidebarLayout, items: SidebarEdit
   };
 }
 
+type Drop = { group: string; index: number; row?: string; edge?: "top" | "bottom" };
+
+/** Moves `id` to `index` in `group` (index counted without `id`). */
+function moveItem(order: Record<string, string[]>, id: string, group: string, index: number) {
+  const next: Record<string, string[]> = {};
+  for (const [g, ids] of Object.entries(order)) next[g] = ids.filter((x) => x !== id);
+  next[group].splice(Math.max(0, Math.min(index, next[group].length)), 0, id);
+  return next;
+}
+
+function sameOrder(a: Record<string, string[]>, b: Record<string, string[]>) {
+  return Object.keys(a).every((g) => a[g].join() === (b[g] ?? []).join());
+}
+
+/** Where a pointer at `x, y` would drop `id`. */
+function dropAt(x: number, y: number, id: string, order: Record<string, string[]>): Drop | null {
+  for (const el of document.elementsFromPoint(x, y)) {
+    if (!(el instanceof HTMLElement)) continue;
+    const row = el.closest<HTMLElement>("[data-se-row]");
+    if (row && row.dataset.seRow !== id) {
+      const r = row.dataset.seRow as string;
+      const group = row.dataset.seIn as string;
+      const box = row.getBoundingClientRect();
+      const edge = y < box.top + box.height / 2 ? "top" : "bottom";
+      const rest = order[group].filter((x2) => x2 !== id);
+      return { edge, group, index: rest.indexOf(r) + (edge === "bottom" ? 1 : 0), row: r };
+    }
+    if (row) continue;
+    const section = el.closest<HTMLElement>("[data-se-group]");
+    if (section) {
+      const group = section.dataset.seGroup as string;
+      return { group, index: order[group].filter((x2) => x2 !== id).length };
+    }
+  }
+  return null;
+}
+
 export function SidebarEditor({ groups, items, initialLayout, workspace = "Meridian Works", onChange, className }: SidebarEditorProps) {
   const reduce = useReducedMotion();
   const base = React.useMemo(() => defaultSidebarLayout(groups, items), [groups, items]);
@@ -117,15 +155,85 @@ export function SidebarEditor({ groups, items, initialLayout, workspace = "Merid
   const [renaming, setRenaming] = React.useState<string | null>(null);
   const byId = React.useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const hidden = new Set(layout.hidden);
+  const grab = React.useRef<{ id: string; y: number; moved: boolean; over: Drop | null } | null>(null);
+  const [drag, setDrag] = React.useState<{ id: string; dy: number; over: Drop | null } | null>(null);
+  /** Pointer drops and keyboard moves land at once; only reset and undo glide. */
+  const [instant, setInstant] = React.useState(false);
+  const [said, setSaid] = React.useState("");
 
   const change = (next: SidebarLayout) => {
     setLayout(next);
     onChange?.(next);
   };
 
+  const move = (id: string, group: string, index: number, how: "key" | "pointer") => {
+    const order = moveItem(layout.order, id, group, index);
+    if (sameOrder(order, layout.order)) return;
+    setInstant(true);
+    change({ ...layout, order });
+    const pos = order[group].indexOf(id) + 1;
+    setSaid(`${byId.get(id)?.label}, ${layout.groupLabels[group]} ${pos} of ${order[group].length}`);
+    if (how === "key") requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(`[data-se-row="${id}"] [data-se-grip]`)?.focus({ preventScroll: true }));
+  };
+
+  /** Alt+↑/↓ on a row: one step, crossing into the next group at either end. */
+  const nudge = (id: string, dir: -1 | 1) => {
+    const gi = groups.findIndex((g) => layout.order[g.id]?.includes(id));
+    if (gi < 0) return;
+    const g = groups[gi].id;
+    const at = layout.order[g].indexOf(id);
+    const to = at + dir;
+    if (to >= 0 && to < layout.order[g].length) return move(id, g, to, "key");
+    const ng = groups[gi + dir];
+    if (!ng) return;
+    move(id, ng.id, dir === 1 ? 0 : (layout.order[ng.id] ?? []).length, "key");
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape" && drag) {
+      grab.current = null;
+      setDrag(null);
+      return;
+    }
+    const row = (e.target as HTMLElement).closest<HTMLElement>("[data-se-row]");
+    if (row && e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      e.preventDefault();
+      nudge(row.dataset.seRow as string, e.key === "ArrowUp" ? -1 : 1);
+    }
+  };
+
+  const grip = (id: string) => ({
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+      if (e.button !== 0) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      grab.current = { id, moved: false, over: null, y: e.clientY };
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLButtonElement>) => {
+      const g = grab.current;
+      if (!g || g.id !== id) return;
+      if (!g.moved && Math.abs(e.clientY - g.y) < 4) return;
+      g.moved = true;
+      g.over = dropAt(e.clientX, e.clientY, id, layout.order);
+      setDrag({ dy: e.clientY - g.y, id, over: g.over });
+    },
+    onPointerUp: () => {
+      const g = grab.current;
+      grab.current = null;
+      setDrag(null);
+      if (g?.moved && g.over) move(id, g.over.group, g.over.index, "pointer");
+    },
+    onPointerCancel: () => {
+      grab.current = null;
+      setDrag(null);
+    },
+  });
+
   const toggle = (id: string, show: boolean) => {
     if (byId.get(id)?.locked) return;
-    change({ ...layout, hidden: show ? layout.hidden.filter((h) => h !== id) : [...layout.hidden, id] });
+    change({
+      ...layout,
+      hidden: show ? layout.hidden.filter((h) => h !== id) : [...layout.hidden, id],
+    });
   };
 
   const rename = (group: string, label: string) => {
@@ -136,10 +244,19 @@ export function SidebarEditor({ groups, items, initialLayout, workspace = "Merid
     change({ ...layout, groupLabels: { ...layout.groupLabels, [group]: clean } });
   };
 
-  const t = reduce ? { duration: 0 } : spring.snappy;
+  const t = reduce || instant ? { duration: 0 } : spring.snappy;
 
   return (
-    <div className={cn("relative grid overflow-hidden rounded-2xl border bg-background outline-none md:grid-cols-[1fr_15rem]", className)} ref={root} tabIndex={-1}>
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
+    <div
+      className={cn("relative grid overflow-hidden rounded-2xl border bg-background outline-none md:grid-cols-[1fr_15rem]", drag && "cursor-grabbing select-none", className)}
+      onKeyDown={onKeyDown}
+      ref={root}
+      tabIndex={-1}
+    >
+      <span aria-live="polite" className="sr-only">
+        {said}
+      </span>
       <LayoutGroup>
         <div className="flex min-w-0 flex-col gap-4 p-3 sm:p-4">
           {groups.map((g) => {
@@ -166,20 +283,51 @@ export function SidebarEditor({ groups, items, initialLayout, workspace = "Merid
                   </span>
                 </div>
                 <ul className="flex flex-col rounded-xl border bg-card">
-                  {ids.length === 0 && <li className="flex h-10 items-center justify-center text-muted-foreground text-xs">Empty</li>}
+                  {ids.length === 0 && (
+                    <li
+                      className={cn(
+                        "flex h-10 items-center justify-center rounded-xl text-muted-foreground text-xs transition-shadow",
+                        drag?.over?.group === g.id && !drag.over.row && "ring-2 ring-primary/40",
+                      )}
+                    >
+                      Empty
+                    </li>
+                  )}
                   {ids.map((id) => {
                     const item = byId.get(id);
                     if (!item) return null;
                     const Icon = item.icon ? ICON[item.icon] : null;
                     const off = hidden.has(id);
+                    const lifted = drag?.id === id;
+                    const tail = drag?.over && !drag.over.row && drag.over.group === g.id && id === ids.findLast((x) => x !== drag.id);
+                    const line = drag?.over?.row === id ? drag.over.edge : tail ? "bottom" : undefined;
                     return (
-                      <motion.li className="flex h-10 items-center gap-2.5 border-b px-3 last:border-b-0" data-se-row={id} key={id} layout="position" layoutId={`se-row-${id}`} transition={t}>
-                        {Icon && <Icon className={cn("size-4 shrink-0 transition-opacity", off && "opacity-40")} />}
-                        <span className={cn("min-w-0 flex-1 truncate text-sm transition-colors", off && "text-muted-foreground line-through decoration-muted-foreground/40")} title={item.label}>
-                          {item.label}
-                        </span>
-                        {item.locked && <LockIcon aria-label="Always shown" className="size-3.5 shrink-0 text-muted-foreground" variant="stroke" />}
-                        <Switch aria-label={`Show ${item.label}`} checked={!off} disabled={item.locked} onCheckedChange={(v: boolean) => toggle(id, v)} />
+                      <motion.li className="relative border-b last:border-b-0" data-se-in={g.id} data-se-row={id} key={id} layout="position" layoutId={`se-row-${id}`} transition={t}>
+                        {line && <span className={cn("pointer-events-none absolute inset-x-2 z-10 h-0.5 rounded-full bg-primary", line === "top" ? "-top-px" : "-bottom-px")} />}
+                        <div
+                          className={cn("flex h-10 items-center gap-2 pr-3 pl-1", lifted && "relative z-20 rounded-lg border bg-popover shadow-md")}
+                          style={lifted ? { transform: `translateY(${drag.dy}px)` } : undefined}
+                        >
+                          <button
+                            aria-label={`Move ${item.label}`}
+                            className={cn(
+                              "focus-ring flex size-7 shrink-0 touch-none items-center justify-center rounded-md text-muted-foreground hover:text-foreground",
+                              lifted ? "cursor-grabbing" : "cursor-grab",
+                            )}
+                            data-se-grip=""
+                            title="Drag, or Alt ↑ ↓"
+                            type="button"
+                            {...grip(id)}
+                          >
+                            <GripVerticalIcon className="size-3.5" variant="stroke" />
+                          </button>
+                          {Icon && <Icon className={cn("size-4 shrink-0 transition-opacity", off && "opacity-40")} />}
+                          <span className={cn("min-w-0 flex-1 truncate text-sm transition-colors", off && "text-muted-foreground line-through decoration-muted-foreground/40")} title={item.label}>
+                            {item.label}
+                          </span>
+                          {item.locked && <LockIcon aria-label="Always shown" className="size-3.5 shrink-0 text-muted-foreground" variant="stroke" />}
+                          <Switch aria-label={`Show ${item.label}`} checked={!off} disabled={item.locked} onCheckedChange={(v: boolean) => toggle(id, v)} />
+                        </div>
                       </motion.li>
                     );
                   })}

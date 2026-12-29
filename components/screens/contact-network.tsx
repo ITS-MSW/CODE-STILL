@@ -86,6 +86,10 @@ export interface ContactNetworkProps {
   openId?: string | null;
   /** A contact's peek opened, moved to another contact or closed. */
   onOpenChange?: (id: string | null) => void;
+  /** The add-contact panel, controlled: true opens it, false closes it. Leave it out and N and Add open it as before. */
+  adding?: boolean;
+  /** The add-contact panel opened or closed, from N, Add, Escape, its close button or a contact made. */
+  onAddingChange?: (open: boolean) => void;
   /** Makes the id of a contact or touch added here. Without it they get `new-1`, `log-1` and the like. */
   createId?: (kind: "contact" | "touch") => string;
   /** Pinned under a contact's peek, like a link to their company's page. Nothing leaves the bar out. */
@@ -222,6 +226,8 @@ export function ContactNetwork({
   onTouchLog,
   openId,
   onOpenChange,
+  adding: addingProp,
+  onAddingChange,
   createId,
   contactAction,
   heading = true,
@@ -242,7 +248,21 @@ export function ContactNetwork({
   const readingOf = React.useCallback((c: NetworkContact) => readings.get(c.id) ?? readStrength(c, today), [readings, today]);
   const say = (text: string, undo?: () => void) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo }));
   const counter = React.useRef(0);
-  const [adding, setAdding] = React.useState(false);
+  /* The add-contact panel: the host's when it passes adding, the screen's own otherwise. */
+  const [ownAdding, setOwnAdding] = React.useState(false);
+  const adding = addingProp ?? ownAdding;
+  const setAdding = (next: boolean) => {
+    if (next === adding) return;
+    if (addingProp === undefined) setOwnAdding(next);
+    onAddingChange?.(next);
+  };
+  // When the host closes the panel, focus that was inside it goes back to the screen so its keys keep working.
+  const wasAdding = React.useRef(adding);
+  React.useEffect(() => {
+    const focus = document.activeElement;
+    if (wasAdding.current && !adding && (!focus || focus === document.body || focus.closest("[data-add-contact]"))) root.current?.focus({ preventScroll: true });
+    wasAdding.current = adding;
+  }, [adding]);
   const byId = new Map(list.map((c) => [c.id, c]));
   /* The open contact: the host's when it passes openId, the screen's own otherwise. */
   const [ownOpen, setOwnOpen] = React.useState<string | null>(null);
@@ -508,6 +528,7 @@ export function ContactNetwork({
           <motion.aside
             animate={{ opacity: 1, x: 0 }}
             aria-label="Add contact"
+            data-add-contact=""
             className="absolute inset-y-2 right-2 z-40 flex w-[24rem] flex-col overflow-hidden rounded-xl border bg-popover shadow-lg max-sm:left-2 max-sm:w-auto"
             exit={{ opacity: 0, transition: { duration: duration.fast }, x: reduce ? 0 : 16 }}
             initial={reduce ? { opacity: 0 } : { opacity: 0, x: 16 }}

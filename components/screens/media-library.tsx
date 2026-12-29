@@ -50,6 +50,8 @@ export interface MediaFile {
   seed: number;
   starred?: boolean;
   tags?: string[];
+  /** In Trash: shown only there, until it's restored. */
+  trashed?: boolean;
 }
 
 /** A sidebar entry: a smart folder or one of the locations. */
@@ -79,7 +81,7 @@ export interface MediaLibraryProps {
   onTrash?: (ids: string[]) => void;
   /** Files came back from Trash, or an undo took back a trash. */
   onRestore?: (ids: string[]) => void;
-  /** Replaces the preview on Enter and double-click, so a host can open the file's page. Space still previews. */
+  /** Replaces the preview on Enter and double-click, so a host can open the file's page. Space still previews; without it, or for a file in Trash, both preview. */
   onOpen?: (file: MediaFile) => void;
   className?: string;
 }
@@ -87,7 +89,7 @@ export interface MediaLibraryProps {
 type Place = MediaPlace;
 type Sort = MediaSort;
 type Report = Pick<MediaLibraryProps, "onMove" | "onRename" | "onStar" | "onTagsChange" | "onTrash" | "onRestore">;
-type Item = MediaFile & { trashed?: boolean; progress?: number };
+type Item = MediaFile & { progress?: number };
 
 const KINDS: { id: MediaKind; name: string }[] = [
   { id: "photo", name: "Photos" },
@@ -97,7 +99,7 @@ const KINDS: { id: MediaKind; name: string }[] = [
 ];
 const kb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} GB` : n >= 1024 ? `${(n / 1024).toFixed(1)} MB` : `${n} KB`);
 const kindOf = (name: string): MediaKind => (/\.(mp4|mov|webm)$/i.test(name) ? "video" : /\.(svg|dwg)$/i.test(name) ? "plan" : /\.(pdf|docx?|txt|xlsx?)$/i.test(name) ? "document" : "photo");
-const plain = ({ progress: _p, trashed: _t, ...f }: Item): MediaFile => f;
+const plain = ({ progress: _p, ...f }: Item): MediaFile => f;
 /** The values `o` had for the keys that `patch` sets. */
 const fieldsOf = (o: Item, patch: Partial<Item>) => Object.fromEntries(Object.keys(patch).map((k) => [k, o[k as keyof Item]])) as Partial<Item>;
 const sameTags = (a: string[] = [], b: string[] = []) => a.length === b.length && a.every((t, i) => t === b[i]);
@@ -171,7 +173,7 @@ export function MediaLibrary({
   const [cols, setCols] = React.useState(4);
   const [picked, setPicked] = React.useState<string[]>([]);
   const [anchor, setAnchor] = React.useState<string | null>(null);
-  const [focus, setFocus] = React.useState<string | undefined>(files[0]?.id);
+  const [focus, setFocus] = React.useState<string | undefined>((files.find((f) => !f.trashed) ?? files[0])?.id);
   const [renaming, setRenaming] = React.useState<string | null>(null);
   const [preview, setPreview] = React.useState<string | null>(null);
   const [dropping, setDropping] = React.useState(false);
@@ -238,7 +240,7 @@ export function MediaLibrary({
     };
     setNotice({ id: nextId(), text, undo });
   };
-  const openFile = (f: Item) => (onOpen ? onOpen(plain(f)) : setPreview(f.id));
+  const openFile = (f: Item) => (onOpen && !f.trashed ? onOpen(plain(f)) : setPreview(f.id));
   const these = (id?: string) => (id && !picked.includes(id) ? [id] : picked.length ? picked : focus ? [focus] : []);
   const label = (ids: string[]) => (ids.length === 1 ? items.find((f) => f.id === ids[0])?.name : `${ids.length} files`);
   const trash = (ids: string[]) => {

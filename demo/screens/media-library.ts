@@ -17,6 +17,8 @@ export const mediaLibrary: Omit<MediaLibraryProps, "className"> = {
     f(10, "canal-floor-1.svg", "plan", 88, "Canal Studio", "Dec 8", 16, "Karim Haddad"),
     f(11, "price-list-january.pdf", "document", 210, "Atlas House", "Dec 6", 18, "Salma Idrissi"),
     f(12, "riverside-booths.jpg", "photo", 1760, "Riverside", "Dec 4", 20, "Inès Laurent"),
+    f(13, "atlas-lobby-old.jpg", "photo", 1840, "Atlas House", "Nov 28", 26, "Noah Berger", { trashed: true }),
+    f(14, "price-list-draft.docx", "document", 64, "Atlas House", "Nov 25", 29, "Salma Idrissi", { trashed: true }),
   ],
   locations: ["Atlas House", "Riverside", "Canal Studio"],
   me: "Inès Laurent",

@@ -188,6 +188,10 @@ export interface MailClientProps {
   undoSendSeconds?: number;
   /** Mail that arrives after the mailbox opened. Pass a new array to push more: ids it doesn't have yet slide in at the top. */
   incoming?: MailThread[];
+  /** The new-message composer, controlled: true opens a blank one, false closes it and keeps what it holds as a draft. Leave it out and C and New message open it as before. */
+  composing?: boolean;
+  /** The new-message composer opened or closed from inside: C, New message, send, schedule, discard, close, or undo bringing it back. */
+  onComposingChange?: (open: boolean) => void;
   className?: string;
 }
 
@@ -337,6 +341,8 @@ export function MailClient({
   onDraftChange,
   undoSendSeconds = 5,
   incoming,
+  composing,
+  onComposingChange,
   className,
 }: MailClientProps) {
   const reduce = useReducedMotion();
@@ -552,6 +558,31 @@ export function MailClient({
     if (compose) keep(compose);
     setCompose({ draft: BLANK, floating: true, fresh: true, threadId: `draft-${Date.now()}` });
   };
+
+  // The host opens and closes the new-message composer through `composing`; what happens inside is handed back once, never echoed.
+  const isComposing = compose?.floating === true;
+  const latestComposing = React.useRef(composing);
+  const composingListener = React.useRef(onComposingChange);
+  React.useEffect(() => {
+    latestComposing.current = composing;
+    composingListener.current = onComposingChange;
+  });
+  const followHost = React.useEffectEvent((want: boolean) => {
+    if (want && !isComposing) startNew();
+    else if (!want && isComposing) closeCompose();
+  });
+  // A frame later, so closing can hand the kept draft to the host outside its own render.
+  React.useEffect(() => {
+    if (composing === undefined) return;
+    const frame = requestAnimationFrame(() => followHost(composing));
+    return () => cancelAnimationFrame(frame);
+  }, [composing]);
+  const reportedComposing = React.useRef(isComposing);
+  React.useEffect(() => {
+    if (reportedComposing.current === isComposing) return;
+    reportedComposing.current = isComposing;
+    if (latestComposing.current !== isComposing) composingListener.current?.(isComposing);
+  }, [isComposing, reportedComposing]);
 
   const startReply = (t: MailThread, mode: Exclude<MailDraftMode, "new">) => {
     if (t.scheduledFor) {

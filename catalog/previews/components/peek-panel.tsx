@@ -44,7 +44,7 @@ export default function PeekPanelPreview() {
           </li>
         ))}
       </ul>
-      <PeekPanel aria-label={member?.name} focusOnOpen onSizeChange={setSize} open={!!member} size={size}>
+      <PeekPanel aria-label={member?.name} focusOnOpen draggable onClose={close} onSizeChange={setSize} open={!!member} size={size}>
         {member && (
           <>
             <div className="flex items-center gap-2 border-b py-2 pr-2 pl-4">

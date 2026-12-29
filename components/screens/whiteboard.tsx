@@ -130,7 +130,19 @@ type Drag =
   | { kind: "resize"; pointer: number; sx: number; sy: number; corner: Corner; start: BoardItem; before: Snap; moved: boolean }
   | { kind: "marquee"; pointer: number; x: number; y: number; base: Set<string> }
   | { kind: "pan"; pointer: number; x: number; y: number }
-  | { kind: "link"; pointer: number; from: string };
+  | { kind: "link"; pointer: number; from: string }
+  | { kind: "pinch"; pointer: number; dist: number };
+
+/** Narrower than this, the board is for looking, panning and adding notes. */
+const PHONE_W = 640;
+
+/** The dot grid moves and scales with the board, doubling or halving so it stays a texture. */
+function dotGap(k: number) {
+  let g = 16 * k;
+  while (g < 12) g *= 2;
+  while (g > 32) g /= 2;
+  return g;
+}
 
 /** The box around every item, or null for an empty board. */
 function boundsOf(items: BoardItem[]) {
@@ -211,6 +223,7 @@ export function Whiteboard({
   const [space, setSpace] = React.useState(false);
   const [panning, setPanning] = React.useState(false);
   const drag = React.useRef<Drag | null>(null);
+  const touches = React.useRef(new Map<number, { x: number; y: number }>());
   const placed = React.useRef(!!initialViewport);
   const [tool, setTool] = React.useState<WhiteboardTool>("select");
   const [selected, setSelected] = React.useState<Set<string>>(() => new Set());
@@ -262,6 +275,7 @@ export function Whiteboard({
   const [marquee, setMarquee] = React.useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
 
   const patchItem = (id: string, patch: Partial<BoardItem>) => setItems((all) => all.map((i) => (i.id === id ? { ...i, ...patch } : i)));
+  const phone = size.w > 0 && size.w < PHONE_W;
   const one = selected.size === 1 ? items.find((i) => selected.has(i.id)) : undefined;
   const refocus = () => requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
 
@@ -497,13 +511,28 @@ export function Whiteboard({
   const onPortDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
     if (target.closest("[data-chrome]")) return;
+    if (e.pointerType === "touch") {
+      touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.current.size === 2) {
+        const [a, b] = [...touches.current.values()];
+        e.currentTarget.setPointerCapture(e.pointerId);
+        drag.current = { dist: Math.hypot(a.x - b.x, a.y - b.y), kind: "pinch", pointer: e.pointerId };
+        setDraft(null);
+        setMarquee(null);
+        setPanning(false);
+        return;
+      }
+    }
     const handle = target.closest<HTMLElement>("[data-handle]");
     const knob = target.closest<HTMLElement>("[data-knob]");
     const wire = target.closest<SVGElement>("[data-link]");
     const hit = target.closest<HTMLElement>("[data-item]");
-    const panNow = e.button === 1 || (e.button === 0 && space);
-    if (!panNow && e.button !== 0) return;
     if (editing && hit?.dataset.item === editing) return;
+    // Keep focus on the board (not the text under the pointer) so keys keep working.
+    e.preventDefault();
+    if (document.activeElement !== root.current) root.current?.focus({ preventScroll: true });
+    const panNow = e.button === 1 || (e.button === 0 && (space || (phone && !(editing && hit?.dataset.item === editing))));
+    if (!panNow && e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     setGlide(false);
     if (panNow) {
@@ -551,7 +580,23 @@ export function Whiteboard({
     drag.current = { base, kind: "marquee", pointer: e.pointerId, x: p.x, y: p.y };
   };
   const onPortMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const d = drag.current;
+    if (d?.kind === "pinch" && touches.current.size >= 2) {
+      const [a, b] = [...touches.current.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      const r = port.current?.getBoundingClientRect();
+      const px = (a.x + b.x) / 2 - (r?.left ?? 0);
+      const py = (a.y + b.y) / 2 - (r?.top ?? 0);
+      const f = dist / (d.dist || dist);
+      d.dist = dist;
+      setView((v) => {
+        const k = clamp(v.k * f, MIN_K, MAX_K);
+        const sc = k / v.k;
+        return { k, x: px - (px - v.x) * sc, y: py - (py - v.y) * sc };
+      });
+      return;
+    }
     if (!d || d.pointer !== e.pointerId) return;
     if (d.kind === "pan") {
       const dx = e.clientX - d.x;
@@ -582,7 +627,7 @@ export function Whiteboard({
         const p = d.start.get(i.id);
         return p ? { ...i, x: Math.round(p.x + dx), y: Math.round(p.y + dy) } : i;
       }));
-    } else {
+    } else if (d.kind === "resize") {
       const dx = (e.clientX - d.sx) / view.k;
       const dy = (e.clientY - d.sy) / view.k;
       const s0 = d.start;
@@ -597,7 +642,12 @@ export function Whiteboard({
     }
   };
   const onPortUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    touches.current.delete(e.pointerId);
     const d = drag.current;
+    if (d?.kind === "pinch") {
+      if (touches.current.size < 2) drag.current = null;
+      return;
+    }
     if (!d || d.pointer !== e.pointerId) return;
     drag.current = null;
     setPanning(false);
@@ -617,7 +667,7 @@ export function Whiteboard({
   };
   const onPortDouble = (e: React.MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
-    if (target.closest("[data-chrome]")) return;
+    if (phone || target.closest("[data-chrome]")) return;
     const hit = target.closest<HTMLElement>("[data-item]");
     if (hit) {
       setSelected(new Set([hit.dataset.item ?? ""]));
@@ -808,7 +858,7 @@ export function Whiteboard({
           onPointerUp={onPortUp}
           ref={port}
           role="application"
-          style={{ backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${20 * view.k}px ${20 * view.k}px` }}
+          style={{ backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${dotGap(view.k)}px ${dotGap(view.k)}px` }}
         >
           <ContentSwap className="absolute inset-0" id={boardId}>
             <div
@@ -881,7 +931,7 @@ export function Whiteboard({
 
           {/* Selection, drawn in screen space so outlines and handles stay crisp at any zoom */}
           {items
-            .filter((i) => selected.has(i.id))
+            .filter((i) => !phone && selected.has(i.id))
             .map((i) => (
               <div
                 className={cn("pointer-events-none absolute top-0 left-0 ring-[1.5px] ring-primary", i.kind === "ellipse" ? "rounded-[50%]" : "rounded-md")}
@@ -926,15 +976,17 @@ export function Whiteboard({
                 return a && z ? [{ h: 0, id: l.id, kind: "text" as const, text: "", w: 0, x: (a.x + a.w / 2 + z.x + z.w / 2) / 2, y: (a.y + a.h / 2 + z.y + z.h / 2) / 2 }] : [];
               });
             const b = boundsOf([...sel, ...wires]);
-            if (!b || editing || moving) return null;
+            if (!b || editing || moving || phone) return null;
             const toned = sel.some((i) => i.kind !== "text");
             const left = clamp((b.x + b.w / 2) * view.k + view.x, 120, size.w - 120);
-            const top = b.y * view.k + view.y - 48;
+            const above = b.y * view.k + view.y - 48;
+            // Below the selection when there is no room above it under the tool bar.
+            const top = above < 60 ? (b.y + b.h) * view.k + view.y + 12 : above;
             return (
               <div
                 className="absolute top-0 left-0 z-30 flex items-center gap-0.5 rounded-xl border bg-popover p-1 shadow-md"
                 data-chrome
-                style={{ transform: `translate(calc(${left}px - 50%), ${Math.max(8, top)}px)` }}
+                style={{ transform: `translate(calc(${left}px - 50%), ${clamp(top, 8, size.h - 48)}px)` }}
               >
                 {toned &&
                   NOTE_TONES.map((t) => (
@@ -986,59 +1038,67 @@ export function Whiteboard({
         )}
 
         {/* Tools */}
-        <div className="absolute top-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0.5 rounded-xl border bg-popover p-1 shadow-md" data-chrome>
-          <ToggleGroup aria-label="Tool" onValueChange={(v) => v[0] && setTool(v[0] as WhiteboardTool)} value={[tool]}>
-            {TOOLS.map((t) => (
-              <Tooltip key={t.id}>
-                <TooltipTrigger render={<Toggle aria-keyshortcuts={t.key} aria-label={t.label} value={t.id} />}>{t.icon}</TooltipTrigger>
-                <TooltipContent>
-                  {t.label} <TooltipShortcut>{t.key}</TooltipShortcut>
-                </TooltipContent>
-              </Tooltip>
-            ))}
-          </ToggleGroup>
-        </div>
+        {!phone && (
+          <div className="absolute top-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0.5 rounded-xl border bg-popover p-1 shadow-md" data-chrome>
+            <ToggleGroup aria-label="Tool" onValueChange={(v) => v[0] && setTool(v[0] as WhiteboardTool)} value={[tool]}>
+              {TOOLS.map((t) => (
+                <Tooltip key={t.id}>
+                  <TooltipTrigger render={<Toggle aria-keyshortcuts={t.key} aria-label={t.label} value={t.id} />}>{t.icon}</TooltipTrigger>
+                  <TooltipContent>
+                    {t.label} <TooltipShortcut>{t.key}</TooltipShortcut>
+                  </TooltipContent>
+                </Tooltip>
+              ))}
+            </ToggleGroup>
+          </div>
+        )}
 
         {/* Minimap */}
-        <div className="absolute right-3 bottom-3 z-20 overflow-hidden rounded-xl border bg-popover/95 shadow-md backdrop-blur max-sm:hidden">
-          <svg
-            aria-label="Minimap"
-            className="block cursor-pointer touch-none"
-            height={MINI_H}
-            onPointerDown={(e) => {
-              e.currentTarget.setPointerCapture(e.pointerId);
-              miniDrag.current = true;
-              miniPan(e);
-            }}
-            onPointerMove={(e) => miniDrag.current && miniPan(e)}
-            onPointerUp={() => {
-              miniDrag.current = false;
-            }}
-            role="img"
-            width={MINI_W}
-          >
-            {items.map((i) => (
+        {phone ? (
+          <Button aria-label="Add a note" className="absolute right-3 bottom-3 z-20 shadow-md" onClick={() => create("note", centre())} size="lg" variant="outline">
+            <SquarePenIcon className="size-4" /> Note
+          </Button>
+        ) : (
+          <div className="absolute right-3 bottom-3 z-20 overflow-hidden rounded-xl border bg-popover/95 shadow-md backdrop-blur">
+            <svg
+              aria-label="Minimap"
+              className="block cursor-pointer touch-none"
+              height={MINI_H}
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                miniDrag.current = true;
+                miniPan(e);
+              }}
+              onPointerMove={(e) => miniDrag.current && miniPan(e)}
+              onPointerUp={() => {
+                miniDrag.current = false;
+              }}
+              role="img"
+              width={MINI_W}
+            >
+              {items.map((i) => (
+                <rect
+                  className={i.kind === "text" ? "fill-muted-foreground/50" : i.kind === "note" ? toneOf(i.tone).mini : "fill-none stroke-muted-foreground/60"}
+                  height={Math.max(2, i.kind === "text" ? 3 : i.h * mini.s)}
+                  key={i.id}
+                  rx={i.kind === "ellipse" ? (i.h * mini.s) / 2 : 1.5}
+                  width={Math.max(2, i.w * mini.s)}
+                  x={mini.ox + i.x * mini.s}
+                  y={mini.oy + i.y * mini.s}
+                />
+              ))}
               <rect
-                className={i.kind === "text" ? "fill-muted-foreground/50" : i.kind === "note" ? toneOf(i.tone).mini : "fill-none stroke-muted-foreground/60"}
-                height={Math.max(2, i.kind === "text" ? 3 : i.h * mini.s)}
-                key={i.id}
-                rx={i.kind === "ellipse" ? (i.h * mini.s) / 2 : 1.5}
-                width={Math.max(2, i.w * mini.s)}
-                x={mini.ox + i.x * mini.s}
-                y={mini.oy + i.y * mini.s}
+                className="fill-primary/8 stroke-primary"
+                height={mini.vw.h * mini.s}
+                rx={3}
+                strokeWidth={1.25}
+                width={mini.vw.w * mini.s}
+                x={mini.ox + mini.vw.x * mini.s}
+                y={mini.oy + mini.vw.y * mini.s}
               />
-            ))}
-            <rect
-              className="fill-primary/8 stroke-primary"
-              height={mini.vw.h * mini.s}
-              rx={3}
-              strokeWidth={1.25}
-              width={mini.vw.w * mini.s}
-              x={mini.ox + mini.vw.x * mini.s}
-              y={mini.oy + mini.vw.y * mini.s}
-            />
-          </svg>
-        </div>
+            </svg>
+          </div>
+        )}
 
         {/* Zoom */}
         <div className="absolute bottom-3 left-3 z-20 flex items-center gap-0.5 rounded-xl border bg-popover p-1 shadow-md">
@@ -1116,7 +1176,8 @@ function ItemView({ item: i, reduce, fresh, editing, onText, onDone }: ItemViewP
         i.kind === "note" && cn("rounded-md border shadow-sm", ink ? "border-foreground bg-foreground text-background" : "border-foreground/8 bg-card text-card-foreground"),
         (i.kind === "rect" || i.kind === "ellipse") && cn("border-[1.5px] border-foreground/35 bg-card/60", i.kind === "ellipse" ? "rounded-[50%]" : "rounded-lg"),
         i.kind === "text" && "text-foreground",
-        editing ? "cursor-text" : "cursor-default",
+        (i.kind === "note" || i.kind === "rect" || i.kind === "ellipse") && "overflow-hidden",
+        editing && "cursor-text",
       )}
       data-item={i.id}
       initial={reduce || !fresh ? false : { opacity: 0, scale: 0.96 }}
@@ -1167,7 +1228,7 @@ function ItemEditor({ item: i, onText, onDone }: { item: BoardItem; onText: (t: 
 
 function ItemText({ item: i }: { item: BoardItem }) {
   if (i.kind === "text") return <p className={cn("relative truncate", TEXT_LOOK.text)}>{i.text}</p>;
-  if (i.kind === "note") return <p className={cn("relative line-clamp-6 text-pretty break-words", TEXT_LOOK.note)}>{i.text}</p>;
+  if (i.kind === "note") return <p className={cn("relative text-pretty break-words", TEXT_LOOK.note)}>{i.text}</p>;
   return (
     <p className={cn("relative grid size-full", i.kind === "rect" ? "place-items-start" : "place-items-center", TEXT_LOOK[i.kind])}>
       <span className="line-clamp-3 break-words">{i.text}</span>

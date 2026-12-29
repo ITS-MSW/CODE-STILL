@@ -193,6 +193,16 @@ export interface DataViewProps<T> {
   onOpen?: (row: T) => void;
   /** A side panel about one row. Space opens it on the row under the cursor; J and K move it along. */
   peek?: (row: T, ctx: { close: () => void }) => React.ReactNode;
+  /**
+   * The row whose peek is open, controlled; null closes it. It opens on a
+   * row the filters or search hide too. An id that isn't among the rows
+   * is dropped and reported as null.
+   */
+  peekId?: string | null;
+  /** The peek opened, moved to another row (J, K, arrows) or closed. */
+  onPeekChange?: (id: string | null) => void;
+  /** Pinned under the peek, like a link to the row's own page. Nothing leaves the bar out. */
+  peekFooter?: (row: T, ctx: { close: () => void }) => React.ReactNode;
   /** Actions for the selection bar. Export is always there. Delete or Backspace runs the one marked `deleteKey` (or with id "delete") on the selection, or on the row under the cursor. */
   bulkActions?: DataViewBulkAction[];
   /** The selection changed. */
@@ -338,6 +348,9 @@ export function DataView<T>({
   onViewChange,
   onOpen,
   peek,
+  peekId: peekIdProp,
+  onPeekChange,
+  peekFooter,
   bulkActions,
   onSelectionChange,
   onExport,
@@ -366,7 +379,15 @@ export function DataView<T>({
   const [folded, setFolded] = React.useState<string[]>([]);
   const [picked, setPicked] = React.useState<ReadonlySet<string>>(() => new Set());
   const [cursor, setCursor] = React.useState<string | null>(null);
-  const [peekId, setPeekId] = React.useState<string | null>(null);
+  const [innerPeek, setInnerPeek] = React.useState<string | null>(null);
+  const peekControlled = peekIdProp !== undefined;
+  const peekId = peekControlled ? peekIdProp : innerPeek;
+  /** Opens, moves or closes the peek. A controlled peek asks the host; the view's own says so once it shows. */
+  const setPeekId = (id: string | null) => {
+    if (id === peekId) return;
+    if (peekControlled) onPeekChange?.(id);
+    else setInnerPeek(id);
+  };
   if (applied !== activeId) {
     setApplied(activeId);
     setState(opened);
@@ -518,6 +539,33 @@ export function DataView<T>({
   const tintOf = (id: string) => (picked.has(id) ? "bg-selected/60" : id === peekId || id === cursor ? "bg-accent" : "");
   const flatIds = flat.map(getId);
   const peeked = peekId ? rowById.get(peekId) : undefined;
+  /* A peek opened from outside puts the cursor on its row and scrolls to it; one whose row is gone closes. */
+  const [peekSeen, setPeekSeen] = React.useState(peekId);
+  if (peekSeen !== peekId) {
+    setPeekSeen(peekId);
+    if (peekId && rowById.has(peekId)) setCursor(peekId);
+  }
+  if (!peekControlled && innerPeek !== null && !rowById.has(innerPeek)) setInnerPeek(null);
+  const peekListener = React.useRef(onPeekChange);
+  const reportedPeek = React.useRef(peekId);
+  React.useEffect(() => {
+    peekListener.current = onPeekChange;
+  });
+  const peekGone = peekId !== null && !peeked;
+  React.useEffect(() => {
+    if (peekControlled) {
+      if (peekGone) peekListener.current?.(null);
+      return;
+    }
+    if (reportedPeek.current === peekId) return;
+    reportedPeek.current = peekId;
+    peekListener.current?.(peekId);
+  }, [peekId, peekGone, peekControlled]);
+  React.useEffect(() => {
+    if (!peekId) return;
+    const frame = requestAnimationFrame(() => root.current?.querySelector(`[data-row="${CSS.escape(peekId)}"]`)?.scrollIntoView({ block: "nearest" }));
+    return () => cancelAnimationFrame(frame);
+  }, [peekId]);
   const allIn = flatIds.length > 0 && flatIds.every((id) => picked.has(id));
   const someIn = !allIn && flatIds.some((id) => picked.has(id));
   const selectionListener = React.useRef(onSelectionChange);
@@ -559,6 +607,8 @@ export function DataView<T>({
     if (el instanceof HTMLElement && el.closest("[data-peek]")) el.closest<HTMLElement>("[data-slot=data-view]")?.focus({ preventScroll: true });
     setPeekId(null);
   };
+  /** What the host pins under the peek; nothing pins no bar. */
+  const footer = peeked && peek ? peekFooter?.(peeked, { close: closePeek }) : null;
   const openRow = (r: T) => {
     const id = getId(r);
     setCursor(id);
@@ -1273,6 +1323,7 @@ export function DataView<T>({
             <ContentSwap className="min-h-0 flex-1 overflow-y-auto p-3" id={peekId ?? ""}>
               {peek(peeked, { close: closePeek })}
             </ContentSwap>
+            {footer != null && footer !== false && <div className="shrink-0 border-t p-2">{footer}</div>}
           </motion.aside>
         )}
       </AnimatePresence>

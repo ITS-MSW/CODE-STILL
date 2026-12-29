@@ -26,14 +26,15 @@ import {
   ScrollTextIcon,
   SearchIcon,
   SendIcon,
-  ShareIcon,
+  ForwardIcon,
+  ReplyAllIcon,
+  ReplyIcon,
   StarIcon,
   TagIcon,
   TelescopeIcon,
   Trash2Icon,
   Undo2Icon,
   UserIcon,
-  UsersIcon,
   XIcon,
 } from "@/components/base/icons";
 import { Input } from "@/components/base/input";
@@ -1471,15 +1472,15 @@ function ThreadView({ thread: t, expanded, labels, labelById, mailbox, me, team,
         ) : t.messages.length > 0 && t.folder !== "trash" ? (
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => onReply("reply")} variant="outline">
-              <Undo2Icon /> Reply <Kbd className="max-sm:hidden">R</Kbd>
+              <ReplyIcon /> Reply <Kbd className="max-sm:hidden">R</Kbd>
             </Button>
             {t.messages.some((m) => m.to.length + (m.cc?.length ?? 0) > 1) && (
               <Button onClick={() => onReply("replyAll")} variant="outline">
-                <UsersIcon /> Reply all <Kbd className="max-sm:hidden">A</Kbd>
+                <ReplyAllIcon /> Reply all <Kbd className="max-sm:hidden">A</Kbd>
               </Button>
             )}
             <Button onClick={() => onReply("forward")} variant="outline">
-              <ShareIcon /> Forward <Kbd className="max-sm:hidden">F</Kbd>
+              <ForwardIcon /> Forward <Kbd className="max-sm:hidden">F</Kbd>
             </Button>
           </div>
         ) : null}
@@ -1495,7 +1496,7 @@ function ThreadView({ thread: t, expanded, labels, labelById, mailbox, me, team,
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MODE_LABEL: Record<MailDraftMode, string> = { forward: "Forward", new: "New message", reply: "Reply", replyAll: "Reply all" };
 // Keyline has Reply, Reply all and Forward glyphs; until icons.tsx exports them, the closest ones stand in.
-const MODE_ICON: Record<MailDraftMode, typeof InboxIcon> = { forward: ShareIcon, new: PencilIcon, reply: Undo2Icon, replyAll: UsersIcon };
+const MODE_ICON: Record<MailDraftMode, typeof InboxIcon> = { forward: ForwardIcon, new: PencilIcon, reply: ReplyIcon, replyAll: ReplyAllIcon };
 
 /** Whether a draft can go: someone to send it to, every address well formed, and something said. */
 const canSend = (d: MailDraft) => d.to.length > 0 && [...d.to, ...d.cc].every((p) => EMAIL.test(p.email)) && Boolean(d.body.trim());

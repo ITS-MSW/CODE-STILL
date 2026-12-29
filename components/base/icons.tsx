@@ -80,6 +80,9 @@ import {
   Eye as EyeDuotone,
   EyeOff as EyeOffDuotone,
   FastForward as FastForwardDuotone,
+  Reply as ReplyDuotone,
+  ReplyAll as ReplyAllDuotone,
+  Forward as ForwardDuotone,
   FileCode as FileCodeDuotone,
   FileCog as FileCogDuotone,
   FileImage as FileImageDuotone,
@@ -280,6 +283,9 @@ import {
   Eye as EyeFill,
   EyeOff as EyeOffFill,
   FastForward as FastForwardFill,
+  Reply as ReplyFill,
+  ReplyAll as ReplyAllFill,
+  Forward as ForwardFill,
   FileCode as FileCodeFill,
   FileCog as FileCogFill,
   FileImage as FileImageFill,
@@ -563,6 +569,9 @@ import {
   Eye as EyeStroke,
   EyeOff as EyeOffStroke,
   FastForward as FastForwardStroke,
+  Reply as ReplyStroke,
+  ReplyAll as ReplyAllStroke,
+  Forward as ForwardStroke,
   FileCode as FileCodeStroke,
   FileCog as FileCogStroke,
   FileImage as FileImageStroke,
@@ -708,6 +717,9 @@ export const ClipboardPasteIcon = icon("ClipboardPasteIcon", { duotone: Clipboar
 export const EyeIcon = icon("EyeIcon", { duotone: EyeDuotone, fill: EyeFill, stroke: EyeStroke });
 export const EyeOffIcon = icon("EyeOffIcon", { duotone: EyeOffDuotone, fill: EyeOffFill, stroke: EyeOffStroke });
 export const FastForwardIcon = icon("FastForwardIcon", { duotone: FastForwardDuotone, fill: FastForwardFill, stroke: FastForwardStroke });
+export const ReplyIcon = icon("ReplyIcon", { duotone: ReplyDuotone, fill: ReplyFill, stroke: ReplyStroke });
+export const ReplyAllIcon = icon("ReplyAllIcon", { duotone: ReplyAllDuotone, fill: ReplyAllFill, stroke: ReplyAllStroke });
+export const ForwardIcon = icon("ForwardIcon", { duotone: ForwardDuotone, fill: ForwardFill, stroke: ForwardStroke });
 export const FileBracesIcon = icon("FileBracesIcon", { duotone: FileCodeDuotone, fill: FileCodeFill, stroke: FileCodeStroke });
 export const FileCodeIcon = icon("FileCodeIcon", { duotone: FileCodeDuotone, fill: FileCodeFill, stroke: FileCodeStroke });
 export const FileCogIcon = icon("FileCogIcon", { duotone: FileCogDuotone, fill: FileCogFill, stroke: FileCogStroke });

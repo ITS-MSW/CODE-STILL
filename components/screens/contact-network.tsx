@@ -17,6 +17,7 @@ import { StatusDot, StatusPill, type StatusTone } from "@/components/base/status
 import { DataView, type DataViewColumn, type DataViewState } from "@/components/blocks/data-view";
 import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import type { PeekPanelSize } from "@/components/base/peek-panel";
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */
@@ -92,6 +93,9 @@ export interface ContactNetworkProps {
   onAddingChange?: (open: boolean) => void;
   /** Makes the id of a contact or touch added here. Without it they get `new-1`, `log-1` and the like. */
   createId?: (kind: "contact" | "touch") => string;
+  /** The size the peek opens at, and when it changes, so a host can remember it. */
+  initialPeekSize?: PeekPanelSize;
+  onPeekSizeChange?: (size: PeekPanelSize) => void;
   /** Pinned under a contact's peek, like a link to their company's page. Nothing leaves the bar out. */
   contactAction?: (contact: NetworkContact) => React.ReactNode;
   /** Shows the page's own title row. Turn it off when the host's header already names the page: Add moves into the list's tools row, where the strength chips already count each strength. */
@@ -229,6 +233,8 @@ export function ContactNetwork({
   adding: addingProp,
   onAddingChange,
   createId,
+  initialPeekSize,
+  onPeekSizeChange,
   contactAction,
   heading = true,
   className,
@@ -501,6 +507,8 @@ export function ContactNetwork({
         // Without the heading the strength counts are already the filter chips, so Add sits in the view's own tools row.
         actions={heading ? undefined : addButton}
         bulkActions={bulkActions}
+        initialPeekSize={initialPeekSize}
+        onPeekSizeChange={onPeekSizeChange}
         className="min-h-0 flex-1 rounded-none border-0"
         columns={columns}
         defaultSort={DEFAULT_SORT}

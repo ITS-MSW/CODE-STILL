@@ -92,6 +92,8 @@ export interface MemberInboxProps {
   onOpenMember?: (message: InboxMessage) => void;
   /** Requests that arrive after the inbox opened. Pass a new array to push more: ids it doesn't have yet slide in at the top; ones it has are left as they are. */
   incoming?: InboxMessage[];
+  /** Show passing notices (closed, snoozed, Undo) in the Notch at the top. Off, they show as a small pill at the bottom of the inbox. Defaults to on. */
+  notch?: boolean;
   className?: string;
 }
 
@@ -146,6 +148,7 @@ function Inbox({
   onTopicChange,
   onOpenMember,
   incoming,
+  notch: showNotch = true,
   className,
 }: MemberInboxProps) {
   const [items, setItems] = React.useState(() => [...(incoming ?? []).filter((m) => !messages.some((x) => x.id === m.id)), ...messages].map(toItem));
@@ -173,7 +176,20 @@ function Inbox({
   const [composer, setComposer] = React.useState<{ mode: "reply" | "note"; text: string } | null>(null);
   const [snoozing, setSnoozing] = React.useState(false);
   const [context, setContext] = React.useState(true);
-  const notch = useNotch();
+  const notchApi = useNotch();
+  // A notice in the Notch, or in a pill at the bottom when the host turns the Notch off.
+  const [pill, setPill] = React.useState<{ id: number; text: string; undo?: () => void } | null>(null);
+  React.useEffect(() => {
+    if (!pill) return;
+    const t = setTimeout(() => setPill(null), 5000);
+    return () => clearTimeout(t);
+  }, [pill]);
+  const notch = {
+    show: (item: { kind: "message"; title: string; action?: { label: string; onAction: () => void } }) => {
+      if (showNotch) notchApi.show(item);
+      else setPill({ id: Date.now(), text: item.title, undo: item.action?.onAction });
+    },
+  };
   const reduce = useReducedMotion();
   const list = React.useRef<HTMLUListElement>(null);
   // The composer opens with the caret after the ready-made text.
@@ -307,7 +323,7 @@ function Inbox({
             </SegmentedControlItem>
           ))}
         </SegmentedControl>
-        <Notch className="-top-px" position="absolute" />
+        {showNotch && <Notch className="-top-px" position="absolute" />}
           <button
             aria-pressed={mine}
             className={cn("focus-ring ml-auto flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm transition-colors", mine ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground")}
@@ -688,6 +704,36 @@ function Inbox({
           </aside>
         )}
       </div>
+      <AnimatePresence>
+        {pill && (
+          <motion.div
+            animate={{ opacity: 1, y: 0 }}
+            className="absolute bottom-4 left-1/2 z-40 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-3 rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md"
+            exit={{ opacity: 0, transition: { duration: duration.fast }, y: 6 }}
+            initial={reduce ? false : { opacity: 0, y: 6 }}
+            key={pill.id}
+            role="status"
+            transition={{ duration: duration.base, ease: ease.out }}
+          >
+            <span className="min-w-0 truncate">{pill.text}</span>
+            {pill.undo && (
+              <button
+                className="shrink-0 font-medium text-primary hover:underline"
+                onClick={() => {
+                  pill.undo?.();
+                  setPill(null);
+                }}
+                type="button"
+              >
+                Undo
+              </button>
+            )}
+            <button aria-label="Dismiss" className="shrink-0 text-muted-foreground hover:text-foreground" onClick={() => setPill(null)} type="button">
+              <XIcon className="size-3" variant="stroke" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

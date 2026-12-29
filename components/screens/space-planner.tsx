@@ -714,15 +714,20 @@ export function SpacePlanner({
         reveal(next);
       }
     } else if (e.key === "s" || e.key === "S") {
+      e.preventDefault();
       toggleFinder();
     } else if (e.key === "f" || e.key === "F") {
+      e.preventDefault();
       touched.current = false;
       fit(true);
     } else if (e.key === "=" || e.key === "+") {
+      e.preventDefault();
       zoomBy(1.25);
     } else if (e.key === "-") {
+      e.preventDefault();
       zoomBy(1 / 1.25);
     } else if (e.key === "1" || e.key === "2" || e.key === "3") {
+      e.preventDefault();
       pickMode((["member", "status", "use"] as const)[Number(e.key) - 1]);
     } else if (e.key === "PageUp" || e.key === "PageDown") {
       e.preventDefault();
@@ -737,6 +742,8 @@ export function SpacePlanner({
       e.preventDefault();
       release(chosen.size ? [...chosen] : cursor ? [cursor] : []);
     } else if (e.key === "Escape") {
+      // Something below always closes or clears; when nothing is left, Esc goes on to the page.
+      if (drag || chosen.size || officeId || (panel && cursor) || finder || hidden.size || cursor) e.preventDefault();
       if (drag) {
         grab.current = null;
         dragged.current = true;

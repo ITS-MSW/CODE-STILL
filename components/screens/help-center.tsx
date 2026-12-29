@@ -268,14 +268,16 @@ export function HelpCenter({
       if (e.key === "Escape") (e.target as HTMLElement).blur();
       return;
     }
+    // ⌘C and friends belong to the page; an open menu's typeahead belongs to the menu.
+    if (e.metaKey || e.ctrlKey || e.altKey || (e.target instanceof HTMLElement && e.target.closest("[role=menu], [role=listbox]"))) return;
     const i = shown.findIndex((a) => a.id === open?.id);
-    if (e.key === "/") {
-      e.preventDefault();
-      search.current?.focus();
-    } else if (e.key === "e") setMode((m) => (m === "edit" ? "read" : "edit"));
+    if (e.key === "/") search.current?.focus();
+    else if (e.key === "e") setMode((m) => (m === "edit" ? "read" : "edit"));
     else if (e.key === "c") create();
     else if (e.key === "i") setMode("insights");
     else if (e.key === "j" || e.key === "k") setOpenId(shown[Math.max(0, Math.min(shown.length - 1, i + (e.key === "j" ? 1 : -1)))]?.id ?? openId);
+    else return;
+    e.preventDefault();
   };
 
   return (

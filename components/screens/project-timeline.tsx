@@ -119,6 +119,9 @@ const between = (a: string, b: string) => Math.round((utc(b).getTime() - utc(a).
 const plural = (n: number, one: string, other = `${one}s`) => `${n} ${n === 1 ? one : other}`;
 const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && Boolean(t.closest("input, textarea, [contenteditable=true], [role=dialog], [role=menu], [role=listbox]"));
 
+/** Where the drawn span starts for work from a day: the Monday on or before the first of the month three weeks earlier. */
+const originFor = (iso: string) => startOfWeek(startOfMonth(addDays(iso, -21)), 1);
+
 /** Calls a host callback without waiting; a rejected promise leaves the screen as it is. */
 const emit = <A extends unknown[]>(callback: ((...args: A) => void | Promise<void>) | undefined, ...args: A) => {
   const result = callback?.(...args);
@@ -223,9 +226,23 @@ export function ProjectTimeline({
     return () => clearTimeout(timer);
   }, [toast]);
 
-  /* The span drawn: from a month before the earliest work to well past the latest. Its start never moves, so positions stay put while you edit. */
-  const [origin] = React.useState(() => startOfWeek(startOfMonth(addDays([...initialTasks.map((t) => t.start), today].toSorted()[0] ?? today, -21)), 1));
-  const last = [...tasks.map((t) => t.end), today].toSorted().at(-1) ?? today;
+  /*
+   * The span drawn: from a few weeks before the earliest work to well past
+   * the latest. Work moved or made before it pulls its start earlier (the
+   * view scrolls by as much, so nothing on screen jumps); it never moves
+   * later, so positions stay put while you edit.
+   */
+  const [origin, setOrigin] = React.useState(() => originFor([...initialTasks.map((t) => t.start), today].toSorted()[0] ?? today));
+  const earliest = [...tasks.map((t) => t.start), ghost?.start ?? today, draft?.start ?? today, today].toSorted()[0] ?? today;
+  if (originFor(earliest) < origin) {
+    setOrigin(originFor(earliest));
+    // Every bar's offset changes with it, so they land at once rather than glide across.
+    setInstant(true);
+  }
+  /** How far back the date pickers reach: a year before the span, which grows to meet them. */
+  const floor = addDays(origin, -365);
+  // The end follows the latest work, a bar being dragged included, so there is always room past it.
+  const last = [...tasks.map((t) => t.end), ghost?.end ?? today, today].toSorted().at(-1) ?? today;
   const days = Math.max(between(origin, last) + 60, 120);
   const px = DAY_PX[zoom];
   const width = days * px;
@@ -285,11 +302,11 @@ export function ProjectTimeline({
     const what = start !== t.start && end !== t.end && between(t.start, t.end) === between(start, end) ? `${short(start)}${t.milestone ? "" : ` to ${short(end)}`}` : plural(between(start, end) + 1, "day");
     commit(list, late ? `${t.title} now starts before ${late.title} ends` : pushed ? `${t.title}: ${what}, ${plural(pushed, "task")} after it moved too` : `${t.title}: ${what}`, byKey);
   };
-  /** Moves a task by whole days, or stretches its last day; never before the timeline starts or shorter than a day. */
+  /** Moves a task by whole days, or stretches its last day; never shorter than a day. */
   const shift = (t: TimelineTask, by: number, edge: "both" | "end") => {
     const start = edge === "both" ? addDays(t.start, by) : t.start;
     const end = t.milestone ? start : addDays(t.end, by);
-    if (between(origin, start) < 0 || between(start, end) < 0) return;
+    if (between(start, end) < 0) return;
     reschedule(t, start, end, true);
   };
 
@@ -304,27 +321,30 @@ export function ProjectTimeline({
     [origin, reduce, zoom],
   );
   /** Brings a task's row and bar into view. */
-  const reveal = (t: TimelineTask) =>
-    requestAnimationFrame(() => {
+  /**
+   * Scrolls a task by id into view, as the latest render placed it: after
+   * a move it reads the new days and, if the span grew, the new start.
+   */
+  const revealById = React.useRef((_id: string) => {});
+  React.useEffect(() => {
+    revealById.current = (id) => {
       const el = scroller.current;
-      if (!el) return;
+      const t = tasks.find((task) => task.id === id);
+      if (!el || !t) return;
       el.querySelector(`[data-left="${CSS.escape(t.id)}"]`)?.scrollIntoView({ block: "nearest" });
       const from = x(t.start);
       const to = from + span(t);
       if (from < el.scrollLeft + 24 || to > el.scrollLeft + viewport() - 24) el.scrollTo({ behavior: reduce ? "auto" : "smooth", left: Math.max(0, from - viewport() * 0.25) });
-    });
-  /** Scrolls to a task by id; kept current so a new selection, not an edit, is what scrolls. */
-  const revealById = React.useRef((_id: string) => {});
-  React.useEffect(() => {
-    revealById.current = (id) => {
-      const t = tasks.find((task) => task.id === id);
-      if (t) reveal(t);
     };
   });
+  /** Brings a task's row and bar into view once the change has drawn. */
+  const reveal = (t: TimelineTask) => requestAnimationFrame(() => revealById.current(t.id));
+  // A new selection from outside scrolls to it; edits to the selected task don't.
   React.useEffect(() => {
     if (!selected || selected === pickedHere.current) return;
     pickedHere.current = selected;
-    revealById.current(selected);
+    const frame = requestAnimationFrame(() => revealById.current(selected));
+    return () => cancelAnimationFrame(frame);
   }, [selected, revealById, pickedHere]);
   /** Attaches the scroller and, the first time, opens on the selected task or today. */
   const [opening] = React.useState(() => first?.start ?? today);
@@ -338,6 +358,16 @@ export function ProjectTimeline({
     },
     [origin, opening, px],
   );
+  /* When the span grows earlier, the view and any drag in progress shift by as much, so the work stays under the eye and the pointer. */
+  const lastOrigin = React.useRef(origin);
+  React.useLayoutEffect(() => {
+    const grew = between(origin, lastOrigin.current);
+    lastOrigin.current = origin;
+    if (grew <= 0) return;
+    const el = scroller.current;
+    if (el) el.scrollLeft += grew * px;
+    if (drag.current) drag.current.grabDay += grew;
+  }, [origin, px]);
   /* Zooming keeps the day in the middle of the view where it was. */
   React.useLayoutEffect(() => {
     const el = scroller.current;
@@ -441,10 +471,6 @@ export function ProjectTimeline({
         if (!d.moved && by === 0) return;
         let start = d.mode === "end" ? d.start : addDays(d.start, by);
         let end = d.mode === "start" ? d.end : t.milestone ? start : addDays(d.end, by);
-        if (between(origin, start) < 0) {
-          if (d.mode === "move") end = addDays(end, -between(origin, start));
-          start = origin;
-        }
         if (between(start, end) < 0) {
           if (d.mode === "start") start = end;
           else end = start;
@@ -828,13 +854,13 @@ export function ProjectTimeline({
           >
             <ContentSwap className="flex min-h-0 flex-1 flex-col" id={draft ? `new-${draft.project}-${draft.start}-${draft.end}` : (picked?.id ?? "")}>
               {draft ? (
-                <NewTask draft={draft} min={origin} onClose={closePanel} onCreate={create} people={people} projects={projects} today={today} />
+                <NewTask draft={draft} min={floor} onClose={closePanel} onCreate={create} people={people} projects={projects} today={today} />
               ) : (
                 picked && (
                   <TaskPanel
                     clash={clashes(picked)[0]}
                     critical={critical.has(picked.id)}
-                    min={origin}
+                    min={floor}
                     onClose={closePanel}
                     onDates={(start, end) => reschedule(picked, start, end, false)}
                     onDelete={() => remove(picked)}

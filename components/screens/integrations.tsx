@@ -7,8 +7,9 @@ import { Button } from "@/components/base/button";
 import { ContentSwap } from "@/components/base/content-swap";
 import { FilterChips } from "@/components/base/filter-chips";
 import { Highlight } from "@/components/base/highlight";
-import { CheckIcon, SearchIcon, ShieldCheckIcon, TriangleAlertIcon, XIcon } from "@/components/base/icons";
+import { CheckIcon, RotateCwIcon, SearchIcon, ShieldCheckIcon, TriangleAlertIcon, XIcon } from "@/components/base/icons";
 import { Kbd } from "@/components/base/kbd";
+import { Progress } from "@/components/base/progress";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import { StatusDot } from "@/components/base/status-pill";
 import { Switch } from "@/components/base/switch";
@@ -78,6 +79,8 @@ export interface IntegrationsProps {
   onDisconnect?: (appId: string) => void;
   /** Every sync switch of a connected app, after one changed. */
   onSettingsChange?: (appId: string, syncs: Record<string, boolean>) => void;
+  /** Fires on Sync now and on Retry. Return a Promise and the progress waits for it; a rejection marks the sync failed. */
+  onSync?: (appId: string) => void | Promise<void>;
   className?: string;
 }
 
@@ -152,7 +155,7 @@ type Toast = { id: number; text: string };
  * read what it may touch, connect or disconnect. / searches, arrows or J
  * and K move between apps, Enter opens one.
  */
-export function Integrations({ apps, now, initialAppId, onConnect, onDisconnect, onSettingsChange, className }: IntegrationsProps) {
+export function Integrations({ apps, now, initialAppId, onConnect, onDisconnect, onSettingsChange, onSync, className }: IntegrationsProps) {
   const reduce = useReducedMotion();
   const root = React.useRef<HTMLDivElement>(null);
   const searchRef = React.useRef<HTMLInputElement>(null);
@@ -171,8 +174,19 @@ export function Integrations({ apps, now, initialAppId, onConnect, onDisconnect,
     return () => clearTimeout(t);
   }, [toast]);
 
+  // Syncs running, by app, from 0 to 1. The bar eases towards the end and finishes when the sync settles.
+  const [syncing, setSyncing] = React.useState<Record<string, number>>({});
+  const timers = React.useRef(new Map<string, ReturnType<typeof setInterval>>());
+  React.useEffect(() => {
+    const all = timers.current;
+    return () => {
+      for (const t of all.values()) clearInterval(t);
+    };
+  }, []);
+
   const q = query.trim().toLowerCase();
   const installed = items.filter((a) => a.connected);
+  const troubled = installed.filter((a) => a.error);
   const pool = view === "installed" ? installed : items;
   const shown = pool.filter((a) => (!category || a.category === category) && (!q || `${a.name} ${a.tagline} ${INTEGRATION_CATEGORIES[a.category]}`.toLowerCase().includes(q)));
   // Installed apps list problems first; the full library groups by category unless narrowed.
@@ -201,6 +215,35 @@ export function Integrations({ apps, now, initialAppId, onConnect, onDisconnect,
     await onConnect?.(app.id, { syncs: syncMap(app.syncs), values });
     update(app.id, { account: app.account ?? "Connected", connected: true, error: undefined, lastSync: now });
     say(`${app.name} connected`);
+  };
+
+  /** Runs a sync with a progress bar, for Sync now and Retry. A success clears the app's problem. */
+  const sync = async (app: Integration) => {
+    if (syncing[app.id] !== undefined) return;
+    setSyncing((s) => ({ ...s, [app.id]: 0.04 }));
+    timers.current.set(
+      app.id,
+      setInterval(() => setSyncing((s) => (s[app.id] === undefined ? s : { ...s, [app.id]: Math.min(0.92, (s[app.id] ?? 0) + (1 - (s[app.id] ?? 0)) * 0.14) })), 120),
+    );
+    let failed = false;
+    try {
+      await Promise.all([onSync?.(app.id), new Promise((done) => setTimeout(done, 1400))]);
+    } catch {
+      failed = true;
+    }
+    clearInterval(timers.current.get(app.id));
+    timers.current.delete(app.id);
+    setSyncing((s) => ({ ...s, [app.id]: 1 }));
+    setTimeout(() => {
+      setSyncing(({ [app.id]: _done, ...rest }) => rest);
+      if (failed) {
+        update(app.id, { error: app.error ?? "Last sync failed" });
+        say(`${app.name} didn't sync`);
+      } else {
+        update(app.id, { error: undefined, lastSync: now });
+        say(`${app.name} synced`);
+      }
+    }, 260);
   };
 
   const disconnect = (app: Integration) => {
@@ -262,6 +305,20 @@ export function Integrations({ apps, now, initialAppId, onConnect, onDisconnect,
             Installed <span className="ml-1 font-mono text-2xs text-muted-foreground tabular-nums">{installed.length}</span>
           </SegmentedControlItem>
         </SegmentedControl>
+        {troubled.length > 0 && (
+          <button
+            className="focus-ring flex h-7 items-center gap-1.5 rounded-md px-2 text-warning-foreground text-xs transition-colors hover:bg-warning/10"
+            onClick={() => {
+              setView("installed");
+              setCategory(null);
+              setQuery("");
+            }}
+            type="button"
+          >
+            <TriangleAlertIcon className="size-3.5" />
+            <span className="tabular-nums">{troubled.length}</span> {troubled.length === 1 ? "needs" : "need"} attention
+          </button>
+        )}
         <label className="ml-auto flex h-8 w-64 items-center gap-2 rounded-md border bg-sunken px-2.5 text-sm transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20 max-sm:w-full">
           <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" variant="stroke" />
           <input
@@ -311,7 +368,7 @@ export function Integrations({ apps, now, initialAppId, onConnect, onDisconnect,
               <ul className="grid grid-cols-[repeat(auto-fill,minmax(16.5rem,1fr))] gap-3">
                 {s.apps.map((a) => (
                   <li key={a.id}>
-                    <AppCard app={a} now={now} onOpen={() => setOpenId(a.id)} open={a.id === openId} query={query} />
+                    <AppCard app={a} now={now} onOpen={() => setOpenId(a.id)} onRetry={() => sync(a)} open={a.id === openId} progress={syncing[a.id]} query={query} />
                   </li>
                 ))}
               </ul>
@@ -352,7 +409,16 @@ export function Integrations({ apps, now, initialAppId, onConnect, onDisconnect,
             transition={{ duration: duration.slow, ease: ease.out }}
           >
             <ContentSwap className="flex min-h-0 flex-1 flex-col" id={open.id}>
-              <AppSheet app={open} now={now} onClose={closeSheet} onConnect={() => connect(open)} onDisconnect={() => setConfirming(open.id)} onSync={(syncId, on) => setSync(open, syncId, on)} />
+              <AppSheet
+                app={open}
+                now={now}
+                onClose={closeSheet}
+                onConnect={() => connect(open)}
+                onDisconnect={() => setConfirming(open.id)}
+                onSyncNow={() => sync(open)}
+                onToggle={(syncId, on) => setSync(open, syncId, on)}
+                progress={syncing[open.id]}
+              />
             </ContentSwap>
           </motion.aside>
         )}
@@ -408,7 +474,19 @@ export function Integrations({ apps, now, initialAppId, onConnect, onDisconnect,
 /* Card                                                                */
 /* ------------------------------------------------------------------ */
 
-function AppCard({ app: a, now, open, query, onOpen }: { app: Integration; now: string; open: boolean; query: string; onOpen: () => void }) {
+interface AppCardProps {
+  app: Integration;
+  now: string;
+  open: boolean;
+  query: string;
+  /** How far a running sync has come, 0 to 1. */
+  progress?: number;
+  onOpen: () => void;
+  onRetry: () => void;
+}
+
+function AppCard({ app: a, now, open, query, progress, onOpen, onRetry }: AppCardProps) {
+  const reduce = useReducedMotion();
   return (
     <div
       className={cn(
@@ -439,7 +517,26 @@ function AppCard({ app: a, now, open, query, onOpen }: { app: Integration; now: 
         <Highlight query={query} text={a.tagline} />
       </p>
       {a.connected && (
-        <p className={cn("mt-auto truncate text-xs", a.error ? "text-warning-foreground" : "text-muted-foreground")}>{a.error ?? (a.lastSync ? `Synced ${syncedAgo(a.lastSync, now).toLowerCase()}` : "Connected")}</p>
+        <div className="mt-auto flex h-6 items-center gap-2 text-xs">
+          <p className={cn("min-w-0 flex-1 truncate", a.error && progress === undefined ? "text-warning-foreground" : "text-muted-foreground")}>
+            {progress !== undefined ? "Syncing" : (a.error ?? (a.lastSync ? `Synced ${syncedAgo(a.lastSync, now).toLowerCase()}` : "Connected"))}
+          </p>
+          {a.error && progress === undefined && (
+            <Button className="relative z-10 -mr-1.5" onClick={onRetry} size="xs" variant="ghost">
+              <RotateCwIcon /> Retry
+            </Button>
+          )}
+        </div>
+      )}
+      {progress !== undefined && (
+        <span aria-hidden className="absolute inset-x-3.5 bottom-0 h-0.5 overflow-hidden rounded-full bg-muted">
+          <motion.span
+            animate={{ scaleX: progress }}
+            className="block h-full origin-left rounded-full bg-primary"
+            initial={false}
+            transition={reduce ? { duration: 0 } : { duration: duration.fast, ease: "linear" }}
+          />
+        </span>
       )}
     </div>
   );
@@ -455,10 +552,12 @@ interface AppSheetProps {
   onClose: () => void;
   onConnect: () => void | Promise<void>;
   onDisconnect: () => void;
-  onSync: (syncId: string, on: boolean) => void;
+  onToggle: (syncId: string, on: boolean) => void;
+  onSyncNow: () => void;
+  progress?: number;
 }
 
-function AppSheet({ app: a, now, onClose, onConnect, onDisconnect, onSync }: AppSheetProps) {
+function AppSheet({ app: a, now, progress, onClose, onConnect, onDisconnect, onToggle, onSyncNow }: AppSheetProps) {
   const closeRef = React.useRef<HTMLButtonElement>(null);
   React.useEffect(() => closeRef.current?.focus({ preventScroll: true }), []);
   return (
@@ -481,10 +580,22 @@ function AppSheet({ app: a, now, onClose, onConnect, onDisconnect, onSync }: App
         <p className="text-pretty text-sm">{a.tagline}</p>
 
         {a.connected && (
-          <section aria-label="Connection" className="flex items-center gap-2 rounded-lg border bg-card px-3 py-2.5 text-sm">
-            <StatusDot tone={a.error ? "amber" : "green"} />
-            <span className="font-medium">{a.error ? "Needs attention" : "Connected"}</span>
-            {a.lastSync && <span className="ml-auto text-muted-foreground text-xs tabular-nums">Synced {syncedAgo(a.lastSync, now).toLowerCase()}</span>}
+          <section aria-label="Connection" className={cn("flex flex-col gap-2.5 rounded-lg border px-3 py-2.5 text-sm", a.error && progress === undefined ? "border-warning/40 bg-warning/6" : "bg-card")}>
+            <div className="flex items-center gap-2">
+              {a.error && progress === undefined ? <TriangleAlertIcon className="size-4 shrink-0 text-warning-foreground" /> : <StatusDot className="mx-[5px]" live={progress !== undefined} tone="green" />}
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium">{progress !== undefined ? "Syncing" : (a.error ?? "Connected")}</p>
+                {a.lastSync && <p className="truncate text-muted-foreground text-xs tabular-nums">Last good sync {syncedAgo(a.lastSync, now).toLowerCase()}</p>}
+              </div>
+              <Button disabled={progress !== undefined} onClick={onSyncNow} size="sm" variant="outline">
+                <RotateCwIcon /> {a.error ? "Retry" : "Sync now"}
+              </Button>
+            </div>
+            {progress !== undefined && (
+              <Progress aria-label={`Syncing ${a.name}`} value={Math.round(progress * 100)}>
+                <span className="sr-only">Syncing</span>
+              </Progress>
+            )}
           </section>
         )}
 
@@ -495,7 +606,7 @@ function AppSheet({ app: a, now, onClose, onConnect, onDisconnect, onSync }: App
           {a.syncs.map((s) => (
             <label className="flex min-h-9 cursor-pointer items-center gap-3 rounded-md px-1 text-sm" key={s.id}>
               <span className="min-w-0 flex-1 text-pretty">{s.label}</span>
-              <Switch checked={s.on} onCheckedChange={(on) => onSync(s.id, on)} />
+              <Switch checked={s.on} onCheckedChange={(on) => onToggle(s.id, on)} />
             </label>
           ))}
         </section>

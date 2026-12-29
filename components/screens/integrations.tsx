@@ -4,15 +4,21 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/base/alert-dialog";
 import { Button } from "@/components/base/button";
+import { Field, FieldError, FieldLabel } from "@/components/base/field";
 import { ContentSwap } from "@/components/base/content-swap";
 import { FilterChips } from "@/components/base/filter-chips";
 import { Highlight } from "@/components/base/highlight";
 import { CheckIcon, RotateCwIcon, SearchIcon, ShieldCheckIcon, TriangleAlertIcon, XIcon } from "@/components/base/icons";
+import { Input } from "@/components/base/input";
 import { Kbd } from "@/components/base/kbd";
+import { PasswordField } from "@/components/base/password-field";
 import { Progress } from "@/components/base/progress";
+import { RadioCard, RadioCardContent, RadioCardTitle } from "@/components/base/radio-card";
+import { RadioGroup } from "@/components/base/radio-group";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import { StatusDot } from "@/components/base/status-pill";
 import { Switch } from "@/components/base/switch";
+import { StepDialog, type StepDialogStep } from "@/components/blocks/step-dialog";
 import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -120,6 +126,27 @@ export function syncedAgo(at: string, now: string) {
 const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName) || Boolean(el.closest("[role=menu], [role=dialog], [role=listbox]")));
 const syncMap = (syncs: IntegrationSync[]) => Object.fromEntries(syncs.map((s) => [s.id, s.on]));
 
+/** What the connection is to, in words, from the values a connect flow took: a choice's label or a short field. */
+function accountFrom(app: Integration, values: Record<string, string>) {
+  for (const f of app.setup ?? []) {
+    const v = values[f.id];
+    if (!v) continue;
+    if (f.kind === "choice") return f.options?.find((o) => o.value === v)?.label ?? v;
+    if (f.kind === "text") return v;
+  }
+  return "Connected";
+}
+
+/** Why a field's value won't do, or nothing when it will. */
+export function integrationFieldProblem(field: IntegrationField, value: string | undefined) {
+  if (!value?.trim()) return "Required";
+  if (field.pattern && !new RegExp(field.pattern).test(value.trim())) return field.placeholder ? `Looks like ${field.placeholder}` : "Wrong format";
+  return undefined;
+}
+
+/** "tb_9f…c21a": enough of a key to recognise it. */
+const masked = (v: string) => (v.length > 10 ? `${v.slice(0, 4)}…${v.slice(-4)}` : "••••");
+
 /** A neutral tile with the app's initials: no logos. */
 export function AppTile({ name, size = "md", className }: { name: string; size?: "md" | "lg"; className?: string }) {
   const letters = name
@@ -167,6 +194,9 @@ export function Integrations({ apps, now, initialAppId, onConnect, onDisconnect,
   const [query, setQuery] = React.useState("");
   const [openId, setOpenId] = React.useState<string | null>(initialAppId ?? null);
   const [confirming, setConfirming] = React.useState<string | null>(null);
+  // The app whose connect flow is open, for apps that ask for a key or a choice.
+  // It stays set while the dialog plays its exit; `round` starts every opening fresh.
+  const [flow, setFlow] = React.useState<{ id: string; open: boolean; round: number } | null>(null);
   const [toast, setToast] = React.useState<Toast | null>(null);
   React.useEffect(() => {
     if (!toast) return;
@@ -195,6 +225,7 @@ export function Integrations({ apps, now, initialAppId, onConnect, onDisconnect,
     ? CATEGORY_ORDER.map((c) => ({ apps: shown.filter((a) => a.category === c), id: c, title: INTEGRATION_CATEGORIES[c] })).filter((s) => s.apps.length)
     : [{ apps: view === "installed" ? shown.toSorted((a, b) => Number(Boolean(b.error)) - Number(Boolean(a.error))) : shown, id: "flat" }];
   const open = items.find((a) => a.id === openId) ?? null;
+  const flowApp = items.find((a) => a.id === flow?.id) ?? null;
 
   const update = (id: string, patch: Partial<Integration>) => setItems((all) => all.map((a) => (a.id === id ? { ...a, ...patch } : a)));
   const say = (text: string) => setToast({ id: Date.now(), text });
@@ -211,9 +242,9 @@ export function Integrations({ apps, now, initialAppId, onConnect, onDisconnect,
     if (app.connected) onSettingsChange?.(app.id, syncMap(syncs));
   };
 
-  const connect = async (app: Integration, values: Record<string, string> = {}) => {
-    await onConnect?.(app.id, { syncs: syncMap(app.syncs), values });
-    update(app.id, { account: app.account ?? "Connected", connected: true, error: undefined, lastSync: now });
+  const connect = async (app: Integration, values: Record<string, string> = {}, syncs: IntegrationSync[] = app.syncs) => {
+    await onConnect?.(app.id, { syncs: syncMap(syncs), values });
+    update(app.id, { account: app.account ?? accountFrom(app, values), connected: true, error: undefined, lastSync: now, syncs });
     say(`${app.name} connected`);
   };
 
@@ -413,7 +444,7 @@ export function Integrations({ apps, now, initialAppId, onConnect, onDisconnect,
                 app={open}
                 now={now}
                 onClose={closeSheet}
-                onConnect={() => connect(open)}
+                onConnect={() => (open.setup?.length ? setFlow((f) => ({ id: open.id, open: true, round: (f?.round ?? 0) + 1 })) : connect(open))}
                 onDisconnect={() => setConfirming(open.id)}
                 onSyncNow={() => sync(open)}
                 onToggle={(syncId, on) => setSync(open, syncId, on)}
@@ -423,6 +454,16 @@ export function Integrations({ apps, now, initialAppId, onConnect, onDisconnect,
           </motion.aside>
         )}
       </AnimatePresence>
+
+      {flowApp && (
+        <ConnectFlow
+          app={flowApp}
+          key={`${flowApp.id}-${flow?.round}`}
+          onConnect={(values, syncs) => connect(flowApp, values, syncs)}
+          onOpenChange={(next) => !next && setFlow((f) => (f ? { ...f, open: false } : f))}
+          open={Boolean(flow?.open)}
+        />
+      )}
 
       <AlertDialog onOpenChange={(next) => !next && setConfirming(null)} open={confirming !== null}>
         <AlertDialogContent>
@@ -638,5 +679,166 @@ function AppSheet({ app: a, now, progress, onClose, onConnect, onDisconnect, onT
         )}
       </footer>
     </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Connect flow                                                        */
+/* ------------------------------------------------------------------ */
+
+interface ConnectFlowProps {
+  app: Integration;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onConnect: (values: Record<string, string>, syncs: IntegrationSync[]) => void | Promise<void>;
+}
+
+/**
+ * Connecting an app that needs something first: the key or code it asks
+ * for, any choices, then what to sync. The preview draws the link between
+ * the workspace and the app, solid once everything checks out.
+ */
+function ConnectFlow({ app, open, onOpenChange, onConnect }: ConnectFlowProps) {
+  const reduce = useReducedMotion();
+  const fields = app.setup ?? [];
+  const typed = fields.filter((f) => f.kind !== "choice");
+  const choices = fields.filter((f) => f.kind === "choice");
+  const [values, setValues] = React.useState<Record<string, string>>(() => Object.fromEntries(choices.map((f) => [f.id, f.options?.[0]?.value ?? ""])));
+  const [touched, setTouched] = React.useState<ReadonlySet<string>>(() => new Set());
+  const [syncs, setSyncs] = React.useState(app.syncs);
+  const [step, setStep] = React.useState(0);
+
+  const problem = (f: IntegrationField) => integrationFieldProblem(f, values[f.id]);
+  const typedOk = typed.every((f) => !problem(f));
+  const allOk = fields.every((f) => !problem(f));
+  const set = (id: string, v: string) => setValues((all) => ({ ...all, [id]: v }));
+  const touch = (id: string) => setTouched((t) => new Set([...t, id]));
+  const dirty = typed.some((f) => values[f.id]?.trim()) || syncs.some((s, i) => s.on !== app.syncs[i]?.on);
+  const syncsOn = syncs.filter((s) => s.on).length;
+
+  const steps: StepDialogStep[] = [];
+  if (typed.length)
+    steps.push({
+      content: (
+        <div className="flex flex-col gap-4">
+          {typed.map((f, i) => {
+            // A problem shows once the field is left, or as a key is typed, never on an empty field before then.
+            const shownProblem = touched.has(f.id) || (f.kind === "secret" && values[f.id]) ? problem(f) : undefined;
+            return (
+              <Field invalid={Boolean(shownProblem)} key={f.id}>
+                <FieldLabel>{f.label}</FieldLabel>
+                {f.kind === "secret" ? (
+                  <PasswordField aria-label={f.label} onValueChange={(v) => set(f.id, v)} value={values[f.id] ?? ""} />
+                ) : (
+                  <Input
+                    autoComplete="off"
+                    data-step-focus={i === 0 ? "" : undefined}
+                    onBlur={() => touch(f.id)}
+                    onChange={(event) => set(f.id, event.target.value)}
+                    placeholder={f.placeholder}
+                    spellCheck={false}
+                    value={values[f.id] ?? ""}
+                  />
+                )}
+                <FieldError match={Boolean(shownProblem)}>{shownProblem}</FieldError>
+              </Field>
+            );
+          })}
+        </div>
+      ),
+      id: "account",
+      title: typed.some((f) => f.kind === "secret") ? `Your ${app.name} key` : `Your ${app.name} details`,
+      valid: typedOk,
+    });
+  for (const f of choices)
+    steps.push({
+      content: (
+        <RadioGroup aria-label={f.label} className="grid gap-2" onValueChange={(v) => set(f.id, String(v))} value={values[f.id] || null}>
+          {(f.options ?? []).map((o) => (
+            <RadioCard key={o.value} value={o.value}>
+              <RadioCardContent>
+                <RadioCardTitle>{o.label}</RadioCardTitle>
+              </RadioCardContent>
+            </RadioCard>
+          ))}
+        </RadioGroup>
+      ),
+      id: f.id,
+      title: f.label,
+      valid: !problem(f),
+    });
+  steps.push({
+    content: (
+      <ul className="flex flex-col gap-1">
+        {syncs.map((s) => (
+          <li key={s.id}>
+            <label className="flex min-h-10 cursor-pointer items-center gap-3 rounded-lg border bg-background px-3 text-sm">
+              <span className="min-w-0 flex-1 text-pretty">{s.label}</span>
+              <Switch checked={s.on} onCheckedChange={(on) => setSyncs((all) => all.map((x) => (x.id === s.id ? { ...x, on } : x)))} />
+            </label>
+          </li>
+        ))}
+      </ul>
+    ),
+    id: "syncs",
+    title: "What syncs",
+    valid: syncsOn > 0,
+  });
+
+  const summary = [
+    ...typed.map((f) => ({ id: f.id, label: f.label, value: values[f.id]?.trim() ? (f.kind === "secret" ? masked(values[f.id]?.trim() ?? "") : (values[f.id]?.trim() ?? "")) : "", ok: !problem(f) })),
+    ...choices.map((f) => ({ id: f.id, label: f.label, ok: !problem(f), value: f.options?.find((o) => o.value === values[f.id])?.label ?? "" })),
+    { id: "syncs", label: "Syncs", ok: syncsOn > 0, value: `${syncsOn} of ${syncs.length}` },
+  ];
+
+  return (
+    <StepDialog
+      completeLabel="Connect"
+      compactPreview={
+        <div className="flex items-center gap-2.5">
+          <AppTile name={app.name} />
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-medium text-sm">{app.name}</p>
+            <p className="truncate text-muted-foreground text-xs tabular-nums">
+              {syncsOn} {syncsOn === 1 ? "sync" : "syncs"}
+            </p>
+          </div>
+          {allOk && <CheckIcon className="size-4 text-success-foreground" variant="stroke" />}
+        </div>
+      }
+      dirty={dirty}
+      onComplete={() => onConnect(values, syncs)}
+      onOpenChange={onOpenChange}
+      onStepChange={(i) => setStep(i)}
+      open={open}
+      preview={
+        <div className="flex w-full max-w-72 flex-col gap-6">
+          <div className="flex items-center justify-center gap-0">
+            <AppTile className="border-primary/30 bg-primary/8 text-primary" name="Meridian Works" size="lg" />
+            <span aria-hidden className="relative mx-1 h-px w-20 overflow-hidden">
+              <span className="absolute inset-0 border-border-strong border-t border-dashed" />
+              <motion.span
+                animate={{ scaleX: allOk ? 1 : (step + 1) / (steps.length + 1) }}
+                className="absolute inset-0 origin-left bg-primary"
+                initial={false}
+                transition={reduce ? { duration: 0 } : { duration: duration.slow, ease: ease.out }}
+              />
+            </span>
+            <AppTile name={app.name} size="lg" />
+          </div>
+          <dl className="flex flex-col divide-y rounded-xl border bg-card text-sm">
+            {summary.map((row) => (
+              <div className="flex items-center gap-3 px-3 py-2" key={row.id}>
+                <dt className="w-24 shrink-0 truncate text-muted-foreground text-xs">{row.label}</dt>
+                <dd className={cn("min-w-0 flex-1 truncate font-mono text-xs", !row.value && "text-muted-foreground")}>{row.value || "—"}</dd>
+                <CheckIcon className={cn("size-3.5 shrink-0 text-success-foreground transition-opacity duration-(--duration-fast)", row.ok ? "opacity-100" : "opacity-0")} variant="stroke" />
+              </div>
+            ))}
+          </dl>
+        </div>
+      }
+      steps={steps}
+      title={`Connect ${app.name}`}
+    />
   );
 }

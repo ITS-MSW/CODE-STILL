@@ -40,6 +40,7 @@ import InvoiceListPreview from "../previews/blocks/invoice-list";
 import LeadWizardPreview from "../previews/blocks/lead-wizard";
 import MeetingWizardPreview from "../previews/blocks/meeting-wizard";
 import WorkflowWizardPreview from "../previews/blocks/workflow-wizard";
+import SidebarEditorPreview from "../previews/blocks/sidebar-editor";
 import type { Entry } from "../types";
 
 const block = (...names: string[]) => names.map((n) => `components/blocks/${n}.tsx`);
@@ -93,4 +94,5 @@ export const blocks: Entry[] = [
   { Preview: LeadWizardPreview, aka: ["new lead", "add prospect", "lead form", "crm wizard", "intake"], category: "Sales", dependencies: ["@ui-sdk/react", "motion"], description: "Four steps to a new lead, with a duplicate check, needs, ranked locations and an owner, building a live lead card.", files: block("lead-wizard"), name: "Lead Wizard", noWorstCase: true, section: "blocks", size: "md", slug: "lead-wizard" },
   { Preview: MeetingWizardPreview, aka: ["schedule meeting", "new event", "invite", "book a room", "availability"], category: "Work", dependencies: ["@ui-sdk/react", "motion"], description: "Schedule a meeting in four steps with a day view of who's busy, the next free slot, rooms that fit and a live invite.", files: block("meeting-wizard"), name: "Meeting Wizard", noWorstCase: true, section: "blocks", size: "md", slug: "meeting-wizard" },
   { Preview: WorkflowWizardPreview, aka: ["new workflow", "automation", "trigger", "rule builder", "steps"], category: "Work", dependencies: ["@ui-sdk/react", "motion"], description: "Set up a workflow in four steps: a trigger, steps dragged into order with yes/no checks, where and whose, and a live flow.", files: block("workflow-wizard"), name: "Workflow Wizard", noWorstCase: true, section: "blocks", size: "md", slug: "workflow-wizard" },
+  { Preview: SidebarEditorPreview, aka: ["navigation editor", "customise sidebar", "menu order"], category: "Forms", dependencies: ["motion"], description: "Reorder, hide and rename the app's sidebar with a live preview, then save.", files: block("sidebar-editor"), name: "Sidebar Editor", section: "blocks", size: "full", slug: "sidebar-editor" },
 ];

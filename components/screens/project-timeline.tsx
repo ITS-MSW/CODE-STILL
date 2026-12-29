@@ -5,7 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Button } from "@/components/base/button";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
-import { ChevronRightIcon, CircleCheckIcon, CircleDashedIcon, CircleDotIcon, OctagonAlertIcon, UsersIcon, XIcon } from "@/components/base/icons";
+import { ChevronRightIcon, CircleCheckIcon, CircleDashedIcon, CircleDotIcon, FlameIcon, OctagonAlertIcon, TriangleAlertIcon, UsersIcon, XIcon } from "@/components/base/icons";
 import { Kbd } from "@/components/base/kbd";
 import { Menu, MenuCheckboxItem, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator, MenuTrigger } from "@/components/base/menu";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
@@ -155,6 +155,7 @@ export function ProjectTimeline({
   /** Keyboard nudges land at once; undo, folding and knock-on moves glide. */
   const [instant, setInstant] = React.useState(false);
   const [ghost, setGhost] = React.useState<Ghost | null>(null);
+  const [showCritical, setShowCritical] = React.useState(false);
   const drag = React.useRef<Drag | null>(null);
   const root = React.useRef<HTMLDivElement>(null);
   const scroller = React.useRef<HTMLDivElement>(null);
@@ -184,6 +185,13 @@ export function ProjectTimeline({
   const rowOf = new Map(rows.flatMap((r, i) => (r.kind === "task" ? [[r.task.id, i] as const] : [])));
   const taskRows = rows.flatMap((r) => (r.kind === "task" ? [r.task] : []));
   const picked = tasks.find((t) => t.id === selected);
+  const critical = React.useMemo(() => criticalPath(tasks), [tasks]);
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  /** Dependencies it starts before, which is a clash. */
+  const clashes = (t: TimelineTask) => (t.dependsOn ?? []).flatMap((id) => {
+    const dep = byId.get(id);
+    return dep && between(dep.end, t.start) <= 0 ? [dep] : [];
+  });
 
   /* Changes and undo. */
   const say = (text: string, undo?: TimelineTask[]) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo }));
@@ -211,16 +219,22 @@ export function ProjectTimeline({
     setToast(null);
   };
 
+  /** Gives a task new days and pushes whatever waits on it later, so nothing starts before its dependency ends. */
+  const reschedule = (t: TimelineTask, start: string, end: string, byKey: boolean) => {
+    const { list, pushed } = cascade(
+      tasks.map((other) => (other.id === t.id ? { ...other, end, start } : other)),
+      t.id,
+    );
+    const late = (t.dependsOn ?? []).map((id) => list.find((o) => o.id === id)).find((dep) => dep && between(dep.end, start) <= 0);
+    const what = start !== t.start && end !== t.end && between(t.start, t.end) === between(start, end) ? `${short(start)}${t.milestone ? "" : ` to ${short(end)}`}` : plural(between(start, end) + 1, "day");
+    commit(list, late ? `${t.title} now starts before ${late.title} ends` : pushed ? `${t.title}: ${what}, ${plural(pushed, "task")} after it moved too` : `${t.title}: ${what}`, byKey);
+  };
   /** Moves a task by whole days, or stretches its last day; never before the timeline starts or shorter than a day. */
   const shift = (t: TimelineTask, by: number, edge: "both" | "end") => {
     const start = edge === "both" ? addDays(t.start, by) : t.start;
     const end = t.milestone ? start : addDays(t.end, by);
     if (between(origin, start) < 0 || between(start, end) < 0) return;
-    commit(
-      tasks.map((other) => (other.id === t.id ? { ...other, end, start } : other)),
-      edge === "both" ? `${t.title}: ${short(start)}${t.milestone ? "" : ` to ${short(end)}`}` : `${t.title} now ends ${short(end)}`,
-      true,
-    );
+    reschedule(t, start, end, true);
   };
 
   /* Scrolling. */
@@ -343,11 +357,7 @@ export function ProjectTimeline({
         });
         if (g.start === t.start && g.end === t.end) return;
         setSelected(t.id);
-        commit(
-          tasks.map((other) => (other.id === t.id ? { ...other, end: g.end, start: g.start } : other)),
-          d.mode === "move" ? `${t.title}: ${short(g.start)}${t.milestone ? "" : ` to ${short(g.end)}`}` : `${t.title}: ${plural(between(g.start, g.end) + 1, "day")}`,
-          true,
-        );
+        reschedule(t, g.start, g.end, false);
       },
     });
 
@@ -377,6 +387,8 @@ export function ProjectTimeline({
       select(order[i < 0 ? 0 : Math.max(0, Math.min(order.length - 1, i + (key === "ArrowRight" ? 1 : -1)))]);
     } else if (key === "Escape" && selected) {
       setSelected(null);
+    } else if (key === "c" || key === "C") {
+      setShowCritical((on) => !on);
     } else if (key === "t" || key === "T") {
       scrollToDay(today, true);
     } else if (ZOOMS.some((z) => z.key === key)) {
@@ -428,6 +440,11 @@ export function ProjectTimeline({
             </SegmentedControlItem>
           ))}
         </SegmentedControl>
+        <Button aria-pressed={showCritical} className={cn(showCritical && "border-primary/40 text-primary")} onClick={() => setShowCritical((on) => !on)} size="sm" variant="outline">
+          <FlameIcon className="size-3.5" />
+          Critical path
+          <Kbd className="max-sm:hidden">C</Kbd>
+        </Button>
         <Button onClick={() => scrollToDay(today, true)} size="sm" variant="outline">
           Today
           <Kbd className="max-sm:hidden">T</Kbd>
@@ -490,7 +507,16 @@ export function ProjectTimeline({
                     tasks={row.tasks}
                   />
                 ) : (
-                  <TaskCell hovered={hover === i} key={row.task.id} onHover={() => setHover(i)} onPick={() => select(row.task)} selected={row.task.id === selected} task={row.task} />
+                  <TaskCell
+                    clash={clashes(row.task)[0]?.title}
+                    critical={showCritical && critical.has(row.task.id)}
+                    hovered={hover === i}
+                    key={row.task.id}
+                    onHover={() => setHover(i)}
+                    onPick={() => select(row.task)}
+                    selected={row.task.id === selected}
+                    task={row.task}
+                  />
                 ),
               )}
             </div>
@@ -508,6 +534,37 @@ export function ProjectTimeline({
                 />
               ))}
               {todayX >= 0 && <span aria-hidden className="pointer-events-none absolute inset-y-0 z-10 w-px bg-foreground/60" style={{ left: todayX + px / 2 }} />}
+              <svg aria-hidden className="pointer-events-none absolute inset-0 overflow-visible" height={bodyHeight} width={width}>
+                {tasks.flatMap((t) =>
+                  (t.dependsOn ?? []).flatMap((depId) => {
+                    const dep = byId.get(depId);
+                    if (!dep || !rowOf.has(t.id) || !rowOf.has(dep.id)) return [];
+                    const shapeOf = (task: TimelineTask) => (ghost?.id === task.id ? { ...task, end: ghost.end, start: ghost.start } : task);
+                    const a = shapeOf(dep);
+                    const b = shapeOf(t);
+                    const x1 = a.milestone ? x(a.start) + px / 2 + 8 : x(a.end) + px - 1;
+                    const x2 = b.milestone ? x(b.start) + px / 2 - 9 : x(b.start) + 1;
+                    const y1 = (rowOf.get(dep.id) ?? 0) * ROW + ROW / 2;
+                    const y2 = (rowOf.get(t.id) ?? 0) * ROW + ROW / 2;
+                    const bad = between(a.end, b.start) <= 0;
+                    const hot = showCritical && critical.has(t.id) && critical.has(dep.id);
+                    const near = selected === t.id || selected === dep.id;
+                    return [
+                      <motion.path
+                        animate={{ d: link(x1, y1, x2, y2) }}
+                        className={cn(
+                          "fill-none transition-[stroke] duration-(--duration-fast)",
+                          bad ? "stroke-destructive [stroke-dasharray:3_3]" : hot || near ? "stroke-primary" : "stroke-foreground/25",
+                          (hot || near) && "stroke-[1.5]",
+                        )}
+                        initial={false}
+                        key={`${dep.id}-${t.id}`}
+                        transition={reduce || instant || ghost ? { duration: 0 } : spring.snappy}
+                      />,
+                    ];
+                  }),
+                )}
+              </svg>
               {rows.map((row, i) =>
                 row.kind === "group" ? (
                   <Summary collapsed={collapsed.includes(row.project.id)} key={`s-${row.project.id}`} px={px} tasks={row.tasks} top={i * ROW} x={x} />
@@ -521,6 +578,7 @@ export function ProjectTimeline({
                   const shape = g ? { ...t, end: g.end, start: g.start } : t;
                   return (
                     <Bar
+                      critical={showCritical ? critical.has(t.id) : null}
                       dragging={Boolean(g)}
                       grab={grab(t)}
                       instant={Boolean(reduce) || instant || Boolean(g)}
@@ -666,6 +724,58 @@ function ticks(origin: string, days: number, zoom: TimelineZoom, months: Month[]
 }
 
 /* ------------------------------------------------------------------ */
+/* Dependencies                                                        */
+/* ------------------------------------------------------------------ */
+
+/** A connector from one bar's end to the next one's start, with its arrowhead. The path always has the same shape, so it can glide. */
+function link(x1: number, y1: number, x2: number, y2: number) {
+  const reach = Math.max(14, Math.min(48, Math.abs(x2 - x1) / 2));
+  return `M ${x1} ${y1} C ${x1 + reach} ${y1} ${x2 - reach} ${y2} ${x2} ${y2} M ${x2 - 5} ${y2 - 3.5} L ${x2} ${y2} L ${x2 - 5} ${y2 + 3.5}`;
+}
+
+/** Pushes everything that waits on a task later, as far as needed and no further, all the way down the chain. */
+function cascade(list: TimelineTask[], fromId: string) {
+  const byId = new Map(list.map((t) => [t.id, t]));
+  const queue = [fromId];
+  const moved = new Set<string>();
+  while (queue.length) {
+    const from = byId.get(queue.shift() ?? "");
+    if (!from) continue;
+    for (const next of byId.values()) {
+      if (!next.dependsOn?.includes(from.id)) continue;
+      const gap = between(from.end, next.start);
+      if (gap > 0) continue;
+      const by = 1 - gap;
+      byId.set(next.id, { ...next, end: addDays(next.end, by), start: addDays(next.start, by) });
+      moved.add(next.id);
+      queue.push(next.id);
+    }
+  }
+  return { list: list.map((t) => byId.get(t.id) ?? t), pushed: moved.size };
+}
+
+/** The chain that sets each project's end: from its last task back through the dependency that finishes latest. */
+function criticalPath(list: readonly TimelineTask[]) {
+  const byId = new Map(list.map((t) => [t.id, t]));
+  const out = new Set<string>();
+  const projects = new Set(list.map((t) => t.project));
+  for (const project of projects) {
+    const mine = list.filter((t) => t.project === project);
+    const lastEnd = mine.map((t) => t.end).toSorted().at(-1);
+    const stack = mine.filter((t) => t.end === lastEnd);
+    while (stack.length) {
+      const t = stack.pop();
+      if (!t || out.has(t.id)) continue;
+      out.add(t.id);
+      const deps = (t.dependsOn ?? []).flatMap((id) => byId.get(id) ?? []);
+      const latest = deps.map((d) => d.end).toSorted().at(-1);
+      stack.push(...deps.filter((d) => d.end === latest));
+    }
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
 /* Pieces                                                              */
 /* ------------------------------------------------------------------ */
 
@@ -706,7 +816,19 @@ function GroupCell({ project, tasks, collapsed, hovered, onToggle, onHover }: { 
   );
 }
 
-function TaskCell({ task, selected, hovered, onPick, onHover }: { task: TimelineTask; selected: boolean; hovered: boolean; onPick: () => void; onHover: () => void }) {
+interface TaskCellProps {
+  task: TimelineTask;
+  selected: boolean;
+  hovered: boolean;
+  /** On the critical path, while it is shown. */
+  critical: boolean;
+  /** The dependency it starts before, if any. */
+  clash?: string;
+  onPick: () => void;
+  onHover: () => void;
+}
+
+function TaskCell({ task, selected, hovered, critical, clash, onPick, onHover }: TaskCellProps) {
   const status = TIMELINE_STATUSES[task.status];
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- hover only mirrors the row across both columns
@@ -721,6 +843,8 @@ function TaskCell({ task, selected, hovered, onPick, onHover }: { task: Timeline
         <span className={cn("min-w-0 flex-1 truncate text-sm", task.status === "done" && "text-muted-foreground")} title={task.title}>
           {task.title}
         </span>
+        {clash && <TriangleAlertIcon aria-label={`Starts before ${clash} ends`} className="size-3.5 shrink-0 text-destructive" />}
+        {critical && <span aria-label="On the critical path" className="size-1.5 shrink-0 rounded-full bg-primary" role="img" />}
         {!task.milestone && <GradientAvatar name={task.owner} size="sm" title={task.owner} variant="initials" />}
       </button>
     </div>
@@ -766,24 +890,26 @@ interface BarProps {
   instant: boolean;
   /** Being dragged: lifts the bar and shows its dates. */
   dragging: boolean;
+  /** With the critical path on: true on it, false off it. Null when it is off. */
+  critical: boolean | null;
   grab: Grab;
   onPick: () => void;
 }
 
 /** One task as a bar, or a milestone as a diamond. */
-function Bar({ task, left, width, top, px, selected, instant, dragging, grab, onPick }: BarProps) {
+function Bar({ task, left, width, top, px, selected, instant, dragging, critical, grab, onPick }: BarProps) {
   const label = `${task.title}, ${task.owner}, ${short(task.start)}${task.milestone ? "" : ` to ${short(task.end)}`}, ${TIMELINE_STATUSES[task.status].label}`;
   // Position glides on transform; length always lands at once, so nothing animates layout.
   const move = instant ? { duration: 0 } : { default: spring.snappy, width: { duration: 0 } };
   if (task.milestone) {
     return (
-      <motion.div animate={{ x: left + px / 2 - 7, y: top }} className="absolute top-0 left-0 flex items-center gap-2" initial={false} style={{ height: ROW }} transition={move}>
+      <motion.div animate={{ x: left + px / 2 - 7, y: top }} className={cn("absolute top-0 left-0 flex items-center gap-2 transition-opacity duration-(--duration-fast)", critical === false && !selected && "opacity-45")} initial={false} style={{ height: ROW }} transition={move}>
         <button
           aria-label={label}
           aria-pressed={selected}
           className={cn(
             "focus-ring size-3.5 cursor-grab touch-none rotate-45 rounded-[3px] transition-[background-color,box-shadow] duration-(--duration-fast) active:cursor-grabbing",
-            selected ? "bg-primary ring-4 ring-primary/20" : task.status === "done" ? "bg-foreground" : "border-2 border-foreground bg-background hover:bg-foreground/20",
+            selected ? "bg-primary ring-4 ring-primary/20" : critical ? "border-2 border-primary bg-primary/20" : task.status === "done" ? "bg-foreground" : "border-2 border-foreground bg-background hover:bg-foreground/20",
           )}
           onClick={onPick}
           type="button"
@@ -795,13 +921,13 @@ function Bar({ task, left, width, top, px, selected, instant, dragging, grab, on
   }
   const inside = width >= LABEL_MIN;
   return (
-    <motion.div animate={{ width: Math.max(width - 2, 4), x: left + 1, y: top + 6 }} className={cn("group absolute top-0 left-0", dragging && "z-20")} initial={false} style={{ height: ROW - 12 }} transition={move}>
+    <motion.div animate={{ width: Math.max(width - 2, 4), x: left + 1, y: top + 6 }} className={cn("group absolute top-0 left-0 transition-opacity duration-(--duration-fast)", dragging && "z-20", critical === false && !selected && "opacity-45")} initial={false} style={{ height: ROW - 12 }} transition={move}>
       <button
         aria-label={label}
         aria-pressed={selected}
         className={cn(
           "focus-ring relative flex size-full cursor-grab touch-none items-center gap-1.5 overflow-hidden rounded-md border bg-background px-1.5 text-left text-xs transition-[background-color,border-color,box-shadow] duration-(--duration-fast) active:cursor-grabbing",
-          selected ? "border-primary shadow-sm ring-2 ring-primary/25" : "border-foreground/15 hover:border-foreground/30",
+          selected ? "border-primary shadow-sm ring-2 ring-primary/25" : critical ? "border-primary/50" : "border-foreground/15 hover:border-foreground/30",
           task.status === "done" && !selected && "border-foreground/10 text-muted-foreground",
           dragging && "shadow-md",
         )}
@@ -809,8 +935,8 @@ function Bar({ task, left, width, top, px, selected, instant, dragging, grab, on
         type="button"
         {...grab("move")}
       >
-        <span aria-hidden className={cn("absolute inset-0", selected ? "bg-primary/10" : task.status === "done" ? "bg-foreground/[0.03]" : "bg-foreground/[0.06] group-hover:bg-foreground/10")} />
-        <span aria-hidden className={cn("absolute inset-y-0 left-0", selected ? "bg-primary/18" : "bg-foreground/[0.07]")} style={{ width: `${task.progress}%` }} />
+        <span aria-hidden className={cn("absolute inset-0", selected || critical ? "bg-primary/10" : task.status === "done" ? "bg-foreground/[0.03]" : "bg-foreground/[0.06] group-hover:bg-foreground/10")} />
+        <span aria-hidden className={cn("absolute inset-y-0 left-0", selected || critical ? "bg-primary/18" : "bg-foreground/[0.07]")} style={{ width: `${task.progress}%` }} />
         {task.status === "blocked" && <span aria-hidden className="relative size-1.5 shrink-0 rounded-full bg-destructive" />}
         {inside && (
           <>

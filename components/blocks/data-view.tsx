@@ -191,7 +191,7 @@ export interface DataViewProps<T> {
   onOpen?: (row: T) => void;
   /** A side panel about one row. Space opens it on the row under the cursor; J and K move it along. */
   peek?: (row: T, ctx: { close: () => void }) => React.ReactNode;
-  /** Actions for the selection bar. Export is always there. */
+  /** Actions for the selection bar. Export is always there. Delete or Backspace runs the first destructive one on the selection, or on the row under the cursor. */
   bulkActions?: DataViewBulkAction[];
   /** The selection changed. */
   onSelectionChange?: (ids: string[]) => void;
@@ -203,6 +203,8 @@ export interface DataViewProps<T> {
   summary?: (rows: readonly T[]) => React.ReactNode;
   /** Shown when there are no rows at all. */
   empty?: React.ReactNode;
+  /** The host's own controls at the end of the tools row, like the view's New button. */
+  actions?: React.ReactNode;
   className?: string;
 }
 
@@ -340,6 +342,7 @@ export function DataView<T>({
   exportName,
   summary,
   empty,
+  actions,
   className,
 }: DataViewProps<T>) {
   const [query, setQuery] = React.useState("");
@@ -691,6 +694,12 @@ export function DataView<T>({
       return [...all, n as DataViewSortKey].slice(-3);
     });
 
+  const runBulk = async (a: DataViewBulkAction, ids: string[]) => {
+    const undo = await a.run(ids);
+    if (!a.keepSelection) clearPicked();
+    if (typeof undo === "function") say(`${a.label} · ${ids.length} ${ids.length === 1 ? noun.one : noun.other}`, undo);
+  };
+
   const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
     const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea");
@@ -753,6 +762,15 @@ export function DataView<T>({
       setCursor(next);
       if (peekId) setPeekId(next);
       reveal(next);
+    } else if ((e.key === "Delete" || e.key === "Backspace") && !onControl) {
+      const destroy = bulkActions?.find((a) => a.tone === "destructive");
+      const ids = chosen.length ? chosen : cursor && rowById.has(cursor) ? [cursor] : [];
+      if (!destroy || !ids.length) return;
+      e.preventDefault();
+      // The cursor moves on to the next row still there.
+      const next = flatIds.slice(at + 1).find((id) => !ids.includes(id)) ?? flatIds.slice(0, Math.max(at, 0)).findLast((id) => !ids.includes(id)) ?? null;
+      runBulk(destroy, ids);
+      setCursor(next);
     } else if ((e.key === "x" || e.key === "X") && cursor && at >= 0) {
       choose(cursor, e.shiftKey);
     } else if (e.key === "Enter" && !onControl && cursor && rowById.has(cursor)) {
@@ -1139,6 +1157,7 @@ export function DataView<T>({
               ))}
             </SegmentedControl>
           )}
+          {actions && <div className="ml-1 flex items-center gap-1.5">{actions}</div>}
         </div>
       </div>
 
@@ -1260,12 +1279,7 @@ export function DataView<T>({
         {bulkActions?.map((a) => (
           <Button
             key={a.id}
-            onClick={async () => {
-              const ids = chosen;
-              const undo = await a.run(ids);
-              if (!a.keepSelection) clearPicked();
-              if (typeof undo === "function") say(`${a.label} · ${ids.length} ${ids.length === 1 ? noun.one : noun.other}`, undo);
-            }}
+            onClick={() => runBulk(a, chosen)}
             size="sm"
             variant={a.tone === "destructive" ? "destructive-outline" : "secondary"}
           >

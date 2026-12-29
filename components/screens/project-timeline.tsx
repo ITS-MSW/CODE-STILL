@@ -4,11 +4,17 @@ import { addDays, startOfMonth, startOfWeek, weekday } from "@ui-sdk/react/date"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Button } from "@/components/base/button";
+import { ContentSwap } from "@/components/base/content-swap";
+import { DatePicker } from "@/components/base/date-picker";
+import { DateRangePicker } from "@/components/base/date-range-picker";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
-import { ChevronRightIcon, CircleCheckIcon, CircleDashedIcon, CircleDotIcon, FlameIcon, OctagonAlertIcon, TriangleAlertIcon, UsersIcon, XIcon } from "@/components/base/icons";
+import { ChevronRightIcon, CircleCheckIcon, CircleDashedIcon, CircleDotIcon, FlameIcon, OctagonAlertIcon, PlusIcon, Trash2Icon, TriangleAlertIcon, UsersIcon, XIcon } from "@/components/base/icons";
+import { Input } from "@/components/base/input";
 import { Kbd } from "@/components/base/kbd";
 import { Menu, MenuCheckboxItem, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator, MenuTrigger } from "@/components/base/menu";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/base/select";
+import { Slider, SliderValue } from "@/components/base/slider";
 import { duration, ease, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -118,6 +124,11 @@ type Drag = { id: string; mode: "move" | "start" | "end"; grabDay: number; start
 /** Pointer handlers a bar spreads on its body and its two edges. */
 type Grab = (mode: Drag["mode"]) => Pick<React.DOMAttributes<HTMLElement>, "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel">;
 
+/** A new task taking shape: where it goes and its days. */
+type Draft = { project: string; start: string; end: string };
+/** A stretch being drawn across a row's empty lane, in days from the origin. */
+type Draw = { project: string; row: number; from: number; to: number };
+
 type Row = { kind: "group"; project: TimelineProject; tasks: TimelineTask[] } | { kind: "task"; task: TimelineTask };
 type Toast = { id: number; text: string; undo?: TimelineTask[] };
 
@@ -156,6 +167,10 @@ export function ProjectTimeline({
   const [instant, setInstant] = React.useState(false);
   const [ghost, setGhost] = React.useState<Ghost | null>(null);
   const [showCritical, setShowCritical] = React.useState(false);
+  const [open, setOpen] = React.useState(false);
+  const [draft, setDraft] = React.useState<Draft | null>(null);
+  const [draw, setDraw] = React.useState<Draw | null>(null);
+  const counter = React.useRef(0);
   const drag = React.useRef<Drag | null>(null);
   const root = React.useRef<HTMLDivElement>(null);
   const scroller = React.useRef<HTMLDivElement>(null);
@@ -293,8 +308,46 @@ export function ProjectTimeline({
   const select = (t: TimelineTask | undefined) => {
     if (!t) return;
     setSelected(t.id);
+    setDraft(null);
     reveal(t);
   };
+  /** Opens a task's panel from a click. */
+  const openTask = (t: TimelineTask) => {
+    setSelected(t.id);
+    setDraft(null);
+    setOpen(true);
+  };
+  const closePanel = () => {
+    setOpen(false);
+    setDraft(null);
+    requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
+  };
+  /** Starts a new task: in the selected task's project, or the first one, from today for a week. */
+  const startNew = (at?: Draft) => {
+    const project = at?.project ?? picked?.project ?? projects[0]?.id;
+    if (!project) return;
+    setDraft(at ?? { end: addDays(today, 4), project, start: today });
+    setOpen(true);
+  };
+  const create = (task: Omit<TimelineTask, "id">) => {
+    const taken = new Set(tasks.map((t) => t.id));
+    while (taken.has(`new-${counter.current}`)) counter.current++;
+    const made = { ...task, id: `new-${counter.current++}` };
+    commit([...tasks, made], `Added ${made.title}`);
+    setDraft(null);
+    setSelected(made.id);
+    if (collapsed.includes(made.project)) fold(made.project);
+    reveal(made);
+  };
+  const remove = (t: TimelineTask) => {
+    commit(
+      tasks.filter((o) => o.id !== t.id).map((o) => (o.dependsOn?.includes(t.id) ? { ...o, dependsOn: o.dependsOn.filter((id) => id !== t.id) } : o)),
+      `Deleted ${t.title}`,
+    );
+    setSelected(null);
+    closePanel();
+  };
+  const patch = (t: TimelineTask, change: Partial<TimelineTask>, text: string) => commit(tasks.map((o) => (o.id === t.id ? { ...o, ...change } : o)), text);
 
   /* Dragging: the body moves a task, the edges move its first or last day. Days are read off the lane, so scrolling mid-drag keeps the grip. */
   const dayUnder = (clientX: number, el: Element) => {
@@ -362,7 +415,7 @@ export function ProjectTimeline({
     });
 
   const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (isTyping(e.target) || e.defaultPrevented) return;
+    if (isTyping(e.target) || e.defaultPrevented || (e.target instanceof HTMLElement && e.target.closest("[data-panel]"))) return;
     const key = e.key;
     if ((e.metaKey || e.ctrlKey) && key.toLowerCase() === "z") {
       if (!toast?.undo) return;
@@ -385,8 +438,19 @@ export function ProjectTimeline({
       const order = taskRows.toSorted((a, b) => a.start.localeCompare(b.start) || (rowOf.get(a.id) ?? 0) - (rowOf.get(b.id) ?? 0));
       const i = picked ? order.findIndex((t) => t.id === picked.id) : -1;
       select(order[i < 0 ? 0 : Math.max(0, Math.min(order.length - 1, i + (key === "ArrowRight" ? 1 : -1)))]);
+    } else if (key === "Escape" && (open || draft)) {
+      closePanel();
     } else if (key === "Escape" && selected) {
       setSelected(null);
+    } else if (key === "Enter" && picked && !(e.target instanceof HTMLElement && e.target.closest("button, a"))) {
+      e.preventDefault();
+      setOpen(true);
+    } else if ((key === "Delete" || key === "Backspace") && picked) {
+      e.preventDefault();
+      remove(picked);
+    } else if (key === "n" || key === "N") {
+      e.preventDefault();
+      startNew();
     } else if (key === "c" || key === "C") {
       setShowCritical((on) => !on);
     } else if (key === "t" || key === "T") {
@@ -448,6 +512,11 @@ export function ProjectTimeline({
         <Button onClick={() => scrollToDay(today, true)} size="sm" variant="outline">
           Today
           <Kbd className="max-sm:hidden">T</Kbd>
+        </Button>
+        <Button disabled={projects.length === 0} onClick={() => startNew()} size="sm">
+          <PlusIcon className="size-3.5" />
+          New task
+          <Kbd className="max-sm:hidden">N</Kbd>
         </Button>
       </header>
 
@@ -524,15 +593,54 @@ export function ProjectTimeline({
             {/* Bars. */}
             <motion.div animate={{ opacity: 1 }} className="relative shrink-0" data-lane="" initial={reduce ? false : { opacity: 0.4 }} key={zoom} style={{ height: bodyHeight, width }} transition={{ duration: duration.fast, ease: ease.out }}>
               <Grid days={days} months={months} origin={origin} px={px} zoom={zoom} />
-              {rows.map((row, i) => (
-                // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- mirrors hover to the name column
+              {rows.map((row, i) => {
+                const project = row.kind === "group" ? row.project.id : row.task.project;
+                return (
+                  // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- a drawing surface: drag across it to draft a task; N and New task do the same from the keyboard
+                  <div
+                    className={cn("absolute inset-x-0 cursor-crosshair touch-none border-b border-border/50", row.kind === "group" && "bg-muted/40", hover === i && "bg-accent/40")}
+                    key={row.kind === "group" ? `g-${row.project.id}` : row.task.id}
+                    onMouseEnter={() => setHover(i)}
+                    onPointerDown={(event) => {
+                      if (event.button !== 0) return;
+                      event.currentTarget.setPointerCapture(event.pointerId);
+                      const day = Math.max(0, Math.floor(dayUnder(event.clientX, event.currentTarget)));
+                      setDraw({ from: day, project, row: i, to: day });
+                    }}
+                    onPointerMove={(event) => {
+                      if (!draw || draw.row !== i) return;
+                      edgeScroll(event.clientX);
+                      setDraw({ ...draw, to: Math.max(0, Math.floor(dayUnder(event.clientX, event.currentTarget))) });
+                    }}
+                    onPointerUp={() => {
+                      if (!draw || draw.row !== i) return;
+                      setDraw(null);
+                      if (draw.to === draw.from) {
+                        // A plain click on an empty lane lets go of the selection.
+                        setSelected(null);
+                        if (open || draft) closePanel();
+                        return;
+                      }
+                      startNew({ end: addDays(origin, Math.max(draw.from, draw.to)), project: draw.project, start: addDays(origin, Math.min(draw.from, draw.to)) });
+                    }}
+                    style={{ height: ROW, top: i * ROW }}
+                  />
+                );
+              })}
+              {draw && draw.to !== draw.from && (
                 <div
-                  className={cn("absolute inset-x-0 border-b border-border/50", row.kind === "group" && "bg-muted/40", hover === i && "bg-accent/40")}
-                  key={row.kind === "group" ? `g-${row.project.id}` : row.task.id}
-                  onMouseEnter={() => setHover(i)}
-                  style={{ height: ROW, top: i * ROW }}
+                  className="pointer-events-none absolute z-20 flex items-center justify-center rounded-md border-2 border-primary/60 border-dashed bg-primary/8 font-mono text-2xs text-primary tabular-nums"
+                  style={{ height: ROW - 10, left: Math.min(draw.from, draw.to) * px, top: draw.row * ROW + 5, width: (Math.abs(draw.to - draw.from) + 1) * px }}
+                >
+                  <span className="truncate px-1">{Math.abs(draw.to - draw.from) + 1}d</span>
+                </div>
+              )}
+              {draft && (
+                <div
+                  className="pointer-events-none absolute z-20 rounded-md border-2 border-primary/60 border-dashed bg-primary/8"
+                  style={{ height: ROW - 10, left: x(draft.start), top: rows.findIndex((r) => r.kind === "group" && r.project.id === draft.project) * ROW + 5, width: (between(draft.start, draft.end) + 1) * px }}
                 />
-              ))}
+              )}
               {todayX >= 0 && <span aria-hidden className="pointer-events-none absolute inset-y-0 z-10 w-px bg-foreground/60" style={{ left: todayX + px / 2 }} />}
               <svg aria-hidden className="pointer-events-none absolute inset-0 overflow-visible" height={bodyHeight} width={width}>
                 {tasks.flatMap((t) =>
@@ -586,7 +694,7 @@ export function ProjectTimeline({
                       left={x(shape.start)}
                       onPick={() => {
                         if (drag.current?.moved) return;
-                        setSelected(t.id);
+                        openTask(t);
                       }}
                       px={px}
                       selected={t.id === selected}
@@ -636,7 +744,54 @@ export function ProjectTimeline({
           <Kbd>2</Kbd>
           <Kbd>3</Kbd> Zoom
         </span>
+        <span className="flex items-center gap-1">
+          <Kbd>↵</Kbd> Open
+        </span>
       </footer>
+
+      <AnimatePresence>
+        {(draft || (open && picked)) && (
+          <motion.aside
+            animate={{ opacity: 1, x: 0 }}
+            aria-label={draft ? "New task" : picked?.title}
+            className="absolute inset-y-2 right-2 z-40 flex w-[22rem] flex-col overflow-hidden rounded-xl border bg-popover shadow-lg max-sm:left-2 max-sm:w-auto"
+            exit={{ opacity: 0, transition: { duration: duration.fast }, x: reduce ? 0 : 16 }}
+            initial={reduce ? { opacity: 0 } : { opacity: 0, x: 16 }}
+            data-panel=""
+            key="panel"
+            onKeyDown={(event) => {
+              if (event.key !== "Escape" || event.defaultPrevented || (event.target instanceof HTMLElement && event.target.closest("[role=dialog], [role=listbox], [role=menu]"))) return;
+              event.stopPropagation();
+              closePanel();
+            }}
+            transition={{ duration: duration.slow, ease: ease.out }}
+          >
+            <ContentSwap className="flex min-h-0 flex-1 flex-col" id={draft ? `new-${draft.project}-${draft.start}-${draft.end}` : (picked?.id ?? "")}>
+              {draft ? (
+                <NewTask draft={draft} min={origin} onClose={closePanel} onCreate={create} people={people} projects={projects} today={today} />
+              ) : (
+                picked && (
+                  <TaskPanel
+                    clash={clashes(picked)[0]}
+                    critical={critical.has(picked.id)}
+                    min={origin}
+                    onClose={closePanel}
+                    onDates={(start, end) => reschedule(picked, start, end, false)}
+                    onDelete={() => remove(picked)}
+                    onPatch={(change, text) => patch(picked, change, text)}
+                    onPick={(id) => select(byId.get(id))}
+                    people={people}
+                    project={projects.find((pr) => pr.id === picked.project)}
+                    task={picked}
+                    tasks={tasks}
+                    today={today}
+                  />
+                )
+              )}
+            </ContentSwap>
+          </motion.aside>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {toast && (
@@ -968,5 +1123,366 @@ function Bar({ task, left, width, top, px, selected, instant, dragging, critical
         !inside && <span className={cn("pointer-events-none absolute top-1/2 left-full ml-2 -translate-y-1/2 whitespace-nowrap text-xs", selected ? "font-medium" : "text-muted-foreground")}>{task.title}</span>
       )}
     </motion.div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Side panel                                                          */
+/* ------------------------------------------------------------------ */
+
+const STATUS_ORDER: TimelineStatus[] = ["planned", "active", "blocked", "done"];
+const SHORT_STATUS: Record<TimelineStatus, string> = { active: "Active", blocked: "Blocked", done: "Done", planned: "Planned" };
+const num = (v: number | readonly number[]) => (typeof v === "number" ? v : (v[0] ?? 0));
+
+function PanelHead({ eyebrow, onClose, children }: { eyebrow: React.ReactNode; onClose: () => void; children: React.ReactNode }) {
+  return (
+    <div className="flex items-start gap-2 border-b px-4 pt-3 pb-3">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="truncate text-muted-foreground text-xs">{eyebrow}</span>
+        {children}
+      </div>
+      <Button aria-label="Close" onClick={onClose} size="icon-xs" variant="ghost">
+        <XIcon className="size-3.5" variant="stroke" />
+      </Button>
+    </div>
+  );
+}
+
+function Prop({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-3">
+      <span className="text-muted-foreground text-xs">{label}</span>
+      <div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
+function OwnerSelect({ value, people, onChange }: { value: string; people: readonly string[]; onChange: (owner: string) => void }) {
+  return (
+    <Select onValueChange={(v) => typeof v === "string" && onChange(v)} value={value}>
+      <SelectTrigger aria-label="Owner" className="w-full">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {people.map((p) => (
+          <SelectItem key={p} value={p}>
+            <GradientAvatar name={p} size="xs" variant="initials" />
+            {p}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+interface TaskPanelProps {
+  task: TimelineTask;
+  project?: TimelineProject;
+  tasks: readonly TimelineTask[];
+  people: readonly string[];
+  today: string;
+  /** The earliest day the timeline can show. */
+  min: string;
+  critical: boolean;
+  /** A dependency it starts before. */
+  clash?: TimelineTask;
+  onPatch: (change: Partial<TimelineTask>, text: string) => void;
+  onDates: (start: string, end: string) => void;
+  onPick: (taskId: string) => void;
+  onDelete: () => void;
+  onClose: () => void;
+}
+
+/** Everything about one task, edited in place. */
+function TaskPanel({ task, project, tasks, people, today, min, critical, clash, onPatch, onDates, onPick, onDelete, onClose }: TaskPanelProps) {
+  const [title, setTitle] = React.useState(task.title);
+  const [progress, setProgress] = React.useState(task.progress);
+  const [seen, setSeen] = React.useState(task);
+  if (seen !== task) {
+    setSeen(task);
+    setTitle(task.title);
+    setProgress(task.progress);
+  }
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const deps = (task.dependsOn ?? []).flatMap((id) => byId.get(id) ?? []);
+  const next = tasks.filter((t) => t.dependsOn?.includes(task.id));
+  const after = downstream(tasks, task.id);
+  const candidates = tasks.filter((t) => t.id !== task.id && !task.dependsOn?.includes(t.id) && !after.has(t.id)).toSorted((a, b) => Number(b.project === task.project) - Number(a.project === task.project) || a.start.localeCompare(b.start));
+  const firstNext = next.map((t) => t.start).toSorted()[0];
+  const slack = firstNext ? between(task.end, firstNext) - 1 : null;
+  const days = between(task.start, task.end) + 1;
+  const saveTitle = () => {
+    const clean = title.trim();
+    if (clean && clean !== task.title) onPatch({ title: clean }, `Renamed to ${clean}`);
+    else setTitle(task.title);
+  };
+
+  return (
+    <>
+      <PanelHead eyebrow={project ? `${project.name}${project.location ? ` · ${project.location}` : ""}` : "Task"} onClose={onClose}>
+        <input
+          aria-label="Title"
+          className="-mx-1 rounded-md bg-transparent px-1 font-semibold text-base outline-none hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring"
+          onBlur={saveTitle}
+          onChange={(event) => setTitle(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+            if (event.key === "Escape") {
+              setTitle(task.title);
+              event.stopPropagation();
+              event.currentTarget.blur();
+            }
+          }}
+          value={title}
+        />
+      </PanelHead>
+
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
+        {clash && (
+          <p className="flex items-start gap-2 rounded-lg bg-destructive/8 p-2.5 text-xs">
+            <TriangleAlertIcon className="mt-px size-3.5 shrink-0 text-destructive" />
+            <span className="min-w-0 flex-1">Starts before {clash.title} ends</span>
+            <button className="focus-ring shrink-0 rounded font-medium text-destructive hover:underline" onClick={() => onDates(addDays(clash.end, 1), addDays(task.end, between(task.start, addDays(clash.end, 1))))} type="button">
+              Fix
+            </button>
+          </p>
+        )}
+
+        <div className="flex flex-col gap-3">
+          {!task.milestone && (
+            <SegmentedControl
+              aria-label="Status"
+              className="w-full"
+              onValueChange={(v) => {
+                if (!v || v === task.status) return;
+                const status = v as TimelineStatus;
+                onPatch({ progress: status === "done" ? 100 : task.progress === 100 ? 90 : task.progress, status }, `${task.title}: ${TIMELINE_STATUSES[status].label}`);
+              }}
+              value={task.status}
+            >
+              {STATUS_ORDER.map((st) => {
+                const Icon = TIMELINE_STATUSES[st].Icon;
+                return (
+                  <SegmentedControlItem className="flex-1" key={st} size="sm" value={st}>
+                    <Icon className={cn("size-3.5", st === "blocked" && "text-destructive")} />
+                    {SHORT_STATUS[st]}
+                  </SegmentedControlItem>
+                );
+              })}
+            </SegmentedControl>
+          )}
+          <Prop label="Owner">
+            <OwnerSelect onChange={(owner) => onPatch({ owner }, `${task.title}: ${owner}`)} people={people} value={task.owner} />
+          </Prop>
+          <Prop label={task.milestone ? "Date" : "Dates"}>
+            {task.milestone ? (
+              <DatePicker aria-label="Date" clearable={false} min={min} onValueChange={(v) => v && v !== task.start && onDates(v, v)} today={today} value={task.start} weekStartsOn={1} />
+            ) : (
+              <DateRangePicker
+                aria-label="Start date"
+                clearable={false}
+                min={min}
+                onValueChange={(v) => v && (v.start !== task.start || v.end !== task.end) && onDates(v.start, v.end)}
+                presets={false}
+                today={today}
+                value={{ end: task.end, start: task.start }}
+                weekStartsOn={1}
+              />
+            )}
+          </Prop>
+          {!task.milestone && (
+            <p className="flex items-center gap-2 text-muted-foreground text-xs tabular-nums">
+              {plural(days, "day")}
+              <span aria-hidden>·</span>
+              {critical ? (
+                <span className="flex items-center gap-1 text-primary">
+                  <FlameIcon className="size-3" /> Critical
+                </span>
+              ) : slack === null ? (
+                "Nothing waits on it"
+              ) : (
+                `${plural(Math.max(0, slack), "day")} of slack`
+              )}
+            </p>
+          )}
+        </div>
+
+        {!task.milestone && (
+          <Slider
+            aria-label="Progress"
+            format={{ maximumFractionDigits: 0, style: "unit", unit: "percent" }}
+            max={100}
+            min={0}
+            onValueChange={(v) => setProgress(num(v))}
+            onValueCommit={(v) => {
+              const value = num(v);
+              if (value === task.progress) return;
+              onPatch({ progress: value, status: value === 100 ? "done" : task.status === "done" ? "active" : value > 0 && task.status === "planned" ? "active" : task.status }, `${task.title}: ${value}% done`);
+            }}
+            step={5}
+            value={progress}
+          >
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-muted-foreground">Progress</span>
+              <SliderValue />
+            </div>
+          </Slider>
+        )}
+
+        <section aria-label="Depends on" className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-muted-foreground text-xs">Depends on</h3>
+            <Menu>
+              <MenuTrigger render={<Button aria-label="Add a dependency" disabled={candidates.length === 0} size="icon-xs" variant="ghost" />}>
+                <PlusIcon className="size-3.5" />
+              </MenuTrigger>
+              <MenuContent className="max-h-72 w-64">
+                {candidates.map((t) => (
+                  <MenuItem key={t.id} onSelect={() => onPatch({ dependsOn: [...(task.dependsOn ?? []), t.id] }, `${task.title} now waits on ${t.title}`)}>
+                    <span className="min-w-0 flex-1 truncate">{t.title}</span>
+                    <span className="shrink-0 text-muted-foreground text-xs tabular-nums">{short(t.end)}</span>
+                  </MenuItem>
+                ))}
+              </MenuContent>
+            </Menu>
+          </div>
+          {deps.length === 0 && <p className="text-muted-foreground/70 text-xs">None</p>}
+          {deps.map((d) => (
+            <LinkRow key={d.id} onPick={() => onPick(d.id)} onRemove={() => onPatch({ dependsOn: task.dependsOn?.filter((id) => id !== d.id) }, `${task.title} no longer waits on ${d.title}`)} task={d} warn={clash?.id === d.id} />
+          ))}
+        </section>
+
+        {next.length > 0 && (
+          <section aria-label="Waiting on it" className="flex flex-col gap-1.5">
+            <h3 className="text-muted-foreground text-xs">Waiting on it</h3>
+            {next.map((t) => (
+              <LinkRow key={t.id} onPick={() => onPick(t.id)} task={t} />
+            ))}
+          </section>
+        )}
+      </div>
+
+      <div className="flex items-center border-t px-4 py-2.5">
+        <Button className="text-destructive" onClick={onDelete} size="sm" variant="ghost">
+          <Trash2Icon className="size-3.5" />
+          Delete
+        </Button>
+      </div>
+    </>
+  );
+}
+
+/** A linked task: jump to it, or unlink it. */
+function LinkRow({ task, warn, onPick, onRemove }: { task: TimelineTask; warn?: boolean; onPick: () => void; onRemove?: () => void }) {
+  const status = TIMELINE_STATUSES[task.status];
+  return (
+    <div className="group/link flex items-center gap-1 rounded-md hover:bg-accent/60">
+      <button className="focus-ring flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm" onClick={onPick} type="button">
+        {task.milestone ? <span aria-hidden className="mx-0.5 size-2.5 shrink-0 rotate-45 rounded-[2px] border-[1.5px] border-foreground/60" /> : <status.Icon aria-label={status.label} className={cn("size-3.5 shrink-0", status.tone)} />}
+        <span className="min-w-0 flex-1 truncate" title={task.title}>
+          {task.title}
+        </span>
+        <span className={cn("shrink-0 text-xs tabular-nums", warn ? "text-destructive" : "text-muted-foreground")}>{short(task.milestone ? task.start : task.end)}</span>
+      </button>
+      {onRemove && (
+        <Button aria-label={`Unlink ${task.title}`} className="opacity-0 group-hover/link:opacity-100 focus-visible:opacity-100" onClick={onRemove} size="icon-xs" variant="ghost">
+          <XIcon className="size-3" variant="stroke" />
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** Every task that waits on this one, directly or down the chain: linking to any of them would loop. */
+function downstream(list: readonly TimelineTask[], id: string) {
+  const out = new Set<string>();
+  const queue = [id];
+  while (queue.length) {
+    const at = queue.shift();
+    for (const t of list) {
+      if (at && t.dependsOn?.includes(at) && !out.has(t.id)) {
+        out.add(t.id);
+        queue.push(t.id);
+      }
+    }
+  }
+  return out;
+}
+
+interface NewTaskProps {
+  draft: Draft;
+  projects: readonly TimelineProject[];
+  people: readonly string[];
+  today: string;
+  min: string;
+  onCreate: (task: Omit<TimelineTask, "id">) => void;
+  onClose: () => void;
+}
+
+/** A new task or milestone, prefilled from the stretch drawn or the selected project. */
+function NewTask({ draft, projects, people, today, min, onCreate, onClose }: NewTaskProps) {
+  const [title, setTitle] = React.useState("");
+  const [kind, setKind] = React.useState<"task" | "milestone">("task");
+  const [project, setProject] = React.useState(draft.project);
+  const [owner, setOwner] = React.useState(people[0] ?? "");
+  const [range, setRange] = React.useState({ end: draft.end, start: draft.start });
+  const ready = title.trim().length > 0 && Boolean(owner);
+  const focusOnce = React.useCallback((el: HTMLInputElement | null) => el?.focus({ preventScroll: true }), []);
+  return (
+    <form
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!ready) return;
+        const milestone = kind === "milestone";
+        onCreate({ end: milestone ? range.start : range.end, milestone: milestone || undefined, owner, progress: 0, project, start: range.start, status: "planned", title: title.trim() });
+      }}
+    >
+      <PanelHead eyebrow="New" onClose={onClose}>
+        <Input aria-label="Title" onChange={(event) => setTitle(event.target.value)} placeholder={kind === "milestone" ? "Milestone" : "Task"} ref={focusOnce} value={title} />
+      </PanelHead>
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+        <SegmentedControl aria-label="Kind" className="w-full" onValueChange={(v) => v && setKind(v as "task" | "milestone")} value={kind}>
+          <SegmentedControlItem className="flex-1" size="sm" value="task">
+            Task
+          </SegmentedControlItem>
+          <SegmentedControlItem className="flex-1" size="sm" value="milestone">
+            Milestone
+          </SegmentedControlItem>
+        </SegmentedControl>
+        <Prop label="Project">
+          <Select onValueChange={(v) => typeof v === "string" && setProject(v)} value={project}>
+            <SelectTrigger aria-label="Project" className="w-full">
+              <SelectValue>{projects.find((p) => p.id === project)?.name}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {projects.map((p) => (
+                <SelectItem key={p.id} value={p.id}>
+                  {p.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Prop>
+        <Prop label="Owner">
+          <OwnerSelect onChange={setOwner} people={people} value={owner} />
+        </Prop>
+        <Prop label={kind === "milestone" ? "Date" : "Dates"}>
+          {kind === "milestone" ? (
+            <DatePicker aria-label="Date" clearable={false} min={min} onValueChange={(v) => v && setRange({ end: v, start: v })} today={today} value={range.start} weekStartsOn={1} />
+          ) : (
+            <DateRangePicker aria-label="Start date" clearable={false} min={min} onValueChange={(v) => v && setRange(v)} presets={false} today={today} value={range} weekStartsOn={1} />
+          )}
+        </Prop>
+      </div>
+      <div className="flex items-center justify-end gap-2 border-t px-4 py-2.5">
+        <Button onClick={onClose} size="sm" type="button" variant="ghost">
+          Cancel
+        </Button>
+        <Button disabled={!ready} size="sm" type="submit">
+          Add {kind}
+        </Button>
+      </div>
+    </form>
   );
 }

@@ -108,6 +108,10 @@ export interface IssueTrackerProps {
   onGroupByChange?: (groupBy: IssueGroupBy) => void;
   /** Fires when the search, location or people filter changes. */
   onFiltersChange?: (filters: IssueFilters) => void;
+  /** The new-issue row, controlled: true opens it, false closes it and drops its draft. Leave it out and C and New open it as before. */
+  creating?: boolean;
+  /** The new-issue row opened or closed, from C, New, Escape, leaving it or an issue added. */
+  onCreatingChange?: (open: boolean) => void;
   /** Issues that arrive after the tracker opened. Pass a new array to push more: ids it doesn't have yet join their group and glow for a moment; ones it has are left as they are. */
   incoming?: Issue[];
   className?: string;
@@ -165,6 +169,8 @@ export function IssueTracker({
   onOpenChange,
   onGroupByChange,
   onFiltersChange,
+  creating: creatingProp,
+  onCreatingChange,
   incoming,
   className,
 }: IssueTrackerProps) {
@@ -201,9 +207,32 @@ export function IssueTracker({
     const status = initial.find((i) => i.id === initialIssueId)?.status;
     return initialGroupBy === "status" && status !== "done" ? ["done"] : [];
   });
-  const [adding, setAdding] = React.useState(false);
+  /* The new-issue row: the host's when it passes creating, the tracker's own otherwise. */
+  const [ownAdding, setOwnAdding] = React.useState(false);
+  const adding = creatingProp ?? ownAdding;
+  const setAdding = (next: boolean) => {
+    if (next === adding) return;
+    if (creatingProp === undefined) setOwnAdding(next);
+    onCreatingChange?.(next);
+  };
   const [draft, setDraft] = React.useState("");
+  // The host closing the row drops what was typed, so it opens empty next time.
+  const [seenAdding, setSeenAdding] = React.useState(adding);
+  if (adding !== seenAdding) {
+    setSeenAdding(adding);
+    if (!adding) setDraft("");
+  }
   const list = React.useRef<HTMLDivElement>(null);
+  // When the row closes and its field took the focus away with it, the list gets it back so the keys keep working.
+  const wasAdding = React.useRef(adding);
+  React.useEffect(() => {
+    const at = document.activeElement;
+    if (wasAdding.current && !adding && (!at || at === document.body)) {
+      const row = list.current?.querySelector<HTMLElement>(`[data-id="${focus}"]`) ?? list.current?.querySelector<HTMLElement>("[data-id]");
+      row?.focus({ preventScroll: true });
+    }
+    wasAdding.current = adding;
+  }, [adding, focus]);
   const search = React.useRef<HTMLInputElement>(null);
   const reduce = useReducedMotion();
 

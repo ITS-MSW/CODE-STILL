@@ -42,6 +42,7 @@ import ProjectTimelinePreview from "../previews/screens/project-timeline";
 import ContactNetworkPreview from "../previews/screens/contact-network";
 import MailClientPreview from "../previews/screens/mail-client";
 import IntegrationsPreview from "../previews/screens/integrations";
+import WhiteboardPreview from "../previews/screens/whiteboard";
 import type { Entry } from "../types";
 
 const screen = (n: string) => [`components/screens/${n}.tsx`, `demo/screens/${n}.ts`];
@@ -91,4 +92,5 @@ export const screens: Entry[] = [
   { Preview: ContactNetworkPreview, aka: ["crm", "network", "contacts", "relationships", "brokers", "suppliers"], category: "Records", dependencies: ["motion"], description: "Everyone the business knows, with strength read from recent touches. Filter, peek with J and K, log a touch, find a way in through who they know.", files: screen("contact-network"), layout: "fill", name: "Contact Network", noWorstCase: true, section: "screens", size: "full", slug: "contact-network" },
   { Preview: MailClientPreview, aka: ["email", "inbox", "shared mailbox", "compose", "send later", "threads"], category: "Work", dependencies: ["motion"], description: "The team's shared mailbox: labels, owners and record chips, folded threads, replies with templates and files, send later and undo send.", files: screen("mail-client"), layout: "fill", name: "Mail Client", noWorstCase: true, section: "screens", size: "full", slug: "mail-client" },
   { Preview: IntegrationsPreview, aka: ["app library", "integrations", "connections", "marketplace", "sync", "api keys"], category: "Account", dependencies: ["motion"], description: "Apps a workspace can plug in: browse by category, choose what each syncs, sync now, retry a failing one, and connect through a guided flow.", files: screen("integrations"), layout: "fill", name: "Integrations", noWorstCase: true, section: "screens", size: "full", slug: "integrations" },
+  { Preview: WhiteboardPreview, aka: ["whiteboard", "canvas", "sticky notes", "brainstorm", "diagram", "mind map", "planning board"], category: "Work", dependencies: ["motion"], description: "An endless board of notes, shapes and arrows that follow what they join, with snapping, undo, a minimap and a boards picker.", files: screen("whiteboard"), layout: "fill", name: "Whiteboard", noWorstCase: true, section: "screens", size: "full", slug: "whiteboard" },
 ];

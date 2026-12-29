@@ -1,11 +1,19 @@
 "use client";
 
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
+import { Button } from "@/components/base/button";
+import { DatePicker } from "@/components/base/date-picker";
 import { AvatarStack, GradientAvatar } from "@/components/base/gradient-avatar";
 import { Highlight } from "@/components/base/highlight";
-import { ArrowDownRightIcon, CalendarIcon, MailIcon, NotebookPenIcon, SmartphoneIcon } from "@/components/base/icons";
-import { StatusPill, type StatusTone } from "@/components/base/status-pill";
+import { ArrowDownRightIcon, CalendarIcon, CheckIcon, CopyIcon, MailIcon, NotebookPenIcon, SmartphoneIcon, XIcon } from "@/components/base/icons";
+import { Input } from "@/components/base/input";
+import { Kbd } from "@/components/base/kbd";
+import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/base/menu";
+import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
+import { StatusDot, StatusPill, type StatusTone } from "@/components/base/status-pill";
 import { DataView, type DataViewColumn, type DataViewState } from "@/components/blocks/data-view";
+import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 /* ------------------------------------------------------------------ */
@@ -143,8 +151,17 @@ const NOUN = { one: "contact", other: "contacts" };
 const getId = (c: NetworkContact) => c.id;
 const dayFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC", year: "numeric" });
 const longDay = (iso: string) => dayFmt.format(utc(iso));
+const plural = (n: number, one: string, other = `${one}s`) => `${n} ${n === 1 ? one : other}`;
 /** "Today", "Yesterday", "6d ago", "3w ago", "4mo ago" or "Never". */
 const ago = (days: number | null) => (days === null ? "Never" : days === 0 ? "Today" : days === 1 ? "Yesterday" : days < 14 ? `${days}d ago` : days < 60 ? `${Math.round(days / 7)}w ago` : `${Math.round(days / 30)}mo ago`);
+
+const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && Boolean(t.closest("input, textarea, [contenteditable=true], [role=dialog], [role=menu], [role=listbox]"));
+
+/** Calls a host callback without waiting; a rejected promise leaves the screen as it is. */
+const emit = <A extends unknown[]>(callback: ((...args: A) => void | Promise<void>) | undefined, ...args: A) => {
+  const result = callback?.(...args);
+  if (result instanceof Promise) result.catch(() => {});
+};
 
 function StrengthPill({ reading }: { reading: StrengthReading }) {
   const s = CONTACT_STRENGTHS[reading.strength];
@@ -168,6 +185,8 @@ function LastTouch({ contact, reading }: { contact: NetworkContact; reading: Str
   );
 }
 
+type Toast = { id: number; text: string; undo?: () => void };
+
 /**
  * Everyone the business knows: brokers, landlords, members' admins and
  * suppliers, each with a strength read from how recently and how often
@@ -180,14 +199,80 @@ export function ContactNetwork({
   team,
   locations,
   today,
+  you,
   initialState,
   onStateChange,
+  onContactChange,
+  onTouchLog,
   className,
 }: ContactNetworkProps) {
-  const [list] = React.useState<NetworkContact[]>(() => [...contacts]);
+  const reduce = useReducedMotion();
+  const [list, setList] = React.useState<NetworkContact[]>(() => [...contacts]);
+  const [toast, setToast] = React.useState<Toast | null>(null);
+  const root = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   const readings = React.useMemo(() => new Map(list.map((c) => [c.id, readStrength(c, today)])), [list, today]);
   const readingOf = React.useCallback((c: NetworkContact) => readings.get(c.id) ?? readStrength(c, today), [readings, today]);
+  const say = (text: string, undo?: () => void) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo }));
+  const counter = React.useRef(0);
+  const byId = new Map(list.map((c) => [c.id, c]));
+
+  /** Swaps one contact for a new version and offers to put the old one back. */
+  const update = (before: NetworkContact, after: NetworkContact, text: string) => {
+    setList((all) => all.map((c) => (c.id === before.id ? after : c)));
+    emit(onContactChange, after);
+    say(text, () => {
+      setList((all) => all.map((c) => (c.id === before.id ? before : c)));
+      emit(onContactChange, before);
+    });
+  };
+  const logTouch = (c: NetworkContact, kind: TouchKind, date: string, note: string) => {
+    const touch: ContactTouch = { by: you, date, id: `log-${counter.current++}`, kind, note: note.trim() || undefined };
+    const knows = c.knownBy.includes(you);
+    const after = { ...c, knownBy: knows ? c.knownBy : [...c.knownBy, you], touches: [touch, ...c.touches] };
+    const was = readingOf(c).strength;
+    const now = readStrength(after, today).strength;
+    setList((all) => all.map((x) => (x.id === c.id ? after : x)));
+    emit(onTouchLog, c.id, touch);
+    if (!knows) emit(onContactChange, after);
+    say(`Logged ${TOUCH_KINDS[kind].label.toLowerCase()} with ${c.name}${now !== was ? `, now ${CONTACT_STRENGTHS[now].label.toLowerCase()}` : ""}`, () => {
+      setList((all) => all.map((x) => (x.id === c.id ? c : x)));
+      emit(onContactChange, c);
+    });
+  };
+  /** Opens another contact's peek through the view, when its row is in view. */
+  const jump = (target: NetworkContact) => {
+    const row = root.current?.querySelector<HTMLElement>(`[data-slot=data-view] [data-row="${CSS.escape(target.id)}"]`);
+    if (!row) return say(`${target.name} is hidden by the filters`);
+    row.click();
+    row.scrollIntoView({ block: "nearest" });
+  };
+  const copy = (text: string) => {
+    void navigator.clipboard?.writeText(text).then(() => say("Copied"), () => say("Couldn't copy"));
+  };
+
+  const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (isTyping(e.target) || e.defaultPrevented) return;
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && toast?.undo) {
+      e.preventDefault();
+      toast.undo();
+      setToast(null);
+      return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "l" || e.key === "L") {
+      const note = root.current?.querySelector<HTMLInputElement>("[data-peek] [data-log-note]");
+      if (!note) return;
+      e.preventDefault();
+      note.focus();
+    }
+  };
 
   const columns = React.useMemo<DataViewColumn<NetworkContact>[]>(
     () => [
@@ -274,10 +359,26 @@ export function ContactNetwork({
     [readingOf, team, locations],
   );
 
+  const renderPeek = (c: NetworkContact) => (
+    <Peek
+      byId={byId}
+      contact={c}
+      locations={locations}
+      onCopy={copy}
+      onJump={jump}
+      onLog={(kind, date, note) => logTouch(c, kind, date, note)}
+      onUpdate={(after, text) => update(c, after, text)}
+      readingOf={readingOf}
+      today={today}
+      you={you}
+    />
+  );
+
   const counts = STRENGTH_ORDER.map((s) => ({ n: list.filter((c) => readingOf(c).strength === s).length, s }));
 
   return (
-    <div className={cn("relative flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-background outline-none", className)}>
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
+    <div className={cn("relative flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-background outline-none", className)} onKeyDown={onKey} ref={root} tabIndex={-1}>
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-4">
         <h1 className="text-balance font-semibold text-lg tracking-tight">Network</h1>
         <p className="mr-auto flex items-center gap-3 text-muted-foreground text-xs tabular-nums">
@@ -301,12 +402,296 @@ export function ContactNetwork({
         list={LIST}
         noun={NOUN}
         onStateChange={onStateChange}
+        peek={renderPeek}
         quickFilter="strength"
         rows={list}
       />
 
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            animate={{ opacity: 1, y: 0 }}
+            className="absolute bottom-12 left-3 z-40 flex max-w-[calc(100%-1.5rem)] items-center gap-3 rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md"
+            exit={{ opacity: 0, transition: { duration: duration.fast }, y: 6 }}
+            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6 }}
+            key={toast.id}
+            role="status"
+            transition={{ duration: duration.base, ease: ease.out }}
+          >
+            <span className="max-w-72 truncate">{toast.text}</span>
+            {toast.undo && (
+              <button
+                className="focus-ring flex shrink-0 items-center gap-1.5 rounded font-medium text-primary hover:underline"
+                onClick={() => {
+                  toast.undo?.();
+                  setToast(null);
+                }}
+                type="button"
+              >
+                Undo <Kbd className="max-sm:hidden">⌘Z</Kbd>
+              </button>
+            )}
+            <button aria-label="Dismiss" className="focus-ring shrink-0 rounded text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
+              <XIcon className="size-3" variant="stroke" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
 
 const DEFAULT_SORT = [{ dir: "desc" as const, id: "strength" }];
+
+/* ------------------------------------------------------------------ */
+/* Peek                                                                */
+/* ------------------------------------------------------------------ */
+
+const TOUCH_ORDER: TouchKind[] = ["meeting", "call", "email", "note"];
+const WEEKS = 13;
+
+interface PeekProps {
+  contact: NetworkContact;
+  byId: Map<string, NetworkContact>;
+  readingOf: (c: NetworkContact) => StrengthReading;
+  locations: readonly string[];
+  today: string;
+  you: string;
+  onLog: (kind: TouchKind, date: string, note: string) => void;
+  onUpdate: (after: NetworkContact, text: string) => void;
+  onJump: (contact: NetworkContact) => void;
+  onCopy: (text: string) => void;
+}
+
+function Section({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section aria-label={title} className="flex flex-col gap-1.5">
+      <div className="flex h-6 items-center justify-between gap-2">
+        <h3 className="text-muted-foreground text-xs">{title}</h3>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** One contact at a glance: how warm it is, a quick touch, who knows them, who they know and every touch. */
+function Peek({ contact, byId, readingOf, locations, today, you, onLog, onUpdate, onJump, onCopy }: PeekProps) {
+  const reading = readingOf(contact);
+  const [kind, setKind] = React.useState<TouchKind>("call");
+  const [date, setDate] = React.useState(today);
+  const [note, setNote] = React.useState("");
+  const [all, setAll] = React.useState(false);
+  const touches = contact.touches.toSorted((a, b) => b.date.localeCompare(a.date));
+  const weeks = Array.from({ length: WEEKS }, (_, i) => touches.filter((t) => Math.floor(between(t.date, today) / 7) === WEEKS - 1 - i).length);
+  const peak = Math.max(1, ...weeks);
+  const knowers = contact.knownBy
+    .map((name) => ({ n: contact.touches.filter((t) => t.by === name).length, name }))
+    .toSorted((a, b) => b.n - a.n);
+  const mutuals = (contact.connections ?? [])
+    .flatMap((id) => byId.get(id) ?? [])
+    .toSorted((a, b) => readingOf(b).score - readingOf(a).score);
+  const wayIn = reading.strength !== "strong" ? mutuals.find((m) => readingOf(m).strength === "strong") : undefined;
+  const youKnow = contact.knownBy.includes(you);
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-2">
+        <span className="flex min-w-0 items-center gap-2 text-sm">
+          <GradientAvatar name={contact.company} shape="square" size="sm" />
+          <span className="truncate" title={contact.company}>
+            {contact.company}
+          </span>
+        </span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <StrengthPill reading={reading} />
+          <Menu>
+            <MenuTrigger render={<button className="focus-ring inline-flex h-5 items-center rounded-full border px-2 text-subtle-foreground text-xs hover:bg-accent" type="button" />}>{CONTACT_KINDS[contact.kind]}</MenuTrigger>
+            <MenuContent className="w-44">
+              <MenuRadioGroup onValueChange={(v) => v !== contact.kind && onUpdate({ ...contact, kind: v as ContactKind }, `${contact.name}: ${CONTACT_KINDS[v as ContactKind]}`)} value={contact.kind}>
+                {KIND_ORDER.map((k) => (
+                  <MenuRadioItem key={k} value={k}>
+                    {CONTACT_KINDS[k]}
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+            </MenuContent>
+          </Menu>
+          <Menu>
+            <MenuTrigger render={<button className="focus-ring inline-flex h-5 items-center rounded-full border px-2 text-subtle-foreground text-xs hover:bg-accent" type="button" />}>{contact.location}</MenuTrigger>
+            <MenuContent className="w-44">
+              <MenuRadioGroup onValueChange={(v) => v !== contact.location && onUpdate({ ...contact, location: String(v) }, `${contact.name}: ${String(v)}`)} value={contact.location}>
+                {locations.map((l) => (
+                  <MenuRadioItem key={l} value={l}>
+                    {l}
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+            </MenuContent>
+          </Menu>
+        </div>
+      </div>
+
+      {/* Thirteen weeks of touches, oldest first: the shape says more than the score. */}
+      <div className="flex flex-col gap-2 rounded-lg border bg-card p-3">
+        <div aria-label={`${plural(reading.recent, "touch", "touches")} in 13 weeks`} className="flex h-6 items-end gap-0.5" role="img">
+          {weeks.map((n, i) => (
+            <span
+              className={cn("flex-1 rounded-[2px]", n ? "bg-foreground" : "bg-foreground/8")}
+              // Weeks are positional: the n-th bar is that many weeks back.
+              // oxlint-disable-next-line react/no-array-index-key
+              key={i}
+              style={{ height: n ? `${30 + (n / peak) * 70}%` : "18%", opacity: n ? 0.3 + (n / peak) * 0.6 : 1 }}
+            />
+          ))}
+        </div>
+        <p className="flex items-center gap-1.5 text-xs tabular-nums">
+          <span className="text-muted-foreground">Last</span>
+          {ago(reading.last)}
+          <span aria-hidden className="text-muted-foreground">·</span>
+          {plural(reading.recent, "touch", "touches")} <span className="text-muted-foreground">in 90 days</span>
+        </p>
+      </div>
+
+      <form
+        aria-label="Log a touch"
+        className="flex flex-col gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onLog(kind, date, note);
+          setNote("");
+          setDate(today);
+        }}
+      >
+        <div className="flex items-center gap-2">
+          <SegmentedControl aria-label="Kind of touch" onValueChange={(v) => v && setKind(v as TouchKind)} value={kind}>
+            {TOUCH_ORDER.map((k) => {
+              const Icon = TOUCH_KINDS[k].Icon;
+              return (
+                <SegmentedControlItem aria-label={TOUCH_KINDS[k].label} key={k} size="sm" title={TOUCH_KINDS[k].label} value={k}>
+                  <Icon className="size-3.5" />
+                </SegmentedControlItem>
+              );
+            })}
+          </SegmentedControl>
+          <DatePicker aria-label="When" className="min-w-0 flex-1" clearable={false} max={today} onValueChange={(v) => v && setDate(v)} quickPicks={false} today={today} value={date} weekStartsOn={1} />
+        </div>
+        <div className="flex items-center gap-2">
+          <Input aria-label="Note" className="min-w-0 flex-1" data-log-note="" onChange={(event) => setNote(event.target.value)} placeholder={`${TOUCH_KINDS[kind].label} note`} value={note} />
+          <Button size="sm" type="submit" variant="secondary">
+            Log
+            <Kbd className="max-sm:hidden">L</Kbd>
+          </Button>
+        </div>
+      </form>
+
+      <Section
+        aside={
+          <Button
+            onClick={() => onUpdate({ ...contact, knownBy: youKnow ? contact.knownBy.filter((n) => n !== you) : [...contact.knownBy, you] }, youKnow ? `You no longer know ${contact.name}` : `You know ${contact.name}`)}
+            size="xs"
+            variant="ghost"
+          >
+            {youKnow ? <XIcon className="size-3" variant="stroke" /> : <CheckIcon className="size-3" variant="stroke" />}
+            {youKnow ? "Not me" : "I know them"}
+          </Button>
+        }
+        title="Who knows them"
+      >
+        {knowers.length === 0 && <p className="text-muted-foreground/70 text-xs">Nobody yet</p>}
+        {knowers.map((k, i) => (
+          <div className="flex items-center gap-2 text-sm" key={k.name}>
+            <GradientAvatar name={k.name} size="sm" variant="initials" />
+            <span className="min-w-0 flex-1 truncate">
+              {k.name}
+              {k.name === you && <span className="text-muted-foreground"> (you)</span>}
+            </span>
+            {i === 0 && k.n > 0 && knowers.length > 1 && <StatusPill variant="outline">Closest</StatusPill>}
+            <span className="shrink-0 text-muted-foreground text-xs tabular-nums">{k.n}</span>
+          </div>
+        ))}
+      </Section>
+
+      {mutuals.length > 0 && (
+        <Section title="Knows">
+          {mutuals.map((m) => {
+            const r = readingOf(m);
+            return (
+              <button className="focus-ring -mx-1.5 flex items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm hover:bg-accent" key={m.id} onClick={() => onJump(m)} title={m === wayIn ? `Ask ${m.name} for an intro` : undefined} type="button">
+                <GradientAvatar name={m.name} size="sm" />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate">{m.name}</span>
+                  <span className="truncate text-muted-foreground text-xs">{m.company}</span>
+                </span>
+                {m === wayIn && <StatusPill tone="violet">Way in</StatusPill>}
+                <StatusDot aria-label={CONTACT_STRENGTHS[r.strength].label} tone={CONTACT_STRENGTHS[r.strength].tone} />
+              </button>
+            );
+          })}
+        </Section>
+      )}
+
+      <Section
+        aside={
+          touches.length > 4 && (
+            <Button onClick={() => setAll((a) => !a)} size="xs" variant="ghost">
+              {all ? "Fewer" : `All ${touches.length}`}
+            </Button>
+          )
+        }
+        title="Touches"
+      >
+        {touches.length === 0 ? (
+          <p className="text-muted-foreground/70 text-xs">None yet</p>
+        ) : (
+          <ol className="relative flex flex-col gap-3 before:absolute before:inset-y-2 before:left-[11px] before:w-px before:bg-border">
+            {(all ? touches : touches.slice(0, 4)).map((t) => {
+              const Icon = TOUCH_KINDS[t.kind].Icon;
+              return (
+                <li className="relative flex gap-2.5" key={t.id}>
+                  <span className="z-1 flex size-6 shrink-0 items-center justify-center rounded-full border bg-popover">
+                    <Icon className="size-3 text-muted-foreground" />
+                  </span>
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-0.5">
+                    <p className="flex items-baseline gap-1.5 text-xs">
+                      <span className="font-medium">{TOUCH_KINDS[t.kind].label}</span>
+                      <span className="min-w-0 truncate text-muted-foreground">{t.by}</span>
+                      <span className="ml-auto shrink-0 text-muted-foreground tabular-nums" title={longDay(t.date)}>
+                        {ago(between(t.date, today))}
+                      </span>
+                    </p>
+                    {t.note && <p className="text-pretty text-sm">{t.note}</p>}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </Section>
+
+      <Section title="Details">
+        <dl className="grid grid-cols-[4rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 text-sm">
+          <dt className="text-muted-foreground text-xs">Email</dt>
+          <dd className="flex min-w-0 items-center gap-1">
+            {contact.email ? (
+              <>
+                <span className="min-w-0 truncate" title={contact.email}>
+                  {contact.email}
+                </span>
+                <Button aria-label="Copy email" className="shrink-0" onClick={() => contact.email && onCopy(contact.email)} size="icon-xs" variant="ghost">
+                  <CopyIcon className="size-3" />
+                </Button>
+              </>
+            ) : (
+              <span className="text-muted-foreground">—</span>
+            )}
+          </dd>
+          <dt className="text-muted-foreground text-xs">Phone</dt>
+          <dd className="truncate tabular-nums">{contact.phone ?? <span className="text-muted-foreground">—</span>}</dd>
+          <dt className="text-muted-foreground text-xs">Since</dt>
+          <dd className="tabular-nums">{longDay(contact.since)}</dd>
+        </dl>
+      </Section>
+    </div>
+  );
+}

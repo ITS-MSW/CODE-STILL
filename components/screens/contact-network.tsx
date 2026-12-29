@@ -86,6 +86,8 @@ export interface ContactNetworkProps {
   onOpenChange?: (id: string | null) => void;
   /** Makes the id of a contact or touch added here. Without it they get `new-1`, `log-1` and the like. */
   createId?: (kind: "contact" | "touch") => string;
+  /** Pinned under a contact's peek, like a link to their company's page. Nothing leaves the bar out. */
+  contactAction?: (contact: NetworkContact) => React.ReactNode;
   /** Shows the page's own title. Turn it off when the host's header already names the page; the counts and Add stay. */
   heading?: boolean;
   className?: string;
@@ -218,6 +220,7 @@ export function ContactNetwork({
   openId,
   onOpenChange,
   createId,
+  contactAction,
   heading = true,
   className,
 }: ContactNetworkProps) {
@@ -451,6 +454,7 @@ export function ContactNetwork({
         onPeekChange={setOpen}
         onStateChange={onStateChange}
         peek={renderPeek}
+        peekFooter={contactAction}
         peekId={open}
         quickFilter="strength"
         rows={list}

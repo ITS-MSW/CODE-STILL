@@ -136,6 +136,8 @@ export interface WorkflowReplayProps {
   onRetry?: (run: FlowRun) => void;
   /** Fires when a test run is made, with the new run (it is added first in the list). */
   onTestRun?: (run: FlowRun) => void;
+  /** Fires when a step is added to or removed from the canvas (or a removal is undone), with the workflow as it now stands, names and spots included. */
+  onChange?: (workflow: Workflow) => void;
   className?: string;
 }
 
@@ -151,7 +153,13 @@ type ReplayProps = Omit<WorkflowReplayProps, "workflows" | "initialWorkflowId" |
   hasPrimary: boolean;
   /** The workflow as it now stands, so switching away and back keeps changes. */
   onSnapshot: (workflow: Workflow) => void;
+  /** The list's undo toast. */
+  say: (text: string, undo?: () => void) => void;
 };
+
+type StepKind = Exclude<FlowKind, "trigger">;
+const NEW_TITLE: Record<StepKind, string> = { action: "New action", check: "New check?", wait: "Wait 15 minutes" };
+const ADDABLE: StepKind[] = ["action", "wait", "check"];
 
 const W = 216;
 const H = 60;
@@ -416,6 +424,7 @@ export function WorkflowReplay({
           }
           hasPrimary={canCreate}
           key={current.id}
+          say={say}
           onEnabledChange={onEnabledChange || listed ? setEnabled : undefined}
           onSnapshot={onSnapshot}
           workflow={current}
@@ -493,6 +502,7 @@ function Replay({
   actions,
   hasPrimary,
   onSnapshot,
+  say,
   initialRunId,
   initialFilter = "all",
   enabled: initialEnabled = workflow.enabled ?? true,
@@ -503,8 +513,10 @@ function Replay({
   onMove,
   onRetry,
   onTestRun,
+  onChange,
 }: ReplayProps) {
-  const { name, nodes, runs: initial } = workflow;
+  const { name, nodes: initialNodes, runs: initial } = workflow;
+  const [nodes, setNodes] = React.useState(initialNodes);
   const reduce = useReducedMotion();
   const [runs, setRuns] = React.useState(initial);
   const [runId, setRunId] = React.useState(initialRunId ?? initial[0]?.id);
@@ -513,24 +525,37 @@ function Replay({
   const [playing, setPlaying] = React.useState(true);
   const [zoom, setZoom] = React.useState(1);
   const [traffic, setTraffic] = React.useState(false);
-  const [pos, setPos] = React.useState(() => Object.fromEntries(nodes.map((n) => [n.id, { x: n.x ?? n.col * COL, y: n.y ?? n.row * ROW }])) as Record<string, { x: number; y: number }>);
+  const [pos, setPos] = React.useState(() => Object.fromEntries(initialNodes.map((n) => [n.id, { x: n.x ?? n.col * COL, y: n.y ?? n.row * ROW }])) as Record<string, { x: number; y: number }>);
   const [titles, setTitles] = React.useState<Record<string, string>>({});
   const [picked, setPicked] = React.useState<string | null>(null);
   const [tab, setTab] = React.useState("runs");
   const [filter, setFilterState] = React.useState<FlowRunFilter>(initialFilter);
   const [answers, setAnswers] = React.useState<Record<string, string>>(() =>
-    Object.fromEntries(nodes.filter((n) => n.kind === "check").map((n) => [n.id, n.to?.[0]?.label ?? ""])),
+    Object.fromEntries(initialNodes.filter((n) => n.kind === "check").map((n) => [n.id, n.to?.[0]?.label ?? ""])),
   );
   const drag = React.useRef<{ id: string; x: number; y: number; ox: number; oy: number; moved: boolean; at?: { x: number; y: number } } | null>(null);
   const pan = React.useRef<{ x: number; y: number; sl: number; st: number } | null>(null);
   const canvas = React.useRef<HTMLDivElement>(null);
   // The last name each step was saved under, so a blur without a change stays quiet.
   const named = React.useRef<Record<string, string>>({});
+  const self = React.useRef<HTMLDivElement>(null);
+  const nameField = React.useRef<HTMLInputElement>(null);
+  const focusName = React.useRef(false);
 
+  const asWorkflow = (list = nodes, at = pos): Workflow => ({ ...workflow, enabled, nodes: list.map((n) => ({ ...n, title: titles[n.id] ?? n.title, ...at[n.id] })), runs });
   // Hand the list the workflow as it now stands; it reads it when another one opens.
   React.useEffect(() => {
     onSnapshot({ ...workflow, enabled, nodes: nodes.map((n) => ({ ...n, title: titles[n.id] ?? n.title, ...pos[n.id] })), runs });
   }, [onSnapshot, workflow, enabled, nodes, titles, pos, runs]);
+  // A step just added opens with its name ready to type over.
+  React.useEffect(() => {
+    if (!focusName.current || tab !== "step" || !picked) return;
+    focusName.current = false;
+    requestAnimationFrame(() => {
+      nameField.current?.focus();
+      nameField.current?.select();
+    });
+  }, [picked, tab]);
 
   const current = runs.find((r) => r.id === runId) ?? runs[0];
   const path = current?.path ?? [];
@@ -550,7 +575,7 @@ function Replay({
   }, [playing, step, path.length, reduce]);
 
   const byId = new Map(nodes.map((n) => [n.id, n]));
-  const titleOf = (id: string) => titles[id] ?? byId.get(id)?.title ?? id;
+  const titleOf = (id: string) => titles[id] ?? byId.get(id)?.title ?? "Removed step";
   const visited = path.slice(0, shown).map((p) => p.node);
   const noteOf = new Map(path.slice(0, shown).map((p) => [p.node, p.note]));
   const walked = new Set(visited.slice(1).map((n, i) => `${visited[i]}>${n}`));
@@ -621,11 +646,84 @@ function Replay({
     open(fresh.id);
   };
   const zoomBy = (dir: 1 | -1) => setZoom((z) => ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, ZOOMS.indexOf(z) + dir))] ?? z);
+  const refocus = () => requestAnimationFrame(() => self.current?.focus({ preventScroll: true }));
+
+  /** Where a step added with nothing picked goes: after the last step of the main line. */
+  const lineEnd = () => {
+    let at = nodes.find((n) => n.kind === "trigger") ?? nodes[0];
+    for (let i = 0; at?.to?.[0] && i < nodes.length; i++) at = byId.get(at.to[0].node) ?? at;
+    return at;
+  };
+  /** Adds a step after another, on one of a check's branches when given; what came after moves down a row. */
+  const addStep = (kind: StepKind, afterId?: string, branch?: string) => {
+    const from = (afterId ?? picked ? byId.get(afterId ?? picked ?? "") : undefined) ?? lineEnd();
+    const origin = from && pos[from.id];
+    if (!from || !origin) return;
+    const id = `n-${crypto.randomUUID().slice(0, 6)}`;
+    const edge = branch === undefined ? from.to?.[0] : from.to?.find((t) => t.label === branch);
+    const target = edge?.node;
+    const made: FlowNode = { col: 0, id, kind, row: 0, title: NEW_TITLE[kind], to: target ? [{ label: kind === "check" ? "Yes" : undefined, node: target }] : undefined };
+    const list = [
+      ...nodes.map((n) =>
+        n.id !== from.id ? n : { ...n, to: edge ? (n.to ?? []).map((t) => (t === edge ? { ...t, node: id } : t)) : [...(n.to ?? []), { label: branch ?? (n.kind === "check" ? (n.to?.length ? "No" : "Yes") : undefined), node: id }] },
+      ),
+      made,
+    ];
+    // A check's second branch steps out a column; anything else lands where the next step was.
+    const spot = { x: target ? (pos[target]?.x ?? origin.x) : from.kind === "check" && from.to?.length ? origin.x + COL : origin.x, y: origin.y + ROW };
+    const below = new Set<string>();
+    const queue = target ? [target] : [];
+    while (queue.length) {
+      const next = queue.pop() as string;
+      if (below.has(next)) continue;
+      below.add(next);
+      for (const t of list.find((n) => n.id === next)?.to ?? []) queue.push(t.node);
+    }
+    const at = { ...Object.fromEntries(Object.entries(pos).map(([k, p]) => [k, below.has(k) && p.y >= spot.y ? { ...p, y: p.y + ROW } : p])), [id]: spot };
+    setNodes(list);
+    setPos(at);
+    if (kind === "check") setAnswers((a) => ({ ...a, [id]: "Yes" }));
+    focusName.current = true;
+    setPicked(id);
+    setTab("step");
+    onChange?.(asWorkflow(list, at));
+  };
+  /** Removes a step: what led to it goes on to what came after it, and steps nothing leads to any more go with it. */
+  const removeStep = (id: string) => {
+    const gone = byId.get(id);
+    if (!gone || gone.kind === "trigger") return;
+    const after = gone.to?.[0]?.node;
+    const relinked = nodes
+      .filter((n) => n.id !== id)
+      .map((n) => (n.to?.some((t) => t.node === id) ? { ...n, to: n.to.flatMap((t) => (t.node !== id ? [t] : after && !n.to?.some((o) => o.node === after) ? [{ ...t, node: after }] : [])) } : n));
+    const reached = new Set<string>();
+    const queue = relinked.filter((n) => n.kind === "trigger").map((n) => n.id);
+    if (!queue.length) for (const n of relinked) reached.add(n.id);
+    while (queue.length) {
+      const next = queue.pop() as string;
+      if (reached.has(next)) continue;
+      reached.add(next);
+      for (const t of relinked.find((n) => n.id === next)?.to ?? []) queue.push(t.node);
+    }
+    const list = relinked.filter((n) => reached.has(n.id)).map((n) => ({ ...n, to: n.to?.length ? n.to : undefined }));
+    const dropped = relinked.length - list.length;
+    const before = { nodes, pos };
+    setNodes(list);
+    if (picked && !reached.has(picked)) setPicked(null);
+    onChange?.(asWorkflow(list));
+    say(`Removed ${titleOf(id)}${dropped ? ` and ${dropped} after it` : ""}`, () => {
+      setNodes(before.nodes);
+      setPos(before.pos);
+      onChange?.(asWorkflow(before.nodes, before.pos));
+    });
+    refocus();
+  };
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- playback shortcuts for the whole screen; each has a button too
     <div
       className="grid min-w-0 flex-1 gap-4 p-5 outline-none lg:grid-cols-[1fr_19rem]"
+      ref={self}
       onKeyDown={(event) => {
         const el = event.target as HTMLElement;
         // Keys from the dialogs this screen opens bubble here through React; they aren't ours.
@@ -639,6 +737,10 @@ function Replay({
         else if (event.key === "+" || event.key === "=") zoomBy(1);
         else if (event.key === "-") zoomBy(-1);
         else if (event.key.toLowerCase() === "t" && !el.closest("button")) setTraffic((t) => !t);
+        else if ((event.key === "Delete" || event.key === "Backspace") && picked) {
+          event.preventDefault();
+          removeStep(picked);
+        }
       }}
       tabIndex={-1}
     >
@@ -665,6 +767,18 @@ function Replay({
             <span aria-hidden>Show traffic</span>
             <Switch aria-label="Show traffic" checked={traffic} onCheckedChange={setTraffic} />
           </div>
+          <Menu>
+            <MenuTrigger render={<Button size="sm" variant="ghost" />}>
+              <PlusIcon className="size-3.5" variant="stroke" /> Step
+            </MenuTrigger>
+            <MenuContent align="end">
+              {ADDABLE.map((k) => (
+                <MenuItem key={k} onSelect={() => addStep(k)}>
+                  {React.createElement(ICON[k], { className: "size-3.5", variant: "stroke" })} {KIND[k]}
+                </MenuItem>
+              ))}
+            </MenuContent>
+          </Menu>
           <div className="flex items-center">
             <Button aria-label="Zoom out" disabled={zoom === ZOOMS[0]} onClick={() => zoomBy(-1)} size="icon-sm" variant="ghost">
               <MinusIcon className="size-3.5" variant="stroke" />
@@ -771,6 +885,11 @@ function Replay({
                       setTab("step");
                     }}
                     onKeyDown={(event) => {
+                      if (event.key === "Delete" || event.key === "Backspace") {
+                        event.preventDefault();
+                        removeStep(n.id);
+                        return;
+                      }
                       const by = event.shiftKey ? 32 : 8;
                       const dx = event.key === "ArrowLeft" ? -by : event.key === "ArrowRight" ? by : 0;
                       const dy = event.key === "ArrowUp" ? -by : event.key === "ArrowDown" ? by : 0;
@@ -861,7 +980,7 @@ function Replay({
         <p className="flex items-center gap-2 text-muted-foreground text-xs max-sm:hidden">
           <Kbd>Space</Kbd> play <Kbd>←</Kbd>
           <Kbd>→</Kbd> step <Kbd>T</Kbd> traffic <Kbd>−</Kbd>
-          <Kbd>+</Kbd> zoom · drag steps to rearrange
+          <Kbd>+</Kbd> zoom <Kbd>Del</Kbd> remove · drag steps to rearrange
         </p>
       </section>
 
@@ -951,6 +1070,7 @@ function Replay({
                 </p>
                 <Input
                   aria-label="Step name"
+                  ref={nameField}
                   onBlur={() => rename(node.id)}
                   onChange={(e) => setTitles((t) => ({ ...t, [node.id]: e.target.value }))}
                   onKeyDown={(e) => {
@@ -976,13 +1096,33 @@ function Replay({
                   <div className="flex flex-col gap-1">
                     <p className="text-muted-foreground text-xs">Goes to</p>
                     {node.to.map((t) => (
-                      <button className="focus-ring flex items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-accent" key={t.node} onClick={() => setPicked(t.node)} type="button">
-                        {t.label && <span className="w-8 text-muted-foreground text-xs">{t.label}</span>}
-                        {titleOf(t.node)}
-                        <ChevronRightIcon className="ml-auto size-3 text-muted-foreground" variant="stroke" />
-                      </button>
+                      <div className="group/to flex items-center gap-1" key={t.node}>
+                        <button className="focus-ring flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-accent" onClick={() => setPicked(t.node)} type="button">
+                          {t.label && <span className="w-8 shrink-0 text-muted-foreground text-xs">{t.label}</span>}
+                          <span className="truncate">{titleOf(t.node)}</span>
+                          <ChevronRightIcon className="ml-auto size-3 shrink-0 text-muted-foreground" variant="stroke" />
+                        </button>
+                        {node.kind === "check" && t.label && (
+                          <Button aria-label={`Add an action on ${t.label}`} className="opacity-60 group-hover/to:opacity-100 focus-visible:opacity-100" onClick={() => addStep("action", node.id, t.label)} size="icon-xs" variant="ghost">
+                            <PlusIcon className="size-3" variant="stroke" />
+                          </Button>
+                        )}
+                      </div>
                     ))}
                   </div>
+                )}
+                <div className="flex flex-wrap items-center gap-1.5 border-t pt-3">
+                  <span className="mr-auto text-muted-foreground text-xs">Then</span>
+                  {ADDABLE.map((k) => (
+                    <Button key={k} onClick={() => addStep(k, node.id)} size="xs" variant="outline">
+                      {React.createElement(ICON[k], { className: "size-3", variant: "stroke" })} {KIND[k]}
+                    </Button>
+                  ))}
+                </div>
+                {node.kind !== "trigger" && (
+                  <Button className="self-start" onClick={() => removeStep(node.id)} size="xs" variant="destructive-outline">
+                    <Trash2Icon className="size-3" /> Remove step <Kbd>Del</Kbd>
+                  </Button>
                 )}
               </div>
             ) : (

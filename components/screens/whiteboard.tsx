@@ -65,6 +65,8 @@ export interface WhiteboardProps {
   onBoardDelete?: (id: string) => void;
   /** The board now open, to reopen it next time. */
   onBoardOpen?: (id: string) => void;
+  /** Each new value starts one new board, as New board does, so a host can start one from outside (⌘K). The value it mounts with does nothing. */
+  newBoardRequest?: number;
   className?: string;
 }
 
@@ -233,6 +235,7 @@ export function Whiteboard({
   onBoardRename,
   onBoardDelete,
   onBoardOpen,
+  newBoardRequest,
   className,
 }: WhiteboardProps) {
   const reduce = useReducedMotion();
@@ -508,6 +511,20 @@ export function Whiteboard({
   React.useEffect(() => {
     fitLatest.current = fitTo;
   });
+
+  // A host's ask for a new board, once per new value.
+  const boardAsk = React.useRef(newBoardRequest);
+  const newBoardLatest = React.useRef(newBoard);
+  React.useEffect(() => {
+    newBoardLatest.current = newBoard;
+  });
+  React.useEffect(() => {
+    if (newBoardRequest === undefined || newBoardRequest === boardAsk.current) return;
+    boardAsk.current = newBoardRequest;
+    newBoardLatest.current();
+    // Runs on a new request only; the latest New board comes through its ref.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [newBoardRequest]);
 
   React.useEffect(() => {
     const el = port.current;

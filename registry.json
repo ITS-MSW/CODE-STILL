@@ -7356,6 +7356,56 @@
       ],
       "files": [
         {
+          "path": "demo/screens/whiteboard.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/whiteboard.ts"
+        }
+      ],
+      "name": "whiteboard-demo",
+      "registryDependencies": [
+        "@code-still/theme",
+        "@code-still/whiteboard-screen"
+      ],
+      "title": "Whiteboard",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/whiteboard.tsx",
+          "type": "registry:block",
+          "target": "components/screens/whiteboard.tsx"
+        }
+      ],
+      "name": "whiteboard-screen",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/content-swap",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/toggle",
+        "@code-still/tooltip",
+        "@code-still/utils"
+      ],
+      "title": "Whiteboard",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
           "path": "demo/screens/workflow-replay.ts",
           "type": "registry:lib",
           "target": "demo/screens/workflow-replay.ts"

@@ -4,6 +4,7 @@ import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/r
 import * as React from "react";
 import {
   Building2Icon,
+  CheckIcon,
   GripVerticalIcon,
   CalendarDaysIcon,
   HandshakeIcon,
@@ -16,6 +17,7 @@ import {
   MailIcon,
   MessageCircleIcon,
   ReceiptIcon,
+  RotateCcwIcon,
   ScrollTextIcon,
   SettingsIcon,
   TrendingUpIcon,
@@ -23,7 +25,10 @@ import {
   WalletIcon,
   WorkflowIcon,
 } from "@/components/base/icons";
+import { Button } from "@/components/base/button";
+import { ContentSwap } from "@/components/base/content-swap";
 import { Input } from "@/components/base/input";
+import { Kbd } from "@/components/base/kbd";
 import { Switch } from "@/components/base/switch";
 import { duration, ease, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -82,6 +87,10 @@ export interface SidebarEditorProps {
   workspace?: string;
   /** Every edit, for a live preview elsewhere. */
   onChange?: (layout: SidebarLayout) => void;
+  /** Save, the one primary action. Return a Promise to show progress. */
+  onSave?: (layout: SidebarLayout) => void | Promise<void>;
+  /** Unsaved edits were thrown away. */
+  onCancel?: () => void;
   className?: string;
 }
 
@@ -120,6 +129,11 @@ function moveItem(order: Record<string, string[]>, id: string, group: string, in
   return next;
 }
 
+function sameLayout(a: SidebarLayout, b: SidebarLayout) {
+  const labels = new Set([...Object.keys(a.groupLabels), ...Object.keys(b.groupLabels)]);
+  return sameOrder(a.order, b.order) && a.hidden.toSorted().join() === b.hidden.toSorted().join() && [...labels].every((g) => a.groupLabels[g] === b.groupLabels[g]);
+}
+
 function sameOrder(a: Record<string, string[]>, b: Record<string, string[]>) {
   return Object.keys(a).every((g) => a[g].join() === (b[g] ?? []).join());
 }
@@ -147,7 +161,7 @@ function dropAt(x: number, y: number, id: string, order: Record<string, string[]
   return null;
 }
 
-export function SidebarEditor({ groups, items, initialLayout, workspace = "Meridian Works", onChange, className }: SidebarEditorProps) {
+export function SidebarEditor({ groups, items, initialLayout, workspace = "Meridian Works", onChange, onSave, onCancel, className }: SidebarEditorProps) {
   const reduce = useReducedMotion();
   const base = React.useMemo(() => defaultSidebarLayout(groups, items), [groups, items]);
   const [layout, setLayout] = React.useState<SidebarLayout>(() => (initialLayout ? reconcile(initialLayout, base, items) : base));
@@ -160,10 +174,61 @@ export function SidebarEditor({ groups, items, initialLayout, workspace = "Merid
   /** Pointer drops and keyboard moves land at once; only reset and undo glide. */
   const [instant, setInstant] = React.useState(false);
   const [said, setSaid] = React.useState("");
+  const [saved, setSaved] = React.useState(layout);
+  const [justSaved, setJustSaved] = React.useState(false);
+  const history = React.useRef<SidebarLayout[]>([]);
+  const [toast, setToast] = React.useState<{ id: number; text: string; undo: SidebarLayout } | null>(null);
+  const dirty = !sameLayout(layout, saved);
+  const atDefault = sameLayout(layout, base);
 
-  const change = (next: SidebarLayout) => {
+  React.useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  React.useEffect(() => {
+    if (!justSaved) return;
+    const timer = setTimeout(() => setJustSaved(false), 1600);
+    return () => clearTimeout(timer);
+  }, [justSaved]);
+
+  const change = (next: SidebarLayout, record = true) => {
+    if (record) history.current = [...history.current.slice(-49), layout];
     setLayout(next);
     onChange?.(next);
+  };
+
+  const undo = () => {
+    const prev = history.current.at(-1);
+    if (!prev) return;
+    history.current = history.current.slice(0, -1);
+    setInstant(true);
+    change(prev, false);
+    setToast(null);
+  };
+
+  /** Swaps the whole layout and offers it back. */
+  const replace = (next: SidebarLayout, text: string) => {
+    if (sameLayout(next, layout)) return;
+    setInstant(false);
+    setToast({ id: Date.now(), text, undo: layout });
+    change(next);
+  };
+
+  const reset = () => replace(base, "Reset to default");
+
+  const cancel = () => {
+    replace(saved, "Changes discarded");
+    onCancel?.();
+  };
+
+  const save = async () => {
+    if (!dirty) return;
+    const snapshot = layout;
+    await onSave?.(snapshot);
+    setSaved(snapshot);
+    setJustSaved(true);
   };
 
   const move = (id: string, group: string, index: number, how: "key" | "pointer") => {
@@ -193,6 +258,17 @@ export function SidebarEditor({ groups, items, initialLayout, workspace = "Merid
     if (e.key === "Escape" && drag) {
       grab.current = null;
       setDrag(null);
+      return;
+    }
+    const typing = (e.target as HTMLElement).closest("input, textarea, [contenteditable=true]");
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      void save();
+      return;
+    }
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !typing) {
+      e.preventDefault();
+      undo();
       return;
     }
     const row = (e.target as HTMLElement).closest<HTMLElement>("[data-se-row]");
@@ -257,6 +333,32 @@ export function SidebarEditor({ groups, items, initialLayout, workspace = "Merid
       <span aria-live="polite" className="sr-only">
         {said}
       </span>
+      <div className="flex items-center gap-2 border-b px-3 py-2 md:col-span-2">
+        <span className="font-medium text-sm">Sidebar</span>
+        {layout.hidden.length > 0 && <span className="font-mono text-2xs text-muted-foreground tabular-nums">{layout.hidden.length} hidden</span>}
+        <div className="ml-auto flex items-center gap-1.5">
+          <Button disabled={atDefault} onClick={reset} size="sm" title="Reset to default" variant="ghost">
+            <RotateCcwIcon className="size-3.5" variant="stroke" />
+            <span className="max-sm:sr-only">Reset</span>
+          </Button>
+          <Button disabled={!dirty} onClick={cancel} size="sm" variant="outline">
+            Cancel
+          </Button>
+          <Button className="min-w-18" disabled={!dirty && !justSaved} onClick={save} size="sm" title="Save (⌘S)">
+            <ContentSwap className="flex items-center gap-1.5" id={justSaved && !dirty ? "saved" : "save"}>
+              {justSaved && !dirty ? (
+                <>
+                  <CheckIcon className="size-3.5" variant="stroke" /> Saved
+                </>
+              ) : (
+                <>
+                  Save <Kbd className="max-sm:hidden">⌘S</Kbd>
+                </>
+              )}
+            </ContentSwap>
+          </Button>
+        </div>
+      </div>
       <LayoutGroup>
         <div className="flex min-w-0 flex-col gap-4 p-3 sm:p-4">
           {groups.map((g) => {
@@ -338,6 +440,33 @@ export function SidebarEditor({ groups, items, initialLayout, workspace = "Merid
         </div>
       </LayoutGroup>
       <SidebarPreview byId={byId} groups={groups} layout={layout} reduce={!!reduce} workspace={workspace} />
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            animate={{ opacity: 1, y: 0 }}
+            className="absolute bottom-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md"
+            exit={{ opacity: 0, transition: { duration: duration.fast }, y: reduce ? 0 : 6 }}
+            initial={reduce ? false : { opacity: 0, y: 6 }}
+            key={toast.id}
+            role="status"
+            transition={{ duration: duration.base, ease: ease.out }}
+          >
+            {toast.text}
+            <button
+              className="focus-ring rounded-sm font-medium text-primary hover:underline"
+              onClick={() => {
+                setInstant(false);
+                change(toast.undo);
+                setToast(null);
+                requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
+              }}
+              type="button"
+            >
+              Undo
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

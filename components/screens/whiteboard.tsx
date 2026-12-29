@@ -4,7 +4,9 @@ import { motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Button } from "@/components/base/button";
 import { ContentSwap } from "@/components/base/content-swap";
-import { MaximizeIcon, MinusIcon, PlusIcon } from "@/components/base/icons";
+import { ArrowUpRightIcon, CircleDashedIcon, Heading2Icon, MaximizeIcon, MinusIcon, PlusIcon, SquareIcon, SquarePenIcon, Trash2Icon, WorkflowIcon } from "@/components/base/icons";
+import { Toggle, ToggleGroup } from "@/components/base/toggle";
+import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from "@/components/base/tooltip";
 import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -74,6 +76,43 @@ export const NOTE_TONES: { id: NoteTone; label: string; fill: string; mini: stri
 ];
 const toneOf = (t?: NoteTone) => NOTE_TONES.find((x) => x.id === t) ?? NOTE_TONES[0];
 
+export type WhiteboardTool = "select" | "note" | "text" | "rect" | "ellipse" | "link";
+
+const TOOLS: { id: WhiteboardTool; label: string; key: string; icon: React.ReactNode }[] = [
+  { icon: <ArrowUpRightIcon className="size-4 -scale-x-100" variant="stroke" />, id: "select", key: "V", label: "Select" },
+  { icon: <SquarePenIcon className="size-4" />, id: "note", key: "N", label: "Note" },
+  { icon: <Heading2Icon className="size-4" />, id: "text", key: "T", label: "Text" },
+  { icon: <SquareIcon className="size-4" />, id: "rect", key: "R", label: "Rectangle" },
+  { icon: <CircleDashedIcon className="size-4" />, id: "ellipse", key: "O", label: "Ellipse" },
+  { icon: <WorkflowIcon className="size-4" />, id: "link", key: "C", label: "Connector" },
+];
+
+/** Size each new item starts at. */
+const NEW_SIZE: Record<BoardItemKind, { w: number; h: number }> = {
+  ellipse: { h: 140, w: 200 },
+  note: { h: 132, w: 168 },
+  rect: { h: 160, w: 240 },
+  text: { h: 40, w: 240 },
+};
+const MIN_SIZE: Record<BoardItemKind, { w: number; h: number }> = {
+  ellipse: { h: 48, w: 64 },
+  note: { h: 72, w: 96 },
+  rect: { h: 40, w: 64 },
+  text: { h: 32, w: 64 },
+};
+
+type Corner = "nw" | "ne" | "sw" | "se";
+const CORNERS: Corner[] = ["nw", "ne", "sw", "se"];
+
+let seq = 0;
+const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}${(seq++).toString(36)}`;
+
+/** A drag in progress: moving items, resizing one or panning. */
+type Drag =
+  | { kind: "move"; pointer: number; sx: number; sy: number; start: Map<string, { x: number; y: number }>; moved: boolean }
+  | { kind: "resize"; pointer: number; sx: number; sy: number; corner: Corner; start: BoardItem }
+  | { kind: "pan"; pointer: number; x: number; y: number };
+
 /** The box around every item, or null for an empty board. */
 function boundsOf(items: BoardItem[]) {
   if (items.length === 0) return null;
@@ -126,7 +165,7 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
   const reduce = useReducedMotion();
   const root = React.useRef<HTMLDivElement>(null);
   const port = React.useRef<HTMLDivElement>(null);
-  const [boards] = React.useState(boardsProp);
+  const [boards, setBoards] = React.useState(boardsProp);
   const [boardId] = React.useState(() => initialBoardId ?? boardsProp[0]?.id ?? "");
   const board = boards.find((b) => b.id === boardId) ?? boards[0];
   const items = board?.items ?? NO_ITEMS;
@@ -136,8 +175,49 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
   const [size, setSize] = React.useState({ h: 0, w: 0 });
   const [space, setSpace] = React.useState(false);
   const [panning, setPanning] = React.useState(false);
-  const pan = React.useRef<{ id: number; x: number; y: number } | null>(null);
+  const drag = React.useRef<Drag | null>(null);
   const placed = React.useRef(!!initialViewport);
+  const [tool, setTool] = React.useState<WhiteboardTool>("select");
+  const [selected, setSelected] = React.useState<Set<string>>(() => new Set());
+  const [editing, setEditing] = React.useState<string | null>(null);
+  const [fresh, setFresh] = React.useState<Set<string>>(() => new Set());
+  const [moving, setMoving] = React.useState(false);
+
+  const setItems = (fn: (all: BoardItem[]) => BoardItem[]) => setBoards((all) => all.map((b) => (b.id === boardId ? { ...b, items: fn(b.items) } : b)));
+  const patchItem = (id: string, patch: Partial<BoardItem>) => setItems((all) => all.map((i) => (i.id === id ? { ...i, ...patch } : i)));
+  const one = selected.size === 1 ? items.find((i) => selected.has(i.id)) : undefined;
+  const refocus = () => requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
+
+  /** Board point under a screen point. */
+  const toBoard = (clientX: number, clientY: number) => {
+    const r = port.current?.getBoundingClientRect();
+    return { x: (clientX - (r?.left ?? 0) - view.x) / view.k, y: (clientY - (r?.top ?? 0) - view.y) / view.k };
+  };
+
+  const create = (kind: BoardItemKind, at: { x: number; y: number }) => {
+    const { w, h } = NEW_SIZE[kind];
+    const item: BoardItem = { h, id: newId(kind), kind, text: "", tone: kind === "note" ? "paper" : undefined, w, x: Math.round(at.x - w / 2), y: Math.round(at.y - h / 2) };
+    setFresh((f) => new Set(f).add(item.id));
+    setItems((all) => [...all, item]);
+    setSelected(new Set([item.id]));
+    setEditing(item.id);
+    setTool("select");
+    return item;
+  };
+
+  const removeSelected = () => {
+    if (selected.size === 0) return;
+    setItems((all) => all.filter((i) => !selected.has(i.id)));
+    setBoards((all) => all.map((b) => (b.id === boardId ? { ...b, links: b.links.filter((l) => !selected.has(l.from) && !selected.has(l.to)) } : b)));
+    setSelected(new Set());
+  };
+
+  const finishEdit = (id: string) => {
+    setEditing(null);
+    const it = items.find((i) => i.id === id);
+    if (it && !it.text.trim() && it.kind === "text") setItems((all) => all.filter((i) => i.id !== id));
+    refocus();
+  };
 
   const animateView = (next: BoardViewport | ((v: BoardViewport) => BoardViewport)) => {
     setGlide(!reduce);
@@ -211,26 +291,86 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
 
   // ---- Pointer ----
   const onPortDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button === 1 || (e.button === 0 && (space || !(e.target as HTMLElement).closest("[data-item]")))) {
+    const target = e.target as HTMLElement;
+    if (target.closest("[data-chrome]")) return;
+    const handle = target.closest<HTMLElement>("[data-handle]");
+    const hit = target.closest<HTMLElement>("[data-item]");
+    const panNow = e.button === 1 || (e.button === 0 && space);
+    if (!panNow && e.button !== 0) return;
+    if (editing && hit?.dataset.item === editing) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setGlide(false);
+    if (panNow) {
       e.preventDefault();
-      e.currentTarget.setPointerCapture(e.pointerId);
-      pan.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      drag.current = { kind: "pan", pointer: e.pointerId, x: e.clientX, y: e.clientY };
       setPanning(true);
-      setGlide(false);
+      return;
     }
+    if (editing) finishEdit(editing);
+    if (handle && one) {
+      drag.current = { corner: handle.dataset.handle as Corner, kind: "resize", pointer: e.pointerId, start: one, sx: e.clientX, sy: e.clientY };
+      return;
+    }
+    if (tool !== "select" && tool !== "link") {
+      create(tool, toBoard(e.clientX, e.clientY));
+      return;
+    }
+    if (hit) {
+      const id = hit.dataset.item ?? "";
+      const next = selected.has(id) ? selected : new Set([id]);
+      setSelected(next);
+      drag.current = { kind: "move", moved: false, pointer: e.pointerId, start: new Map(items.filter((i) => next.has(i.id)).map((i) => [i.id, { x: i.x, y: i.y }])), sx: e.clientX, sy: e.clientY };
+      return;
+    }
+    setSelected(new Set());
+    drag.current = { kind: "pan", pointer: e.pointerId, x: e.clientX, y: e.clientY };
+    setPanning(true);
   };
   const onPortMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const p = pan.current;
-    if (!p || p.id !== e.pointerId) return;
-    const dx = e.clientX - p.x;
-    const dy = e.clientY - p.y;
-    pan.current = { ...p, x: e.clientX, y: e.clientY };
-    setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
+    const d = drag.current;
+    if (!d || d.pointer !== e.pointerId) return;
+    if (d.kind === "pan") {
+      const dx = e.clientX - d.x;
+      const dy = e.clientY - d.y;
+      drag.current = { ...d, x: e.clientX, y: e.clientY };
+      setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
+    } else if (d.kind === "move") {
+      const dx = (e.clientX - d.sx) / view.k;
+      const dy = (e.clientY - d.sy) / view.k;
+      if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 3) return;
+      if (!d.moved) setMoving(true);
+      d.moved = true;
+      setItems((all) => all.map((i) => {
+        const p = d.start.get(i.id);
+        return p ? { ...i, x: Math.round(p.x + dx), y: Math.round(p.y + dy) } : i;
+      }));
+    } else {
+      const dx = (e.clientX - d.sx) / view.k;
+      const dy = (e.clientY - d.sy) / view.k;
+      const s0 = d.start;
+      const min = MIN_SIZE[s0.kind];
+      const west = d.corner === "nw" || d.corner === "sw";
+      const north = d.corner === "nw" || d.corner === "ne";
+      const w = Math.max(min.w, Math.round(s0.w + (west ? -dx : dx)));
+      const h = Math.max(min.h, Math.round(s0.h + (north ? -dy : dy)));
+      patchItem(s0.id, { h, w, x: west ? s0.x + s0.w - w : s0.x, y: north ? s0.y + s0.h - h : s0.y });
+    }
   };
   const onPortUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (pan.current?.id !== e.pointerId) return;
-    pan.current = null;
+    const d = drag.current;
+    if (!d || d.pointer !== e.pointerId) return;
+    drag.current = null;
     setPanning(false);
+    setMoving(false);
+  };
+  const onPortDouble = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement;
+    if (target.closest("[data-chrome]")) return;
+    const hit = target.closest<HTMLElement>("[data-item]");
+    if (hit) {
+      setSelected(new Set([hit.dataset.item ?? ""]));
+      setEditing(hit.dataset.item ?? null);
+    } else create("note", toBoard(e.clientX, e.clientY));
   };
 
   // ---- Keys ----
@@ -243,7 +383,20 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
       setSpace(true);
       return;
     }
-    if (e.key === "=" || e.key === "+") {
+    const pick = !mod && !e.altKey ? TOOLS.find((x) => x.key === e.key.toUpperCase()) : undefined;
+    if (pick) {
+      e.preventDefault();
+      setTool(pick.id);
+    } else if (e.key === "Escape") {
+      if (tool !== "select") setTool("select");
+      else setSelected(new Set());
+    } else if (e.key === "Backspace" || e.key === "Delete") {
+      e.preventDefault();
+      removeSelected();
+    } else if (e.key === "Enter" && one) {
+      e.preventDefault();
+      setEditing(one.id);
+    } else if (e.key === "=" || e.key === "+") {
       e.preventDefault();
       zoomTo(view.k * 1.25);
     } else if (e.key === "-") {
@@ -295,9 +448,11 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
 
       {/* Canvas */}
       <div className="relative min-h-0 flex-1">
+        {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
         <div
           aria-label={board?.name}
-          className={cn("absolute inset-0 touch-none select-none overflow-hidden bg-dots bg-sunken", panning ? "cursor-grabbing" : space && "cursor-grab")}
+          className={cn("absolute inset-0 touch-none select-none overflow-hidden bg-dots bg-sunken", panning ? "cursor-grabbing" : space ? "cursor-grab" : tool !== "select" && "cursor-crosshair")}
+          onDoubleClick={onPortDouble}
           onPointerCancel={onPortUp}
           onPointerDown={onPortDown}
           onPointerMove={onPortMove}
@@ -327,10 +482,94 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
                 })}
               </svg>
               {items.map((i) => (
-                <ItemView fresh={false} item={i} key={i.id} reduce={!!reduce} />
+                <ItemView
+                  editing={editing === i.id}
+                  fresh={fresh.has(i.id)}
+                  item={i}
+                  key={i.id}
+                  onDone={() => finishEdit(i.id)}
+                  onText={(text) => patchItem(i.id, { text })}
+                  reduce={!!reduce}
+                />
               ))}
             </div>
           </ContentSwap>
+
+          {/* Selection, drawn in screen space so outlines and handles stay crisp at any zoom */}
+          {items
+            .filter((i) => selected.has(i.id))
+            .map((i) => (
+              <div
+                className={cn("pointer-events-none absolute top-0 left-0 ring-[1.5px] ring-primary", i.kind === "ellipse" ? "rounded-[50%]" : "rounded-md")}
+                key={i.id}
+                style={{ height: i.h * view.k + 4, transform: `translate(${i.x * view.k + view.x - 2}px, ${i.y * view.k + view.y - 2}px)`, width: i.w * view.k + 4 }}
+              >
+                {one?.id === i.id &&
+                  editing !== i.id &&
+                  CORNERS.map((c) => (
+                    <span
+                      className={cn(
+                        "pointer-events-auto absolute size-2.5 rounded-[3px] border-[1.5px] border-primary bg-card",
+                        c === "nw" && "-top-1.5 -left-1.5 cursor-nwse-resize",
+                        c === "ne" && "-top-1.5 -right-1.5 cursor-nesw-resize",
+                        c === "sw" && "-bottom-1.5 -left-1.5 cursor-nesw-resize",
+                        c === "se" && "-right-1.5 -bottom-1.5 cursor-nwse-resize",
+                      )}
+                      data-handle={c}
+                      key={c}
+                    />
+                  ))}
+              </div>
+            ))}
+
+          {/* Selection bar */}
+          {(() => {
+            const sel = items.filter((i) => selected.has(i.id));
+            const b = boundsOf(sel);
+            if (!b || editing || moving) return null;
+            const toned = sel.some((i) => i.kind !== "text");
+            const left = clamp((b.x + b.w / 2) * view.k + view.x, 120, size.w - 120);
+            const top = b.y * view.k + view.y - 48;
+            return (
+              <div
+                className="absolute top-0 left-0 z-30 flex items-center gap-0.5 rounded-xl border bg-popover p-1 shadow-md"
+                data-chrome
+                style={{ transform: `translate(calc(${left}px - 50%), ${Math.max(8, top)}px)` }}
+              >
+                {toned &&
+                  NOTE_TONES.map((t) => (
+                    <button
+                      aria-label={t.label}
+                      aria-pressed={sel.every((i) => (i.tone ?? "paper") === t.id)}
+                      className="focus-ring grid size-6.5 place-items-center rounded-md transition-colors duration-(--duration-fast) hover:bg-accent"
+                      key={t.id}
+                      onClick={() => setItems((all) => all.map((i) => (selected.has(i.id) && i.kind !== "text" ? { ...i, tone: t.id } : i)))}
+                      type="button"
+                    >
+                      <Swatch on={sel.every((i) => (i.tone ?? "paper") === t.id)} tone={t.id} />
+                    </button>
+                  ))}
+                {toned && <span aria-hidden className="mx-0.5 h-4 w-px bg-border" />}
+                <Button aria-label="Delete" onClick={removeSelected} size="icon-sm" variant="ghost">
+                  <Trash2Icon className="size-3.5" />
+                </Button>
+              </div>
+            );
+          })()}
+        </div>
+
+        {/* Tools */}
+        <div className="absolute top-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0.5 rounded-xl border bg-popover p-1 shadow-md" data-chrome>
+          <ToggleGroup aria-label="Tool" onValueChange={(v) => v[0] && setTool(v[0] as WhiteboardTool)} value={[tool]}>
+            {TOOLS.map((t) => (
+              <Tooltip key={t.id}>
+                <TooltipTrigger render={<Toggle aria-keyshortcuts={t.key} aria-label={t.label} value={t.id} />}>{t.icon}</TooltipTrigger>
+                <TooltipContent>
+                  {t.label} <TooltipShortcut>{t.key}</TooltipShortcut>
+                </TooltipContent>
+              </Tooltip>
+            ))}
+          </ToggleGroup>
         </div>
 
         {/* Minimap */}
@@ -399,8 +638,17 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
   );
 }
 
+interface ItemViewProps {
+  item: BoardItem;
+  reduce: boolean;
+  fresh: boolean;
+  editing: boolean;
+  onText: (text: string) => void;
+  onDone: () => void;
+}
+
 /** One item. Only items made in this session grow in; a board opens still. */
-function ItemView({ item: i, reduce, fresh }: { item: BoardItem; reduce: boolean; fresh: boolean }) {
+function ItemView({ item: i, reduce, fresh, editing, onText, onDone }: ItemViewProps) {
   const tone = toneOf(i.tone);
   const ink = i.tone === "ink";
   return (
@@ -411,6 +659,7 @@ function ItemView({ item: i, reduce, fresh }: { item: BoardItem; reduce: boolean
         i.kind === "note" && cn("rounded-md border shadow-sm", ink ? "border-foreground bg-foreground text-background" : "border-foreground/8 bg-card text-card-foreground"),
         (i.kind === "rect" || i.kind === "ellipse") && cn("border-[1.5px] border-foreground/35 bg-card/60", i.kind === "ellipse" ? "rounded-[50%]" : "rounded-lg"),
         i.kind === "text" && "text-foreground",
+        editing ? "cursor-text" : "cursor-default",
       )}
       data-item={i.id}
       initial={reduce || !fresh ? false : { opacity: 0, scale: 0.96 }}
@@ -418,17 +667,62 @@ function ItemView({ item: i, reduce, fresh }: { item: BoardItem; reduce: boolean
       transition={{ duration: duration.fast, ease: ease.out }}
     >
       {tone.fill && i.kind !== "text" && <span aria-hidden className={cn("pointer-events-none absolute inset-0 rounded-[inherit]", tone.fill)} />}
-      <ItemText item={i} />
+      {editing ? <ItemEditor item={i} onDone={onDone} onText={onText} /> : <ItemText item={i} />}
     </motion.div>
   );
 }
 
-function ItemText({ item: i }: { item: BoardItem }) {
-  if (i.kind === "text") return <p className="relative truncate font-semibold text-xl tracking-tight">{i.text}</p>;
-  if (i.kind === "note") return <p className="relative line-clamp-6 p-3 text-sm leading-snug">{i.text}</p>;
+const TEXT_LOOK: Record<BoardItemKind, string> = {
+  ellipse: "p-3 text-center font-medium text-sm",
+  note: "p-3 text-sm leading-snug",
+  rect: "p-3 font-medium text-muted-foreground text-sm",
+  text: "font-semibold text-xl tracking-tight",
+};
+
+function ItemEditor({ item: i, onText, onDone }: { item: BoardItem; onText: (t: string) => void; onDone: () => void }) {
+  const ref = React.useRef<HTMLTextAreaElement>(null);
+  React.useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, []);
   return (
-    <p className={cn("relative grid size-full place-items-center p-3 text-center font-medium text-sm", i.kind === "rect" && "place-items-start text-left text-muted-foreground")}>
-      <span className="line-clamp-3">{i.text}</span>
+    <textarea
+      aria-label="Text"
+      className={cn("relative block size-full resize-none bg-transparent outline-none placeholder:text-current/40", TEXT_LOOK[i.kind])}
+      onBlur={onDone}
+      onChange={(e) => onText(e.target.value)}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Escape" || (e.key === "Enter" && (e.metaKey || e.ctrlKey || i.kind === "text"))) {
+          e.preventDefault();
+          onDone();
+        }
+      }}
+      onPointerDown={(e) => e.stopPropagation()}
+      placeholder={i.kind === "text" ? "Heading" : "Write"}
+      ref={ref}
+      value={i.text}
+    />
+  );
+}
+
+function ItemText({ item: i }: { item: BoardItem }) {
+  if (i.kind === "text") return <p className={cn("relative truncate", TEXT_LOOK.text)}>{i.text}</p>;
+  if (i.kind === "note") return <p className={cn("relative line-clamp-6 text-pretty break-words", TEXT_LOOK.note)}>{i.text}</p>;
+  return (
+    <p className={cn("relative grid size-full", i.kind === "rect" ? "place-items-start" : "place-items-center", TEXT_LOOK[i.kind])}>
+      <span className="line-clamp-3 break-words">{i.text}</span>
     </p>
+  );
+}
+
+function Swatch({ tone, on }: { tone: NoteTone; on?: boolean }) {
+  const t = toneOf(tone);
+  return (
+    <span className={cn("relative block size-4 overflow-hidden rounded-full border", tone === "ink" ? "border-foreground bg-foreground" : "border-foreground/15 bg-card", on && "ring-2 ring-primary ring-offset-1 ring-offset-popover")}>
+      {t.fill && <span className={cn("absolute inset-0", t.fill)} />}
+    </span>
   );
 }

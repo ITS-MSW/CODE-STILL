@@ -24,6 +24,7 @@ import {
 } from "@/components/base/icons";
 import { Input } from "@/components/base/input";
 import { Kbd } from "@/components/base/kbd";
+import { PeekPanel, PeekPanelBody, PeekPanelExpand, type PeekPanelSize } from "@/components/base/peek-panel";
 import { Menu, MenuCheckboxItem, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/base/menu";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import { StatusPill, type StatusTone } from "@/components/base/status-pill";
@@ -73,6 +74,10 @@ export interface MemberDirectoryProps {
   onSaveView?: (view: DirectorySavedView) => void | Promise<void>;
   /** A saved view was removed. */
   onRemoveView?: (viewId: string) => void | Promise<void>;
+  /** The peek's size at first: side, half or full. */
+  initialPeekSize?: PeekPanelSize;
+  /** The peek was expanded, collapsed or dragged to a new size, for a host that remembers it. */
+  onPeekSizeChange?: (size: PeekPanelSize) => void;
   /** Open profile was pressed in the peek. Without it the button does nothing. */
   onOpen?: (memberId: string) => void;
   className?: string;
@@ -142,6 +147,8 @@ export function MemberDirectory({
   onSaveView,
   onRemoveView,
   onOpen,
+  initialPeekSize,
+  onPeekSizeChange,
   className,
 }: MemberDirectoryProps) {
   const reduce = useReducedMotion();
@@ -173,6 +180,7 @@ export function MemberDirectory({
   const [viewName, setViewName] = React.useState("");
   const [toast, setToast] = React.useState<{ id: number; text: string; undo?: DirectoryMember[] } | null>(null);
   const search = React.useRef<HTMLInputElement>(null);
+  const root = React.useRef<HTMLDivElement>(null);
   const counter = React.useRef(1);
   React.useEffect(() => {
     if (!toast) return;
@@ -269,11 +277,16 @@ export function MemberDirectory({
   };
 
   const peeked = list.find((m) => m.id === peek);
+  /** Closes the peek and gives the keys back to the directory. */
+  const closePeek = () => {
+    setPeek(null);
+    requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
+  };
   const onKey = (e: React.KeyboardEvent) => {
     const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea");
     if (e.key === "Escape") {
       if (typing) return (e.target as HTMLElement).blur();
-      if (peek) return setPeek(null);
+      if (peek) return closePeek();
       if (chosen.size) return setChosen(new Set());
     }
     if (typing || e.metaKey || e.ctrlKey) return;
@@ -294,7 +307,7 @@ export function MemberDirectory({
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
-    <div className={cn("relative flex min-h-0 overflow-hidden rounded-2xl border bg-background outline-none", className)} onKeyDown={onKey} tabIndex={-1}>
+    <div className={cn("relative flex min-h-0 overflow-hidden rounded-2xl border bg-background outline-none", className)} onKeyDown={onKey} ref={root} tabIndex={-1}>
       {/* Facets */}
       <AnimatePresence initial={false}>
         {rail && (
@@ -582,19 +595,10 @@ export function MemberDirectory({
       </section>
 
       {/* Peek */}
-      <AnimatePresence>
+      <PeekPanel aria-label={peeked ? `${peeked.name} at a glance` : undefined} focusOnOpen defaultSize={initialPeekSize} draggable onClose={closePeek} onSizeChange={onPeekSizeChange} open={!!peeked}>
         {peeked && (
-          <motion.aside
-            animate={{ opacity: 1, x: 0 }}
-            aria-label={`${peeked.name} at a glance`}
-            className="absolute inset-y-2 right-2 z-20 flex w-80 outline-none flex-col max-sm:left-2 max-sm:w-auto gap-4 overflow-y-auto rounded-xl border bg-popover p-4 shadow-lg"
-            exit={{ opacity: 0, transition: { duration: duration.fast }, x: 16 }}
-            initial={reduce ? false : { opacity: 0, x: 16 }}
-            ref={focusPanel}
-            tabIndex={-1}
-            transition={{ duration: duration.slow, ease: ease.out }}
-          >
-            <ContentSwap className="flex flex-col gap-4" id={peeked.id}>
+          <PeekPanelBody className="p-4">
+            <ContentSwap className="flex min-h-full flex-col gap-4" id={peeked.id}>
               <div className="flex items-start gap-3">
                 <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted font-semibold">{peeked.name[0]}</span>
                 <div className="min-w-0 flex-1">
@@ -603,11 +607,12 @@ export function MemberDirectory({
                     {peeked.plan} · {peeked.location}
                   </p>
                 </div>
-                <button aria-label="Close" className="rounded p-0.5 text-muted-foreground hover:text-foreground" onClick={() => setPeek(null)} type="button">
+                <PeekPanelExpand />
+                <Button aria-label="Close" onClick={closePeek} size="icon-xs" variant="ghost">
                   <XIcon className="size-3.5" variant="stroke" />
-                </button>
+                </Button>
               </div>
-              <dl className="grid grid-cols-2 gap-3 text-sm">
+              <dl className="grid grid-cols-2 gap-3 text-sm @xl:grid-cols-4">
                 <div>
                   <dt className="text-muted-foreground text-xs">Monthly</dt>
                   <dd className="font-semibold text-lg tabular-nums">{money(peeked.mrr)}</dd>
@@ -638,18 +643,19 @@ export function MemberDirectory({
                 <TagInput onValueChange={(tags) => commit(list.map((x) => (x.id === peeked.id ? { ...x, tags } : x)))} placeholder="Add a tag" value={peeked.tags} />
               </div>
               <div className="mt-auto flex items-center gap-2">
-                <Button className="flex-1" onClick={() => onOpen?.(peeked.id)} size="sm" variant="outline">
+                <Button className="flex-1 @xl:flex-none" onClick={() => onOpen?.(peeked.id)} size="sm" variant="outline">
                   <PanelRightIcon className="size-3.5" /> Open profile
                 </Button>
-                <span className="flex items-center gap-1 text-muted-foreground text-xs">
+                <span className="flex items-center gap-1 text-muted-foreground text-xs @xl:ml-auto">
                   <Kbd>J</Kbd>
                   <Kbd>K</Kbd>
+                  <Kbd>E</Kbd>
                 </span>
               </div>
             </ContentSwap>
-          </motion.aside>
+          </PeekPanelBody>
         )}
-      </AnimatePresence>
+      </PeekPanel>
 
       <SelectionBar className="absolute inset-x-0 bottom-3 mx-auto w-[min(40rem,calc(100%-2rem))]" count={chosen.size} noun="member" onClear={() => setChosen(new Set())} summary={`${money(list.filter((m) => chosen.has(m.id)).reduce((n, m) => n + m.mrr, 0))} a month`}>
         <Menu>
@@ -744,11 +750,6 @@ function Seats({ seats: [used, paid], big }: { seats: [number, number]; big?: bo
   );
 }
 
-
-/** Moves focus into the peek so J, K and Escape reach it. */
-function focusPanel(el: HTMLElement | null) {
-  el?.focus({ preventScroll: true });
-}
 
 function focusOnMount(el: HTMLInputElement | null) {
   el?.focus();

@@ -58,6 +58,7 @@ export interface WhiteboardProps {
 }
 
 const NO_ITEMS: BoardItem[] = [];
+const NO_LINKS: BoardLink[] = [];
 const MIN_K = 0.2;
 const MAX_K = 3;
 const MINI_W = 168;
@@ -111,7 +112,8 @@ const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}${(seq++)
 type Drag =
   | { kind: "move"; pointer: number; sx: number; sy: number; start: Map<string, { x: number; y: number }>; moved: boolean }
   | { kind: "resize"; pointer: number; sx: number; sy: number; corner: Corner; start: BoardItem }
-  | { kind: "pan"; pointer: number; x: number; y: number };
+  | { kind: "pan"; pointer: number; x: number; y: number }
+  | { kind: "link"; pointer: number; from: string };
 
 /** The box around every item, or null for an empty board. */
 function boundsOf(items: BoardItem[]) {
@@ -184,6 +186,10 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
   const [moving, setMoving] = React.useState(false);
 
   const setItems = (fn: (all: BoardItem[]) => BoardItem[]) => setBoards((all) => all.map((b) => (b.id === boardId ? { ...b, items: fn(b.items) } : b)));
+  const links = board?.links ?? NO_LINKS;
+  const setLinks = (fn: (all: BoardLink[]) => BoardLink[]) => setBoards((all) => all.map((b) => (b.id === boardId ? { ...b, links: fn(b.links) } : b)));
+  /** The connector being drawn: from an item to the pointer, and the item it would land on. */
+  const [draft, setDraft] = React.useState<{ from: string; x: number; y: number; over: string | null } | null>(null);
   const patchItem = (id: string, patch: Partial<BoardItem>) => setItems((all) => all.map((i) => (i.id === id ? { ...i, ...patch } : i)));
   const one = selected.size === 1 ? items.find((i) => selected.has(i.id)) : undefined;
   const refocus = () => requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
@@ -208,7 +214,7 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
   const removeSelected = () => {
     if (selected.size === 0) return;
     setItems((all) => all.filter((i) => !selected.has(i.id)));
-    setBoards((all) => all.map((b) => (b.id === boardId ? { ...b, links: b.links.filter((l) => !selected.has(l.from) && !selected.has(l.to)) } : b)));
+    setLinks((all) => all.filter((l) => !selected.has(l.id) && !selected.has(l.from) && !selected.has(l.to)));
     setSelected(new Set());
   };
 
@@ -294,6 +300,8 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
     const target = e.target as HTMLElement;
     if (target.closest("[data-chrome]")) return;
     const handle = target.closest<HTMLElement>("[data-handle]");
+    const knob = target.closest<HTMLElement>("[data-knob]");
+    const wire = target.closest<SVGElement>("[data-link]");
     const hit = target.closest<HTMLElement>("[data-item]");
     const panNow = e.button === 1 || (e.button === 0 && space);
     if (!panNow && e.button !== 0) return;
@@ -309,6 +317,18 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
     if (editing) finishEdit(editing);
     if (handle && one) {
       drag.current = { corner: handle.dataset.handle as Corner, kind: "resize", pointer: e.pointerId, start: one, sx: e.clientX, sy: e.clientY };
+      return;
+    }
+    if (knob || (tool === "link" && hit)) {
+      const from = knob?.dataset.knob ?? hit?.dataset.item ?? "";
+      const p = toBoard(e.clientX, e.clientY);
+      drag.current = { from, kind: "link", pointer: e.pointerId };
+      setDraft({ from, over: null, x: p.x, y: p.y });
+      return;
+    }
+    if (wire && tool === "select") {
+      const id = wire.dataset.link ?? "";
+      setSelected((cur) => (e.shiftKey ? new Set(cur).add(id) : new Set([id])));
       return;
     }
     if (tool !== "select" && tool !== "link") {
@@ -334,6 +354,13 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
       const dy = e.clientY - d.y;
       drag.current = { ...d, x: e.clientX, y: e.clientY };
       setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
+    } else if (d.kind === "link") {
+      const p = toBoard(e.clientX, e.clientY);
+      const over = document
+        .elementsFromPoint(e.clientX, e.clientY)
+        .map((el) => (el as HTMLElement).dataset?.item)
+        .find((id) => id && id !== d.from);
+      setDraft({ from: d.from, over: over ?? null, x: p.x, y: p.y });
     } else if (d.kind === "move") {
       const dx = (e.clientX - d.sx) / view.k;
       const dy = (e.clientY - d.sy) / view.k;
@@ -362,6 +389,15 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
     drag.current = null;
     setPanning(false);
     setMoving(false);
+    if (d.kind === "link") {
+      const to = draft?.over;
+      setDraft(null);
+      if (to && !links.some((l) => (l.from === d.from && l.to === to) || (l.from === to && l.to === d.from))) {
+        const link = { from: d.from, id: newId("link"), to };
+        setLinks((all) => [...all, link]);
+        setSelected(new Set([link.id]));
+      }
+    }
   };
   const onPortDouble = (e: React.MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
@@ -468,18 +504,34 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
               style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` }}
             >
               <svg aria-hidden className="pointer-events-none absolute top-0 left-0 overflow-visible" height="1" width="1">
-                {board?.links.map((l) => {
+                {links.map((l) => {
                   const a = items.find((i) => i.id === l.from);
                   const b = items.find((i) => i.id === l.to);
                   if (!a || !b) return null;
                   const g = linkGeometry(a, b);
+                  const on = selected.has(l.id);
                   return (
-                    <g className="text-foreground/45" key={l.id}>
-                      <path d={g.d} fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth={1.5} />
+                    <g className={cn("transition-colors duration-(--duration-fast)", on ? "text-primary" : "text-foreground/45")} key={l.id}>
+                      <path className="cursor-pointer [pointer-events:stroke]" d={g.d} data-link={l.id} fill="none" stroke="transparent" strokeWidth={14 / view.k} />
+                      <path d={g.d} fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth={on ? 2 : 1.5} />
                       <path d={g.head} fill="currentColor" />
                     </g>
                   );
                 })}
+                {draft &&
+                  (() => {
+                    const a = items.find((i) => i.id === draft.from);
+                    const b = draft.over ? items.find((i) => i.id === draft.over) : undefined;
+                    if (!a) return null;
+                    const g = b ? linkGeometry(a, b) : null;
+                    const p = edgePoint(a, draft.x, draft.y);
+                    return (
+                      <g className="text-primary">
+                        <path d={g?.d ?? `M${p.x} ${p.y}L${draft.x} ${draft.y}`} fill="none" stroke="currentColor" strokeDasharray={b ? undefined : "5 5"} strokeLinecap="round" strokeWidth={1.75} />
+                        {g && <path d={g.head} fill="currentColor" />}
+                      </g>
+                    );
+                  })()}
               </svg>
               {items.map((i) => (
                 <ItemView
@@ -494,6 +546,18 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
               ))}
             </div>
           </ContentSwap>
+
+          {/* Connector target */}
+          {(() => {
+            const t = draft?.over ? items.find((i) => i.id === draft.over) : undefined;
+            if (!t) return null;
+            return (
+              <div
+                className={cn("pointer-events-none absolute top-0 left-0 bg-primary/6 ring-2 ring-primary/50", t.kind === "ellipse" ? "rounded-[50%]" : "rounded-md")}
+                style={{ height: t.h * view.k + 8, transform: `translate(${t.x * view.k + view.x - 4}px, ${t.y * view.k + view.y - 4}px)`, width: t.w * view.k + 8 }}
+              />
+            );
+          })()}
 
           {/* Selection, drawn in screen space so outlines and handles stay crisp at any zoom */}
           {items
@@ -519,13 +583,29 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
                       key={c}
                     />
                   ))}
+                {one?.id === i.id && editing !== i.id && !moving && !draft && (
+                  <span
+                    aria-hidden
+                    className="pointer-events-auto absolute top-1/2 -right-5 grid size-4 -translate-y-1/2 cursor-crosshair place-items-center rounded-full border-[1.5px] border-primary bg-card transition-[scale] duration-(--duration-fast) ease-out hover:scale-125 motion-reduce:hover:scale-100"
+                    data-knob={i.id}
+                  >
+                    <span className="size-1 rounded-full bg-primary" />
+                  </span>
+                )}
               </div>
             ))}
 
           {/* Selection bar */}
           {(() => {
             const sel = items.filter((i) => selected.has(i.id));
-            const b = boundsOf(sel);
+            const wires = links
+              .filter((l) => selected.has(l.id))
+              .flatMap((l) => {
+                const a = items.find((i) => i.id === l.from);
+                const z = items.find((i) => i.id === l.to);
+                return a && z ? [{ h: 0, id: l.id, kind: "text" as const, text: "", w: 0, x: (a.x + a.w / 2 + z.x + z.w / 2) / 2, y: (a.y + a.h / 2 + z.y + z.h / 2) / 2 }] : [];
+              });
+            const b = boundsOf([...sel, ...wires]);
             if (!b || editing || moving) return null;
             const toned = sel.some((i) => i.kind !== "text");
             const left = clamp((b.x + b.w / 2) * view.k + view.x, 120, size.w - 120);

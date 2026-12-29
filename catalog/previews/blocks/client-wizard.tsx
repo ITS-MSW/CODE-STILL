@@ -8,7 +8,7 @@ import { PlusIcon } from "@/components/base/icons";
 import { clientWizard } from "@/demo/client-wizard";
 
 export default function ClientWizardPreview() {
-  const [open, setOpen] = React.useState(true);
+  const [open, setOpen] = React.useState(false);
   const [made, setMade] = React.useState<NewClient[]>([]);
   return (
     <div className="flex flex-col items-center gap-3">

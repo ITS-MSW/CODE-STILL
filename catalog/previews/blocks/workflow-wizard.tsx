@@ -7,7 +7,7 @@ import { PlusIcon, WorkflowIcon } from "@/components/base/icons";
 import { workflowWizard } from "@/demo/workflow-wizard";
 
 export default function WorkflowWizardPreview() {
-  const [open, setOpen] = React.useState(true);
+  const [open, setOpen] = React.useState(false);
   const [made, setMade] = React.useState<NewWorkflow[]>([]);
   return (
     <div className="flex flex-col items-center gap-3">

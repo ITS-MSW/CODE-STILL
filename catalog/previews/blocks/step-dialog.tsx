@@ -13,7 +13,7 @@ import { Switch } from "@/components/base/switch";
 const KINDS = ["Meeting room", "Phone booth", "Event space"] as const;
 
 export default function StepDialogPreview() {
-  const [open, setOpen] = React.useState(true);
+  const [open, setOpen] = React.useState(false);
   const [name, setName] = React.useState("");
   const [kind, setKind] = React.useState<string>(KINDS[0]);
   const [seats, setSeats] = React.useState<number | null>(6);

@@ -10,7 +10,7 @@ import { meetingWizard } from "@/demo/meeting-wizard";
 const name = (id: string) => meetingWizard.people.find((p) => p.id === id)?.name ?? id;
 
 export default function MeetingWizardPreview() {
-  const [open, setOpen] = React.useState(true);
+  const [open, setOpen] = React.useState(false);
   const [made, setMade] = React.useState<NewMeeting[]>([]);
   return (
     <div className="flex flex-col items-center gap-3">

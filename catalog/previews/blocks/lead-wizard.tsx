@@ -8,7 +8,7 @@ import { PlusIcon } from "@/components/base/icons";
 import { leadWizard } from "@/demo/lead-wizard";
 
 export default function LeadWizardPreview() {
-  const [open, setOpen] = React.useState(true);
+  const [open, setOpen] = React.useState(false);
   const [made, setMade] = React.useState<NewLead[]>([]);
   return (
     <div className="flex flex-col items-center gap-3">

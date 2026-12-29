@@ -80,6 +80,10 @@ export interface IntegrationsProps {
   now: string;
   /** App whose sheet is open on first render. */
   initialAppId?: string;
+  /** The app whose sheet is open, controlled; null closes it. An unknown id closes it and is reported as null. */
+  openAppId?: string | null;
+  /** An app's sheet opened, or closed by Escape, its close button or after a disconnect. */
+  onOpenAppChange?: (appId: string | null) => void;
   /** All apps, only installed ones, or only ones not yet connected. Defaults to all. */
   initialView?: IntegrationView;
   initialCategory?: IntegrationCategory | null;
@@ -187,7 +191,7 @@ type Toast = { id: number; text: string };
  * read what it may touch, connect or disconnect. / searches, arrows or J
  * and K move between apps, Enter opens one.
  */
-export function Integrations({ apps, now, initialAppId, initialView = "all", initialCategory = null, onViewChange, onConnect, onDisconnect, onSettingsChange, onSync, className }: IntegrationsProps) {
+export function Integrations({ apps, now, initialAppId, openAppId, onOpenAppChange, initialView = "all", initialCategory = null, onViewChange, onConnect, onDisconnect, onSettingsChange, onSync, className }: IntegrationsProps) {
   const reduce = useReducedMotion();
   const root = React.useRef<HTMLDivElement>(null);
   const searchRef = React.useRef<HTMLInputElement>(null);
@@ -204,7 +208,14 @@ export function Integrations({ apps, now, initialAppId, initialView = "all", ini
   const setView = (next: IntegrationView) => scope(next, category);
   const setCategory = (next: IntegrationCategory | null) => scope(view, next);
   const [query, setQuery] = React.useState("");
-  const [openId, setOpenId] = React.useState<string | null>(initialAppId ?? null);
+  /* The open sheet: the host's when it passes openAppId, the screen's own otherwise. */
+  const [ownOpenId, setOwnOpenId] = React.useState<string | null>(initialAppId ?? null);
+  const openId = openAppId !== undefined ? openAppId : ownOpenId;
+  const setOpenId = (id: string | null) => {
+    if (id === openId) return;
+    if (openAppId === undefined) setOwnOpenId(id);
+    onOpenAppChange?.(id);
+  };
   const [confirming, setConfirming] = React.useState<string | null>(null);
   // The app whose connect flow is open, for apps that ask for a key or a choice.
   // It stays set while the dialog plays its exit; `round` starts every opening fresh.
@@ -237,6 +248,22 @@ export function Integrations({ apps, now, initialAppId, initialView = "all", ini
     ? CATEGORY_ORDER.map((c) => ({ apps: shown.filter((a) => a.category === c), id: c, title: INTEGRATION_CATEGORIES[c] })).filter((s) => s.apps.length)
     : [{ apps: view === "installed" ? shown.toSorted((a, b) => Number(Boolean(b.error)) - Number(Boolean(a.error))) : shown, id: "flat" }];
   const open = items.find((a) => a.id === openId) ?? null;
+  // A host's id that names no app is handed back as closed.
+  const unknown = openAppId !== undefined && openAppId !== null && open === null;
+  const openListener = React.useRef(onOpenAppChange);
+  React.useEffect(() => {
+    openListener.current = onOpenAppChange;
+  });
+  React.useEffect(() => {
+    if (unknown) openListener.current?.(null);
+  }, [unknown]);
+  // When the host closes the sheet, focus left inside it goes back to the screen so its keys keep working.
+  const hadSheet = React.useRef(open !== null);
+  React.useEffect(() => {
+    const focus = document.activeElement;
+    if (hadSheet.current && !open && (!focus || focus === document.body || focus.closest("[data-app-sheet]"))) root.current?.focus({ preventScroll: true });
+    hadSheet.current = open !== null;
+  }, [open, hadSheet]);
   const flowApp = items.find((a) => a.id === flow?.id) ?? null;
 
   const update = (id: string, patch: Partial<Integration>) => setItems((all) => all.map((a) => (a.id === id ? { ...a, ...patch } : a)));
@@ -448,6 +475,7 @@ export function Integrations({ apps, now, initialAppId, initialView = "all", ini
           <motion.aside
             animate={{ opacity: 1, x: 0 }}
             aria-label={open.name}
+            data-app-sheet=""
             className="absolute inset-y-2 right-2 z-30 flex w-[26rem] flex-col overflow-hidden rounded-xl border bg-popover shadow-lg max-sm:left-2 max-sm:w-auto"
             exit={{ opacity: 0, transition: { duration: duration.fast }, x: reduce ? 0 : 16 }}
             initial={reduce ? { opacity: 0 } : { opacity: 0, x: 16 }}

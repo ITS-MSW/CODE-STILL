@@ -2581,6 +2581,7 @@
         "@code-still/kbd",
         "@code-still/menu",
         "@code-still/motion",
+        "@code-still/peek-panel",
         "@code-still/segmented-control",
         "@code-still/select",
         "@code-still/status-pill",

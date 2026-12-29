@@ -100,6 +100,8 @@ export interface DataViewBulkAction {
   run: (ids: string[]) => void | (() => void) | Promise<void | (() => void)>;
   /** Keep the rows selected afterwards. They are cleared by default. */
   keepSelection?: boolean;
+  /** Delete or Backspace runs this action. Defaults to true for an action with id "delete". */
+  deleteKey?: boolean;
 }
 
 export interface DataViewCellContext {
@@ -191,7 +193,7 @@ export interface DataViewProps<T> {
   onOpen?: (row: T) => void;
   /** A side panel about one row. Space opens it on the row under the cursor; J and K move it along. */
   peek?: (row: T, ctx: { close: () => void }) => React.ReactNode;
-  /** Actions for the selection bar. Export is always there. Delete or Backspace runs the first destructive one on the selection, or on the row under the cursor. */
+  /** Actions for the selection bar. Export is always there. Delete or Backspace runs the one marked `deleteKey` (or with id "delete") on the selection, or on the row under the cursor. */
   bulkActions?: DataViewBulkAction[];
   /** The selection changed. */
   onSelectionChange?: (ids: string[]) => void;
@@ -763,7 +765,7 @@ export function DataView<T>({
       if (peekId) setPeekId(next);
       reveal(next);
     } else if ((e.key === "Delete" || e.key === "Backspace") && !onControl) {
-      const destroy = bulkActions?.find((a) => a.tone === "destructive");
+      const destroy = bulkActions?.find((a) => a.deleteKey ?? a.id === "delete");
       const ids = chosen.length ? chosen : cursor && rowById.has(cursor) ? [cursor] : [];
       if (!destroy || !ids.length) return;
       e.preventDefault();

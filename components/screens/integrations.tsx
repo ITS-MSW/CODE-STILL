@@ -80,6 +80,11 @@ export interface IntegrationsProps {
   now: string;
   /** App whose sheet is open on first render. */
   initialAppId?: string;
+  /** All apps, only installed ones, or only ones not yet connected. Defaults to all. */
+  initialView?: IntegrationView;
+  initialCategory?: IntegrationCategory | null;
+  /** Fires when the view or the category changes, to restore them later. */
+  onViewChange?: (view: IntegrationView, category: IntegrationCategory | null) => void;
   /** Fires when an app is connected. Return a Promise to keep the button busy until it settles; a rejection keeps it unconnected. */
   onConnect?: (appId: string, connection: IntegrationConnection) => void | Promise<void>;
   onDisconnect?: (appId: string) => void;
@@ -168,7 +173,7 @@ export function AppTile({ name, size = "md", className }: { name: string; size?:
   );
 }
 
-type View = "all" | "installed";
+export type IntegrationView = "all" | "installed" | "available";
 type Toast = { id: number; text: string };
 
 /* ------------------------------------------------------------------ */
@@ -182,15 +187,22 @@ type Toast = { id: number; text: string };
  * read what it may touch, connect or disconnect. / searches, arrows or J
  * and K move between apps, Enter opens one.
  */
-export function Integrations({ apps, now, initialAppId, onConnect, onDisconnect, onSettingsChange, onSync, className }: IntegrationsProps) {
+export function Integrations({ apps, now, initialAppId, initialView = "all", initialCategory = null, onViewChange, onConnect, onDisconnect, onSettingsChange, onSync, className }: IntegrationsProps) {
   const reduce = useReducedMotion();
   const root = React.useRef<HTMLDivElement>(null);
   const searchRef = React.useRef<HTMLInputElement>(null);
   const gridRef = React.useRef<HTMLDivElement>(null);
 
   const [items, setItems] = React.useState(apps);
-  const [view, setView] = React.useState<View>("all");
-  const [category, setCategory] = React.useState<IntegrationCategory | null>(null);
+  const [view, setViewState] = React.useState<IntegrationView>(initialView);
+  const [category, setCategoryState] = React.useState<IntegrationCategory | null>(initialCategory);
+  const scope = (nextView: IntegrationView, nextCategory: IntegrationCategory | null) => {
+    setViewState(nextView);
+    setCategoryState(nextCategory);
+    if (nextView !== view || nextCategory !== category) onViewChange?.(nextView, nextCategory);
+  };
+  const setView = (next: IntegrationView) => scope(next, category);
+  const setCategory = (next: IntegrationCategory | null) => scope(view, next);
   const [query, setQuery] = React.useState("");
   const [openId, setOpenId] = React.useState<string | null>(initialAppId ?? null);
   const [confirming, setConfirming] = React.useState<string | null>(null);
@@ -217,10 +229,10 @@ export function Integrations({ apps, now, initialAppId, onConnect, onDisconnect,
   const q = query.trim().toLowerCase();
   const installed = items.filter((a) => a.connected);
   const troubled = installed.filter((a) => a.error);
-  const pool = view === "installed" ? installed : items;
+  const pool = view === "installed" ? installed : view === "available" ? items.filter((a) => !a.connected) : items;
   const shown = pool.filter((a) => (!category || a.category === category) && (!q || `${a.name} ${a.tagline} ${INTEGRATION_CATEGORIES[a.category]}`.toLowerCase().includes(q)));
   // Installed apps list problems first; the full library groups by category unless narrowed.
-  const grouped = view === "all" && !category && !q;
+  const grouped = view !== "installed" && !category && !q;
   const sections: { id: string; title?: string; apps: Integration[] }[] = grouped
     ? CATEGORY_ORDER.map((c) => ({ apps: shown.filter((a) => a.category === c), id: c, title: INTEGRATION_CATEGORIES[c] })).filter((s) => s.apps.length)
     : [{ apps: view === "installed" ? shown.toSorted((a, b) => Number(Boolean(b.error)) - Number(Boolean(a.error))) : shown, id: "flat" }];
@@ -328,20 +340,22 @@ export function Integrations({ apps, now, initialAppId, onConnect, onDisconnect,
     <div className={cn("relative flex h-[40rem] flex-col overflow-hidden rounded-2xl border bg-background outline-none", className)} onKeyDown={onKey} ref={root} tabIndex={-1}>
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-3">
         <h1 className="text-balance font-semibold text-lg tracking-tight">Integrations</h1>
-        <SegmentedControl aria-label="Show" onValueChange={(v) => v && setView(v as View)} value={view}>
+        <SegmentedControl aria-label="Show" onValueChange={(v) => v && setView(v as IntegrationView)} value={view}>
           <SegmentedControlItem size="sm" value="all">
             All <span className="ml-1 font-mono text-2xs text-muted-foreground tabular-nums">{items.length}</span>
           </SegmentedControlItem>
           <SegmentedControlItem size="sm" value="installed">
             Installed <span className="ml-1 font-mono text-2xs text-muted-foreground tabular-nums">{installed.length}</span>
           </SegmentedControlItem>
+          <SegmentedControlItem size="sm" value="available">
+            Available <span className="ml-1 font-mono text-2xs text-muted-foreground tabular-nums">{items.length - installed.length}</span>
+          </SegmentedControlItem>
         </SegmentedControl>
         {troubled.length > 0 && (
           <button
             className="focus-ring flex h-7 items-center gap-1.5 rounded-md px-2 text-warning-foreground text-xs transition-colors hover:bg-warning/10"
             onClick={() => {
-              setView("installed");
-              setCategory(null);
+              scope("installed", null);
               setQuery("");
             }}
             type="button"
@@ -407,7 +421,7 @@ export function Integrations({ apps, now, initialAppId, onConnect, onDisconnect,
           ))}
           {shown.length === 0 && (
             <div className="flex flex-col items-center justify-center gap-2 py-16 text-center">
-              <p className="text-muted-foreground text-sm">{view === "installed" && !q && !category ? "Nothing installed" : "No apps match"}</p>
+              <p className="text-muted-foreground text-sm">{!q && !category ? (view === "installed" ? "Nothing installed" : "Everything is connected") : "No apps match"}</p>
               {q || category ? (
                 <Button
                   onClick={() => {

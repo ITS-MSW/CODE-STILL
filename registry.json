@@ -2772,6 +2772,7 @@
         "@code-still/menu",
         "@code-still/motion",
         "@code-still/number-input",
+        "@code-still/peek-panel",
         "@code-still/popover",
         "@code-still/segmented-control",
         "@code-still/selection-bar-block",
@@ -4431,6 +4432,7 @@
         "@code-still/kbd",
         "@code-still/menu",
         "@code-still/motion",
+        "@code-still/peek-panel",
         "@code-still/segmented-control",
         "@code-still/selection-bar-block",
         "@code-still/status-pill",
@@ -5293,6 +5295,31 @@
       ],
       "title": "Payments",
       "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/base/peek-panel.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "peek-panel",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/tooltip",
+        "@code-still/utils"
+      ],
+      "title": "Peek panel",
+      "type": "registry:ui"
     },
     {
       "categories": [

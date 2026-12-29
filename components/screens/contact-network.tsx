@@ -94,7 +94,7 @@ export interface ContactNetworkProps {
   createId?: (kind: "contact" | "touch") => string;
   /** Pinned under a contact's peek, like a link to their company's page. Nothing leaves the bar out. */
   contactAction?: (contact: NetworkContact) => React.ReactNode;
-  /** Shows the page's own title. Turn it off when the host's header already names the page; the counts and Add stay. */
+  /** Shows the page's own title row. Turn it off when the host's header already names the page: Add moves into the list's tools row, where the strength chips already count each strength. */
   heading?: boolean;
   className?: string;
 }
@@ -471,27 +471,35 @@ export function ContactNetwork({
 
   const counts = STRENGTH_ORDER.map((s) => ({ n: list.filter((c) => readingOf(c).strength === s).length, s }));
 
+  const addButton = (
+    <Button aria-label="Add contact" onClick={() => setAdding(true)} size="sm">
+      <PlusIcon className="size-3.5" />
+      <span className="max-sm:hidden">Add contact</span>
+      <Kbd className="max-sm:hidden">N</Kbd>
+    </Button>
+  );
+
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
     <div className={cn("relative flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-background outline-none", className)} onKeyDown={onKey} ref={root} tabIndex={-1}>
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-4">
-        {heading && <h1 className="text-balance font-semibold text-lg tracking-tight">Network</h1>}
-        <p className="mr-auto flex items-center gap-3 text-muted-foreground text-xs tabular-nums">
-          {counts.map(({ s, n }) => (
-            <span className="flex items-center gap-1.5" key={s}>
-              <span aria-hidden className={cn("size-1.5 rounded-full", s === "strong" ? "bg-success" : s === "warm" ? "bg-warning" : "bg-muted-foreground/50")} />
-              {n} {CONTACT_STRENGTHS[s].label.toLowerCase()}
-            </span>
-          ))}
-        </p>
-        <Button onClick={() => setAdding(true)} size="sm">
-          <PlusIcon className="size-3.5" />
-          Add contact
-          <Kbd className="max-sm:hidden">N</Kbd>
-        </Button>
-      </header>
+      {heading && (
+        <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-4">
+          <h1 className="text-balance font-semibold text-lg tracking-tight">Network</h1>
+          <p className="mr-auto flex items-center gap-3 text-muted-foreground text-xs tabular-nums">
+            {counts.map(({ s, n }) => (
+              <span className="flex items-center gap-1.5" key={s}>
+                <span aria-hidden className={cn("size-1.5 rounded-full", s === "strong" ? "bg-success" : s === "warm" ? "bg-warning" : "bg-muted-foreground/50")} />
+                {n} {CONTACT_STRENGTHS[s].label.toLowerCase()}
+              </span>
+            ))}
+          </p>
+          {addButton}
+        </header>
+      )}
 
       <DataView
+        // Without the heading the strength counts are already the filter chips, so Add sits in the view's own tools row.
+        actions={heading ? undefined : addButton}
         bulkActions={bulkActions}
         className="min-h-0 flex-1 rounded-none border-0"
         columns={columns}

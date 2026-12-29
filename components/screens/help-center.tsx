@@ -94,6 +94,8 @@ export interface HelpCenterProps {
   onResolveComment?: (articleId: string, index: number) => void;
   /** Fires when Undo takes back a publish, schedule or unpublish, with the article exactly as restored. */
   onUndo?: (article: HelpArticle) => void;
+  /** Starts a new draft article, as C does, each time it changes; the value it opens with starts none. */
+  newArticleRequest?: number;
   className?: string;
 }
 
@@ -149,6 +151,7 @@ export function HelpCenter({
   onCreate,
   onResolveComment,
   onUndo,
+  newArticleRequest,
   className,
 }: HelpCenterProps) {
   const reduce = useReducedMotion();
@@ -262,6 +265,17 @@ export function HelpCenter({
     setOpenId(id);
     setMode("edit");
   };
+  // A host's New starts the same draft C does, once per new request.
+  const createLatest = React.useRef(create);
+  React.useEffect(() => {
+    createLatest.current = create;
+  });
+  const asked = React.useRef(newArticleRequest);
+  React.useEffect(() => {
+    if (newArticleRequest === undefined || newArticleRequest === asked.current) return;
+    asked.current = newArticleRequest;
+    createLatest.current();
+  }, [newArticleRequest]);
 
   const onKey = (e: React.KeyboardEvent) => {
     if (e.target instanceof HTMLElement && e.target.closest("input, textarea")) {

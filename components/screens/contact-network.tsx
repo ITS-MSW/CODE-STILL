@@ -80,6 +80,14 @@ export interface ContactNetworkProps {
   onContactChange?: (contact: NetworkContact) => void | Promise<void>;
   /** A touch was logged against a contact. */
   onTouchLog?: (contactId: string, touch: ContactTouch) => void | Promise<void>;
+  /** The contact whose peek is open, controlled; null closes it. It opens even when the filters hide its row; an unknown id closes it and is reported as null. */
+  openId?: string | null;
+  /** A contact's peek opened, moved to another contact or closed. */
+  onOpenChange?: (id: string | null) => void;
+  /** Makes the id of a contact or touch added here. Without it they get `new-1`, `log-1` and the like. */
+  createId?: (kind: "contact" | "touch") => string;
+  /** Shows the page's own title. Turn it off when the host's header already names the page; the counts and Add stay. */
+  heading?: boolean;
   className?: string;
 }
 
@@ -207,6 +215,10 @@ export function ContactNetwork({
   onContactCreate,
   onContactChange,
   onTouchLog,
+  openId,
+  onOpenChange,
+  createId,
+  heading = true,
   className,
 }: ContactNetworkProps) {
   const reduce = useReducedMotion();
@@ -226,6 +238,20 @@ export function ContactNetwork({
   const counter = React.useRef(0);
   const [adding, setAdding] = React.useState(false);
   const byId = new Map(list.map((c) => [c.id, c]));
+  /* The open contact: the host's when it passes openId, the screen's own otherwise. */
+  const [ownOpen, setOwnOpen] = React.useState<string | null>(null);
+  const open = openId !== undefined ? openId : ownOpen;
+  const setOpen = (id: string | null) => {
+    if (id === open) return;
+    if (openId === undefined) setOwnOpen(id);
+    onOpenChange?.(id);
+  };
+  /** The host's id for something made here, or one of the screen's own that isn't taken. */
+  const nextId = (kind: "contact" | "touch", prefix: string, taken: ReadonlySet<string> = new Set()) => {
+    if (createId) return createId(kind);
+    while (taken.has(`${prefix}-${counter.current}`)) counter.current++;
+    return `${prefix}-${counter.current++}`;
+  };
 
   /** Swaps one contact for a new version and offers to put the old one back. */
   const update = (before: NetworkContact, after: NetworkContact, text: string) => {
@@ -237,7 +263,7 @@ export function ContactNetwork({
     });
   };
   const logTouch = (c: NetworkContact, kind: TouchKind, date: string, note: string) => {
-    const touch: ContactTouch = { by: you, date, id: `log-${counter.current++}`, kind, note: note.trim() || undefined };
+    const touch: ContactTouch = { by: you, date, id: nextId("touch", "log", new Set(c.touches.map((t) => t.id))), kind, note: note.trim() || undefined };
     const knows = c.knownBy.includes(you);
     const after = { ...c, knownBy: knows ? c.knownBy : [...c.knownBy, you], touches: [touch, ...c.touches] };
     const was = readingOf(c).strength;
@@ -250,27 +276,19 @@ export function ContactNetwork({
       emit(onContactChange, c);
     });
   };
-  /** Opens another contact's peek through the view, when its row is in view. */
-  const jump = (target: NetworkContact) => {
-    const row = root.current?.querySelector<HTMLElement>(`[data-slot=data-view] [data-row="${CSS.escape(target.id)}"]`);
-    if (!row) return say(`${target.name} is hidden by the filters`);
-    row.click();
-    row.scrollIntoView({ block: "nearest" });
-  };
+  /** Opens another contact's peek, even when the filters hide their row. */
+  const jump = (target: NetworkContact) => setOpen(target.id);
   const closeAdd = () => {
     setAdding(false);
     requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
   };
   const create = (draft: Omit<NetworkContact, "id">) => {
-    const taken = new Set(list.map((c) => c.id));
-    while (taken.has(`new-${counter.current}`)) counter.current++;
-    const made = { ...draft, id: `new-${counter.current++}` };
+    const made = { ...draft, id: nextId("contact", "new", new Set(list.map((c) => c.id))), touches: draft.touches.map((t) => ({ ...t, id: nextId("touch", "first") })) };
     setList((all) => [...all, made]);
     emit(onContactCreate, made);
     say(`Added ${made.name}`);
     closeAdd();
-    // Opens the new contact's peek once its row is in, if the filters show it.
-    requestAnimationFrame(() => requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(`[data-slot=data-view] [data-row="${CSS.escape(made.id)}"]`)?.click()));
+    setOpen(made.id);
   };
   const copy = (text: string) => {
     void navigator.clipboard?.writeText(text).then(() => say("Copied"), () => say("Couldn't copy"));
@@ -404,7 +422,7 @@ export function ContactNetwork({
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
     <div className={cn("relative flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-background outline-none", className)} onKeyDown={onKey} ref={root} tabIndex={-1}>
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-5 py-4">
-        <h1 className="text-balance font-semibold text-lg tracking-tight">Network</h1>
+        {heading && <h1 className="text-balance font-semibold text-lg tracking-tight">Network</h1>}
         <p className="mr-auto flex items-center gap-3 text-muted-foreground text-xs tabular-nums">
           {counts.map(({ s, n }) => (
             <span className="flex items-center gap-1.5" key={s}>
@@ -430,8 +448,10 @@ export function ContactNetwork({
         layouts={LAYOUTS}
         list={LIST}
         noun={NOUN}
+        onPeekChange={setOpen}
         onStateChange={onStateChange}
         peek={renderPeek}
+        peekId={open}
         quickFilter="strength"
         rows={list}
       />
@@ -458,7 +478,7 @@ export function ContactNetwork({
               onCreate={create}
               onOpen={(c) => {
                 closeAdd();
-                requestAnimationFrame(() => jump(c));
+                jump(c);
               }}
               team={team}
               today={today}

@@ -31,6 +31,7 @@ import {
 import { Input } from "@/components/base/input";
 import { Kbd } from "@/components/base/kbd";
 import { NumberInput } from "@/components/base/number-input";
+import { PeekPanel, PeekPanelBody, PeekPanelExpand, type PeekPanelSize } from "@/components/base/peek-panel";
 import { DataViewBoard, type DataViewLane, DataViewRowCheck } from "@/components/blocks/data-view-board";
 import { SelectionBar } from "@/components/blocks/selection-bar";
 import { Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from "@/components/base/menu";
@@ -201,6 +202,10 @@ export interface DataViewProps<T> {
   peekId?: string | null;
   /** The peek opened, moved to another row (J, K, arrows) or closed. */
   onPeekChange?: (id: string | null) => void;
+  /** The peek's size at first: side, half or full. E or its expand button opens half or full by how much it holds. */
+  initialPeekSize?: PeekPanelSize;
+  /** The peek was expanded, collapsed or dragged to a new size, for a host that remembers it. */
+  onPeekSizeChange?: (size: PeekPanelSize) => void;
   /** Pinned under the peek, like a link to the row's own page. Nothing leaves the bar out. */
   peekFooter?: (row: T, ctx: { close: () => void }) => React.ReactNode;
   /** Actions for the selection bar. Export is always there. Delete or Backspace runs the one marked `deleteKey` (or with id "delete") on the selection, or on the row under the cursor. */
@@ -351,6 +356,8 @@ export function DataView<T>({
   peekId: peekIdProp,
   onPeekChange,
   peekFooter,
+  initialPeekSize = "side",
+  onPeekSizeChange,
   bulkActions,
   onSelectionChange,
   onExport,
@@ -380,6 +387,11 @@ export function DataView<T>({
   const [picked, setPicked] = React.useState<ReadonlySet<string>>(() => new Set());
   const [cursor, setCursor] = React.useState<string | null>(null);
   const [innerPeek, setInnerPeek] = React.useState<string | null>(null);
+  const [peekSize, setPeekSize] = React.useState(initialPeekSize);
+  const changePeekSize = (next: PeekPanelSize) => {
+    setPeekSize(next);
+    onPeekSizeChange?.(next);
+  };
   const peekControlled = peekIdProp !== undefined;
   const peekId = peekControlled ? peekIdProp : innerPeek;
   /** Opens, moves or closes the peek. A controlled peek asks the host; the view's own says so once it shows. */
@@ -1302,21 +1314,14 @@ export function DataView<T>({
         </span>
       </footer>
 
-      <AnimatePresence>
+      <PeekPanel aria-label={peeked ? dataViewText(primary.value(peeked)) : undefined} className="z-30" data-peek="" draggable onClose={closePeek} onSizeChange={changePeekSize} open={!!(peeked && peek)} size={peekSize}>
         {peeked && peek && (
-          <motion.aside
-            animate={{ opacity: 1, x: 0 }}
-            aria-label={dataViewText(primary.value(peeked))}
-            data-peek=""
-            className="absolute inset-y-2 right-2 z-30 flex w-80 flex-col overflow-hidden rounded-xl border bg-popover shadow-lg max-sm:left-2 max-sm:w-auto"
-            exit={{ opacity: 0, transition: { duration: duration.fast }, x: reduce ? 0 : 16 }}
-            initial={reduce ? { opacity: 0 } : { opacity: 0, x: 16 }}
-            transition={{ duration: duration.slow, ease: ease.out }}
-          >
+          <>
             <div className="flex items-center gap-2 border-b px-3 py-2">
               <div className="min-w-0 flex-1 truncate font-medium text-sm">
                 <Cell column={primary} ctx={ctx} row={peeked} value={read(primary, peeked)} />
               </div>
+              <PeekPanelExpand />
               {onOpen && (
                 <Button aria-label="Open" onClick={() => onOpen(peeked)} size="icon-xs" variant="ghost">
                   <PanelRightIcon className="size-3.5" />
@@ -1326,15 +1331,15 @@ export function DataView<T>({
                 <XIcon className="size-3.5" variant="stroke" />
               </Button>
             </div>
-            <ContentSwap className="min-h-0 flex-1 overflow-y-auto p-3" id={peekId ?? ""}>
-              {peek(peeked, { close: closePeek })}
-            </ContentSwap>
+            <PeekPanelBody className="p-3">
+              <ContentSwap id={peekId ?? ""}>{peek(peeked, { close: closePeek })}</ContentSwap>
+            </PeekPanelBody>
             {footer != null && footer !== false && <div className="shrink-0 border-t p-2">{footer}</div>}
-          </motion.aside>
+          </>
         )}
-      </AnimatePresence>
+      </PeekPanel>
 
-      <SelectionBar className={cn("absolute inset-x-0 bottom-12 mx-auto w-[min(40rem,calc(100%-2rem))]", peeked && peek && "sm:right-[20.5rem] sm:w-[min(40rem,calc(100%-22.5rem))]")} count={chosen.length} noun={noun.one} plural={noun.other} onClear={clearPicked} summary={summary && chosenRows.length > 0 ? summary(chosenRows) : undefined}>
+      <SelectionBar className={cn("absolute inset-x-0 bottom-12 mx-auto w-[min(40rem,calc(100%-2rem))]", peeked && peek && peekSize === "side" && "sm:right-[20.5rem] sm:w-[min(40rem,calc(100%-22.5rem))]", peeked && peek && peekSize === "half" && "sm:right-1/2 sm:w-[min(40rem,calc(50%-2rem))]")} count={chosen.length} noun={noun.one} plural={noun.other} onClear={clearPicked} summary={summary && chosenRows.length > 0 ? summary(chosenRows) : undefined}>
         {bulkActions?.map((a) => (
           <Button
             key={a.id}
@@ -1356,7 +1361,7 @@ export function DataView<T>({
         {toast && (
           <motion.div
             animate={{ opacity: 1, y: 0 }}
-            className={cn("absolute right-3 z-40 flex", chosen.length ? "bottom-28" : "bottom-12", peeked && peek && "sm:right-[21.5rem]", "max-w-[calc(100%-1.5rem)] items-center gap-3 rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md")}
+            className={cn("absolute right-3 z-40 flex", chosen.length ? "bottom-28" : "bottom-12", peeked && peek && peekSize === "side" && "sm:right-[21.5rem]", peeked && peek && peekSize === "half" && "sm:right-[calc(50%+0.5rem)]", "max-w-[calc(100%-1.5rem)] items-center gap-3 rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md")}
             exit={{ opacity: 0, transition: { duration: duration.fast }, y: 6 }}
             initial={{ opacity: 0, y: 6 }}
             key={toast.id}

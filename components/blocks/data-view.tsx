@@ -400,9 +400,14 @@ export function DataView<T>({
   const setSort = (fn: (k: DataViewSortKey[]) => DataViewSortKey[]) => update((s) => ({ sort: fn(s.sort) }));
   const groupable = columns.filter((c) => c.group);
   const allowed = (layouts ?? LAYOUTS.map((l) => l.id)).filter((l) => l !== "board" || groupable.length > 0);
+  const phone = usePhone();
+  /** Picking the table on a phone keeps it there. */
+  const [phoneTable, setPhoneTable] = React.useState(false);
   const wanted = layoutProp ?? state.layout;
-  const layout: DataViewLayout = allowed.includes(wanted) ? wanted : (allowed[0] ?? "table");
-  const print = fingerprint({ ...state, layout }, columns);
+  const fitted: DataViewLayout = allowed.includes(wanted) ? wanted : (allowed[0] ?? "table");
+  /* On a phone a table reads as the list when the host gave one, without changing the saved layout. */
+  const layout: DataViewLayout = phone && !phoneTable && fitted === "table" && listSetup && allowed.includes("list") ? "list" : fitted;
+  const print = fingerprint({ ...state, layout: fitted }, columns);
   const dirty = print !== fingerprint(opened, columns);
 
   const [naming, setNaming] = React.useState(false);
@@ -641,6 +646,7 @@ export function DataView<T>({
     if (next !== layout) onLayoutChange?.(next);
   };
   const switchLayout = (next: DataViewLayout) => {
+    if (phone) setPhoneTable(next === "table");
     update(() => ({ layout: next }));
     tellLayout(next);
   };
@@ -1693,5 +1699,18 @@ function Blank({ icon, title, action }: { icon: React.ReactNode; title: string; 
       <p className="font-medium text-sm">{title}</p>
       {action}
     </div>
+  );
+}
+
+/** True below 640px wide, after mount (false on the server, so the first paint matches). */
+function usePhone() {
+  return React.useSyncExternalStore(
+    (onChange) => {
+      const q = window.matchMedia("(max-width: 639px)");
+      q.addEventListener("change", onChange);
+      return () => q.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia("(max-width: 639px)").matches,
+    () => false,
   );
 }

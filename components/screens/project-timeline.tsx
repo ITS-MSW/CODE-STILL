@@ -71,6 +71,10 @@ export interface ProjectTimelineProps {
   selectedId?: string | null;
   /** A task was selected (click, arrows, drag, made here) or the selection cleared. */
   onSelect?: (taskId: string | null) => void;
+  /** The new-task form, controlled: true opens it (in the selected task's project, from today), false closes it. Leave it out and N, New task and drawing open it as before. */
+  creating?: boolean;
+  /** The new-task form opened or closed from inside: N, New task, a drawn span, Escape, its close button, a task made or another task picked. */
+  onCreatingChange?: (open: boolean) => void;
   /** Makes the id of a task made here. Without it they get `new-1` and the like. */
   createId?: () => string;
   /** The zoom changed, by its control or by 1, 2 and 3. */
@@ -159,6 +163,8 @@ export function ProjectTimeline({
   initialTaskId = null,
   selectedId,
   onSelect,
+  creating,
+  onCreatingChange,
   createId,
   onZoomChange,
   onCollapsedChange,
@@ -413,6 +419,34 @@ export function ProjectTimeline({
     setDraft(at ?? { end: addDays(today, 4), project, start: today });
     setOpen(true);
   };
+  const latestCreating = React.useRef(creating);
+  const creatingListener = React.useRef(onCreatingChange);
+  React.useEffect(() => {
+    latestCreating.current = creating;
+    creatingListener.current = onCreatingChange;
+  });
+  const reportedCreating = React.useRef(draft !== null);
+  const isCreating = draft !== null;
+  React.useEffect(() => {
+    if (reportedCreating.current === isCreating) return;
+    reportedCreating.current = isCreating;
+    if (!isCreating && latestCreating.current === false) {
+      // Closed by the host: focus left in the panel goes back to the timeline so its keys keep working.
+      const focus = document.activeElement;
+      if (!focus || focus === document.body || focus.closest("[data-panel]")) root.current?.focus({ preventScroll: true });
+    }
+    if (latestCreating.current !== isCreating) creatingListener.current?.(isCreating);
+  }, [isCreating, reportedCreating, root]);
+  // The host opens and closes the form through `creating`; what happens inside is handed back once, never echoed.
+  const [seenCreating, setSeenCreating] = React.useState<boolean | undefined>(undefined);
+  if (seenCreating !== creating) {
+    setSeenCreating(creating);
+    if (creating && !draft) startNew();
+    else if (creating === false && draft) {
+      setDraft(null);
+      setOpen(false);
+    }
+  }
   /** The next `new-n` no task has. */
   const ownId = () => {
     const taken = new Set(tasks.map((t) => t.id));

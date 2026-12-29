@@ -90,6 +90,8 @@ export interface MemberInboxProps {
   onTopicChange?: (messageId: string, topic: InboxTopic) => void;
   /** Opens the member's page in the host. When set, the company in the side panel becomes a link. */
   onOpenMember?: (message: InboxMessage) => void;
+  /** Requests that arrive after the inbox opened. Pass a new array to push more: ids it doesn't have yet slide in at the top; ones it has are left as they are. */
+  incoming?: InboxMessage[];
   className?: string;
 }
 
@@ -143,9 +145,26 @@ function Inbox({
   onAssign,
   onTopicChange,
   onOpenMember,
+  incoming,
   className,
 }: MemberInboxProps) {
-  const [items, setItems] = React.useState(() => messages.map(toItem));
+  const [items, setItems] = React.useState(() => [...(incoming ?? []).filter((m) => !messages.some((x) => x.id === m.id)), ...messages].map(toItem));
+  // Requests pushed in after mount join at the top and glow for a moment.
+  const [seenIncoming, setSeenIncoming] = React.useState(incoming);
+  const [fresh, setFresh] = React.useState<ReadonlySet<string>>(() => new Set());
+  if (incoming !== seenIncoming) {
+    setSeenIncoming(incoming);
+    const added = (incoming ?? []).filter((m) => !items.some((x) => x.id === m.id));
+    if (added.length) {
+      setItems((all) => [...added.map(toItem), ...all]);
+      setFresh(new Set(added.map((m) => m.id)));
+    }
+  }
+  React.useEffect(() => {
+    if (!fresh.size) return;
+    const t = setTimeout(() => setFresh(new Set()), 2400);
+    return () => clearTimeout(t);
+  }, [fresh]);
   const [folder, setFolderState] = React.useState<Folder>(() => initialFolder ?? messages.find((m) => m.id === initialMessageId)?.folder ?? "open");
   const [active, setActive] = React.useState<string | null>(initialMessageId ?? messages[0]?.id ?? null);
   const [topic, setTopic] = React.useState<InboxTopic | null>(null);
@@ -344,9 +363,9 @@ function Inbox({
             <AnimatePresence initial={false}>
               {shown.map((m) => (
                 <motion.li
-                  animate={{ opacity: 1 }}
+                  animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, x: reduce ? 0 : 24 }}
-                  initial={reduce ? false : { opacity: 0 }}
+                  initial={reduce ? false : { opacity: 0, y: fresh.has(m.id) ? -8 : 0 }}
                   key={m.id}
                   layout={reduce ? false : "position"}
                   transition={{ duration: duration.base, ease: ease.out }}
@@ -355,7 +374,7 @@ function Inbox({
                     aria-current={open?.id === m.id}
                     className={cn(
                       "focus-ring group flex w-full flex-col gap-0.5 rounded-lg px-3 py-2 text-left transition-colors duration-75",
-                      open?.id === m.id ? "bg-selected/60" : "hover:bg-accent/50",
+                      open?.id === m.id ? "bg-selected/60" : fresh.has(m.id) ? "bg-primary/8 duration-(--duration-slow)" : "hover:bg-accent/50",
                     )}
                     data-id={m.id}
                     onClick={() => select(m.id, false)}

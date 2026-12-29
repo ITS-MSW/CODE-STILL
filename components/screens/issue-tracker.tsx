@@ -108,6 +108,8 @@ export interface IssueTrackerProps {
   onGroupByChange?: (groupBy: IssueGroupBy) => void;
   /** Fires when the search, location or people filter changes. */
   onFiltersChange?: (filters: IssueFilters) => void;
+  /** Issues that arrive after the tracker opened. Pass a new array to push more: ids it doesn't have yet join their group and glow for a moment; ones it has are left as they are. */
+  incoming?: Issue[];
   className?: string;
 }
 
@@ -163,10 +165,29 @@ export function IssueTracker({
   onOpenChange,
   onGroupByChange,
   onFiltersChange,
+  incoming,
   className,
 }: IssueTrackerProps) {
-  const [issues, setIssues] = React.useState(initial);
+  const [issues, setIssues] = React.useState(() => [...(incoming ?? []).filter((i) => !initial.some((x) => x.id === i.id)), ...initial]);
   const [past, setPast] = React.useState<{ issues: Issue[]; what: string }[]>([]);
+  // Issues pushed in after mount join the list and glow for a moment.
+  const [seenIncoming, setSeenIncoming] = React.useState(incoming);
+  const [arrived, setArrived] = React.useState<ReadonlySet<string>>(() => new Set());
+  if (incoming !== seenIncoming) {
+    setSeenIncoming(incoming);
+    const added = (incoming ?? []).filter((i) => !issues.some((x) => x.id === i.id));
+    if (added.length) {
+      setIssues((all) => [...added, ...all]);
+      // An undo later must not take them away again.
+      setPast((p) => p.map((e) => ({ ...e, issues: [...added, ...e.issues] })));
+      setArrived(new Set(added.map((i) => i.id)));
+    }
+  }
+  React.useEffect(() => {
+    if (!arrived.size) return;
+    const t = setTimeout(() => setArrived(new Set()), 2400);
+    return () => clearTimeout(t);
+  }, [arrived]);
   const [notice, setNotice] = React.useState<{ id: number; text: string; undoable: boolean } | null>(null);
   const [focus, setFocus] = React.useState<string | undefined>(initialIssueId ?? initial[0]?.id);
   const [picked, setPicked] = React.useState<string[]>([]);
@@ -186,7 +207,7 @@ export function IssueTracker({
   const search = React.useRef<HTMLInputElement>(null);
   const reduce = useReducedMotion();
 
-  const places = [...new Set(initial.map((i) => i.location))];
+  const places = [...new Set([...initial, ...issues].map((i) => i.location))];
   const q = query.trim().toLowerCase();
   const shown = issues.filter(
     (i) => (!place || i.location === place) && (who.length === 0 || who.includes(i.assignee)) && (!q || `${i.key} ${i.title}`.toLowerCase().includes(q)),
@@ -517,7 +538,8 @@ export function IssueTracker({
                               aria-selected={on}
                               className={cn(
                                 "group/row relative flex h-10 cursor-default select-none items-center gap-3 border-b pr-4 pl-3 text-sm outline-none transition-colors duration-75",
-                                on ? "bg-selected/50" : open === i.id ? "bg-selected/40" : focus === i.id ? "bg-accent/50" : "hover:bg-accent/30",
+                                on ? "bg-selected/50" : open === i.id ? "bg-selected/40" : focus === i.id ? "bg-accent/50" : arrived.has(i.id) ? "bg-primary/8 duration-(--duration-slow)" : "hover:bg-accent/30",
+                                arrived.has(i.id) && "motion-safe:animate-enter",
                               )}
                               data-id={i.id}
                               onClick={(event) => clickRow(event, i.id)}

@@ -1,10 +1,10 @@
 "use client";
 
-import { motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Button } from "@/components/base/button";
 import { ContentSwap } from "@/components/base/content-swap";
-import { ArrowUpRightIcon, CircleDashedIcon, Heading2Icon, MaximizeIcon, MinusIcon, PlusIcon, SquareIcon, SquarePenIcon, Trash2Icon, WorkflowIcon } from "@/components/base/icons";
+import { ArrowUpRightIcon, CircleDashedIcon, CopyIcon, Heading2Icon, MaximizeIcon, MinusIcon, PlusIcon, RedoIcon, SquareIcon, SquarePenIcon, Trash2Icon, UndoIcon, WorkflowIcon, XIcon } from "@/components/base/icons";
 import { Toggle, ToggleGroup } from "@/components/base/toggle";
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from "@/components/base/tooltip";
 import { duration, ease } from "@/lib/motion";
@@ -108,10 +108,16 @@ const CORNERS: Corner[] = ["nw", "ne", "sw", "se"];
 let seq = 0;
 const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}${(seq++).toString(36)}`;
 
-/** A drag in progress: moving items, resizing one or panning. */
+/** What undo goes back to: a board's items and arrows. */
+type Snap = { items: BoardItem[]; links: BoardLink[] };
+type History = { past: Snap[]; future: Snap[] };
+const NO_HISTORY: History = { future: [], past: [] };
+
+/** A drag in progress: moving items, resizing one, drawing a box, an arrow or panning. */
 type Drag =
-  | { kind: "move"; pointer: number; sx: number; sy: number; start: Map<string, { x: number; y: number }>; moved: boolean }
-  | { kind: "resize"; pointer: number; sx: number; sy: number; corner: Corner; start: BoardItem }
+  | { kind: "move"; pointer: number; sx: number; sy: number; start: Map<string, { x: number; y: number }>; moved: boolean; before: Snap }
+  | { kind: "resize"; pointer: number; sx: number; sy: number; corner: Corner; start: BoardItem; before: Snap; moved: boolean }
+  | { kind: "marquee"; pointer: number; x: number; y: number; base: Set<string> }
   | { kind: "pan"; pointer: number; x: number; y: number }
   | { kind: "link"; pointer: number; from: string };
 
@@ -190,6 +196,40 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
   const setLinks = (fn: (all: BoardLink[]) => BoardLink[]) => setBoards((all) => all.map((b) => (b.id === boardId ? { ...b, links: fn(b.links) } : b)));
   /** The connector being drawn: from an item to the pointer, and the item it would land on. */
   const [draft, setDraft] = React.useState<{ from: string; x: number; y: number; over: string | null } | null>(null);
+  // ---- History ----
+  const [hist, setHist] = React.useState<Record<string, History>>({});
+  const stack = hist[boardId] ?? NO_HISTORY;
+  const snapNow = (): Snap => ({ items, links });
+  const record = (before: Snap = snapNow()) => setHist((all) => ({ ...all, [boardId]: { future: [], past: [...(all[boardId]?.past ?? []).slice(-79), before] } }));
+  const restore = (snap: Snap) => setBoards((all) => all.map((b) => (b.id === boardId ? { ...b, items: snap.items, links: snap.links } : b)));
+  const undo = () => {
+    const prev = stack.past.at(-1);
+    if (!prev) return;
+    setHist((all) => ({ ...all, [boardId]: { future: [snapNow(), ...stack.future], past: stack.past.slice(0, -1) } }));
+    restore(prev);
+    setSelected((cur) => new Set([...cur].filter((id) => prev.items.some((i) => i.id === id) || prev.links.some((l) => l.id === id))));
+  };
+  const redo = () => {
+    const next = stack.future[0];
+    if (!next) return;
+    setHist((all) => ({ ...all, [boardId]: { future: stack.future.slice(1), past: [...stack.past, snapNow()] } }));
+    restore(next);
+  };
+  const [toast, setToast] = React.useState<{ id: number; text: string } | null>(null);
+  React.useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 6000);
+    return () => window.clearTimeout(t);
+  }, [toast]);
+  const editStart = React.useRef<Snap | null>(null);
+  const startEdit = (id: string) => {
+    editStart.current = snapNow();
+    setEditing(id);
+  };
+  const nudgedAt = React.useRef(0);
+  /** Box being drawn to pick items, in board units. */
+  const [marquee, setMarquee] = React.useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+
   const patchItem = (id: string, patch: Partial<BoardItem>) => setItems((all) => all.map((i) => (i.id === id ? { ...i, ...patch } : i)));
   const one = selected.size === 1 ? items.find((i) => selected.has(i.id)) : undefined;
   const refocus = () => requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
@@ -204,6 +244,8 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
     const { w, h } = NEW_SIZE[kind];
     const item: BoardItem = { h, id: newId(kind), kind, text: "", tone: kind === "note" ? "paper" : undefined, w, x: Math.round(at.x - w / 2), y: Math.round(at.y - h / 2) };
     setFresh((f) => new Set(f).add(item.id));
+    record();
+    editStart.current = null;
     setItems((all) => [...all, item]);
     setSelected(new Set([item.id]));
     setEditing(item.id);
@@ -213,14 +255,48 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
 
   const removeSelected = () => {
     if (selected.size === 0) return;
+    record();
+    const n = items.filter((i) => selected.has(i.id)).length || links.filter((l) => selected.has(l.id)).length;
+    const what = items.some((i) => selected.has(i.id)) ? (n === 1 ? "item" : "items") : n === 1 ? "arrow" : "arrows";
+    setToast({ id: Date.now(), text: `Deleted ${n} ${what}` });
     setItems((all) => all.filter((i) => !selected.has(i.id)));
     setLinks((all) => all.filter((l) => !selected.has(l.id) && !selected.has(l.from) && !selected.has(l.to)));
     setSelected(new Set());
   };
 
+  const duplicate = () => {
+    const picked = items.filter((i) => selected.has(i.id));
+    if (picked.length === 0) return;
+    record();
+    const ids = new Map(picked.map((i) => [i.id, newId(i.kind)]));
+    const copies = picked.map((i) => ({ ...i, id: ids.get(i.id) ?? i.id, x: i.x + 24, y: i.y + 24 }));
+    const wires = links.filter((l) => ids.has(l.from) && ids.has(l.to)).map((l) => ({ from: ids.get(l.from) ?? l.from, id: newId("link"), to: ids.get(l.to) ?? l.to }));
+    setFresh((f) => new Set([...f, ...ids.values()]));
+    setItems((all) => [...all, ...copies]);
+    setLinks((all) => [...all, ...wires]);
+    setSelected(new Set(ids.values()));
+  };
+
+  const nudge = (dx: number, dy: number) => {
+    if (!items.some((i) => selected.has(i.id))) return;
+    const now = Date.now();
+    if (now - nudgedAt.current > 800) record();
+    nudgedAt.current = now;
+    setItems((all) => all.map((i) => (selected.has(i.id) ? { ...i, x: i.x + dx, y: i.y + dy } : i)));
+  };
+
+  const setTone = (tone: NoteTone) => {
+    record();
+    setItems((all) => all.map((i) => (selected.has(i.id) && i.kind !== "text" ? { ...i, tone } : i)));
+  };
+
   const finishEdit = (id: string) => {
     setEditing(null);
+    const before = editStart.current;
+    editStart.current = null;
+    const was = before?.items.find((i) => i.id === id);
     const it = items.find((i) => i.id === id);
+    if (before && was && it && was.text !== it.text) record(before);
     if (it && !it.text.trim() && it.kind === "text") setItems((all) => all.filter((i) => i.id !== id));
     refocus();
   };
@@ -316,7 +392,7 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
     }
     if (editing) finishEdit(editing);
     if (handle && one) {
-      drag.current = { corner: handle.dataset.handle as Corner, kind: "resize", pointer: e.pointerId, start: one, sx: e.clientX, sy: e.clientY };
+      drag.current = { before: snapNow(), corner: handle.dataset.handle as Corner, kind: "resize", moved: false, pointer: e.pointerId, start: one, sx: e.clientX, sy: e.clientY };
       return;
     }
     if (knob || (tool === "link" && hit)) {
@@ -337,14 +413,20 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
     }
     if (hit) {
       const id = hit.dataset.item ?? "";
-      const next = selected.has(id) ? selected : new Set([id]);
+      let next = selected.has(id) ? selected : new Set([id]);
+      if (e.shiftKey) {
+        next = new Set(selected);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+      }
       setSelected(next);
-      drag.current = { kind: "move", moved: false, pointer: e.pointerId, start: new Map(items.filter((i) => next.has(i.id)).map((i) => [i.id, { x: i.x, y: i.y }])), sx: e.clientX, sy: e.clientY };
+      drag.current = { before: snapNow(), kind: "move", moved: false, pointer: e.pointerId, start: new Map(items.filter((i) => next.has(i.id)).map((i) => [i.id, { x: i.x, y: i.y }])), sx: e.clientX, sy: e.clientY };
       return;
     }
-    setSelected(new Set());
-    drag.current = { kind: "pan", pointer: e.pointerId, x: e.clientX, y: e.clientY };
-    setPanning(true);
+    const p = toBoard(e.clientX, e.clientY);
+    const base = e.shiftKey ? new Set(selected) : new Set<string>();
+    setSelected(base);
+    drag.current = { base, kind: "marquee", pointer: e.pointerId, x: p.x, y: p.y };
   };
   const onPortMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = drag.current;
@@ -354,6 +436,13 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
       const dy = e.clientY - d.y;
       drag.current = { ...d, x: e.clientX, y: e.clientY };
       setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
+    } else if (d.kind === "marquee") {
+      const p = toBoard(e.clientX, e.clientY);
+      const box = { x0: Math.min(d.x, p.x), x1: Math.max(d.x, p.x), y0: Math.min(d.y, p.y), y1: Math.max(d.y, p.y) };
+      setMarquee(box);
+      const next = new Set(d.base);
+      for (const i of items) if (i.x < box.x1 && i.x + i.w > box.x0 && i.y < box.y1 && i.y + i.h > box.y0) next.add(i.id);
+      setSelected(next);
     } else if (d.kind === "link") {
       const p = toBoard(e.clientX, e.clientY);
       const over = document
@@ -380,6 +469,7 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
       const north = d.corner === "nw" || d.corner === "ne";
       const w = Math.max(min.w, Math.round(s0.w + (west ? -dx : dx)));
       const h = Math.max(min.h, Math.round(s0.h + (north ? -dy : dy)));
+      d.moved = true;
       patchItem(s0.id, { h, w, x: west ? s0.x + s0.w - w : s0.x, y: north ? s0.y + s0.h - h : s0.y });
     }
   };
@@ -389,11 +479,14 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
     drag.current = null;
     setPanning(false);
     setMoving(false);
+    setMarquee(null);
+    if ((d.kind === "move" || d.kind === "resize") && d.moved) record(d.before);
     if (d.kind === "link") {
       const to = draft?.over;
       setDraft(null);
       if (to && !links.some((l) => (l.from === d.from && l.to === to) || (l.from === to && l.to === d.from))) {
         const link = { from: d.from, id: newId("link"), to };
+        record();
         setLinks((all) => [...all, link]);
         setSelected(new Set([link.id]));
       }
@@ -405,7 +498,7 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
     const hit = target.closest<HTMLElement>("[data-item]");
     if (hit) {
       setSelected(new Set([hit.dataset.item ?? ""]));
-      setEditing(hit.dataset.item ?? null);
+      startEdit(hit.dataset.item ?? "");
     } else create("note", toBoard(e.clientX, e.clientY));
   };
 
@@ -417,6 +510,34 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
     if (e.key === " ") {
       e.preventDefault();
       setSpace(true);
+      return;
+    }
+    if (mod && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      if (e.shiftKey) redo();
+      else undo();
+      return;
+    }
+    if (mod && e.key.toLowerCase() === "y") {
+      e.preventDefault();
+      redo();
+      return;
+    }
+    if (mod && e.key.toLowerCase() === "d") {
+      e.preventDefault();
+      duplicate();
+      return;
+    }
+    if (mod && e.key.toLowerCase() === "a") {
+      e.preventDefault();
+      setSelected(new Set(items.map((i) => i.id)));
+      return;
+    }
+    const arrow = { ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1] }[e.key];
+    if (arrow && selected.size > 0) {
+      e.preventDefault();
+      const step = e.shiftKey ? 10 : 1;
+      nudge(arrow[0] * step, arrow[1] * step);
       return;
     }
     const pick = !mod && !e.altKey ? TOOLS.find((x) => x.key === e.key.toUpperCase()) : undefined;
@@ -431,7 +552,7 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
       removeSelected();
     } else if (e.key === "Enter" && one) {
       e.preventDefault();
-      setEditing(one.id);
+      startEdit(one.id);
     } else if (e.key === "=" || e.key === "+") {
       e.preventDefault();
       zoomTo(view.k * 1.25);
@@ -480,6 +601,24 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
         <h2 className="truncate font-medium text-sm" title={board?.name}>
           {board?.name}
         </h2>
+        <div className="ml-auto flex items-center gap-0.5">
+          <Tooltip>
+            <TooltipTrigger render={<Button aria-keyshortcuts="Meta+Z" aria-label="Undo" disabled={stack.past.length === 0} onClick={undo} size="icon-sm" variant="ghost" />}>
+              <UndoIcon className="size-3.5" />
+            </TooltipTrigger>
+            <TooltipContent>
+              Undo <TooltipShortcut>⌘Z</TooltipShortcut>
+            </TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger render={<Button aria-keyshortcuts="Shift+Meta+Z" aria-label="Redo" disabled={stack.future.length === 0} onClick={redo} size="icon-sm" variant="ghost" />}>
+              <RedoIcon className="size-3.5" />
+            </TooltipTrigger>
+            <TooltipContent>
+              Redo <TooltipShortcut>⇧⌘Z</TooltipShortcut>
+            </TooltipContent>
+          </Tooltip>
+        </div>
       </header>
 
       {/* Canvas */}
@@ -546,6 +685,13 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
               ))}
             </div>
           </ContentSwap>
+
+          {marquee && (
+            <div
+              className="pointer-events-none absolute top-0 left-0 rounded-[3px] border border-primary/60 bg-primary/6"
+              style={{ height: (marquee.y1 - marquee.y0) * view.k, transform: `translate(${marquee.x0 * view.k + view.x}px, ${marquee.y0 * view.k + view.y}px)`, width: (marquee.x1 - marquee.x0) * view.k }}
+            />
+          )}
 
           {/* Connector target */}
           {(() => {
@@ -623,14 +769,24 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
                       aria-pressed={sel.every((i) => (i.tone ?? "paper") === t.id)}
                       className="focus-ring grid size-6.5 place-items-center rounded-md transition-colors duration-(--duration-fast) hover:bg-accent"
                       key={t.id}
-                      onClick={() => setItems((all) => all.map((i) => (selected.has(i.id) && i.kind !== "text" ? { ...i, tone: t.id } : i)))}
+                      onClick={() => setTone(t.id)}
                       type="button"
                     >
                       <Swatch on={sel.every((i) => (i.tone ?? "paper") === t.id)} tone={t.id} />
                     </button>
                   ))}
                 {toned && <span aria-hidden className="mx-0.5 h-4 w-px bg-border" />}
-                <Button aria-label="Delete" onClick={removeSelected} size="icon-sm" variant="ghost">
+                {sel.length > 0 && (
+                  <Tooltip>
+                    <TooltipTrigger render={<Button aria-keyshortcuts="Meta+D" aria-label="Duplicate" onClick={duplicate} size="icon-sm" variant="ghost" />}>
+                      <CopyIcon className="size-3.5" />
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      Duplicate <TooltipShortcut>⌘D</TooltipShortcut>
+                    </TooltipContent>
+                  </Tooltip>
+                )}
+                <Button aria-keyshortcuts="Delete" aria-label="Delete" onClick={removeSelected} size="icon-sm" variant="ghost">
                   <Trash2Icon className="size-3.5" />
                 </Button>
               </div>
@@ -714,6 +870,36 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
           </Button>
         </div>
       </div>
+
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            animate={{ opacity: 1, y: 0 }}
+            className="absolute bottom-16 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md"
+            exit={{ opacity: 0, transition: { duration: duration.fast }, y: 6 }}
+            initial={reduce ? false : { opacity: 0, y: 6 }}
+            key={toast.id}
+            role="status"
+            transition={{ duration: duration.base, ease: ease.out }}
+          >
+            {toast.text}
+            <button
+              className="font-medium text-primary hover:underline"
+              onClick={() => {
+                undo();
+                setToast(null);
+                refocus();
+              }}
+              type="button"
+            >
+              Undo
+            </button>
+            <button aria-label="Dismiss" className="text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
+              <XIcon className="size-3.5" variant="stroke" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

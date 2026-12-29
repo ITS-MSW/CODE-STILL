@@ -497,19 +497,19 @@ export function ProjectTimeline({
             )}
           </MenuContent>
         </Menu>
-        <SegmentedControl aria-label="Zoom" onValueChange={(v) => v && zoomTo(v as TimelineZoom)} value={zoom}>
+        <SegmentedControl aria-label="Zoom" className="max-sm:hidden" onValueChange={(v) => v && zoomTo(v as TimelineZoom)} value={zoom}>
           {ZOOMS.map((z) => (
             <SegmentedControlItem key={z.id} size="sm" value={z.id}>
               {z.label}
             </SegmentedControlItem>
           ))}
         </SegmentedControl>
-        <Button aria-pressed={showCritical} className={cn(showCritical && "border-primary/40 text-primary")} onClick={() => setShowCritical((on) => !on)} size="sm" variant="outline">
+        <Button aria-pressed={showCritical} className={cn("max-sm:hidden", showCritical && "border-primary/40 text-primary")} onClick={() => setShowCritical((on) => !on)} size="sm" variant="outline">
           <FlameIcon className="size-3.5" />
           Critical path
           <Kbd className="max-sm:hidden">C</Kbd>
         </Button>
-        <Button onClick={() => scrollToDay(today, true)} size="sm" variant="outline">
+        <Button className="max-sm:hidden" onClick={() => scrollToDay(today, true)} size="sm" variant="outline">
           Today
           <Kbd className="max-sm:hidden">T</Kbd>
         </Button>
@@ -521,7 +521,9 @@ export function ProjectTimeline({
       </header>
 
       {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- hover only mirrors the row under the pointer across both columns */}
-      <div className="relative min-h-0 flex-1 scroll-pt-13 overflow-auto" onMouseLeave={() => setHover(null)} ref={attach}>
+      <PhoneList collapsed={collapsed} onFold={fold} onOpen={openTask} rows={rows} selected={selected} today={today} />
+
+      <div className="relative min-h-0 flex-1 scroll-pt-13 overflow-auto max-sm:hidden" onMouseLeave={() => setHover(null)} ref={attach}>
         <div className="relative" style={{ width: LEFT + width }}>
           {/* Header: months over days, weeks or months. */}
           <div className="sticky top-0 z-30 flex border-b bg-background" style={{ height: HEAD }}>
@@ -1125,6 +1127,56 @@ function Bar({ task, left, width, top, px, selected, instant, dragging, critical
     </motion.div>
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* Phones                                                              */
+/* ------------------------------------------------------------------ */
+
+/** Under 640px the bars give way to a list by project, each task with its dates and progress. */
+function PhoneList({ rows, collapsed, selected, today, onFold, onOpen }: { rows: Row[]; collapsed: string[]; selected: string | null; today: string; onFold: (projectId: string) => void; onOpen: (task: TimelineTask) => void }) {
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto sm:hidden">
+      {rows.map((row) =>
+        row.kind === "group" ? (
+          <div className="sticky top-0 z-10 border-b bg-background" key={`g-${row.project.id}`}>
+            <GroupCell collapsed={collapsed.includes(row.project.id)} hovered={false} onHover={noop} onToggle={() => onFold(row.project.id)} project={row.project} tasks={row.tasks} />
+          </div>
+        ) : (
+          <PhoneTask key={row.task.id} onOpen={() => onOpen(row.task)} selected={row.task.id === selected} task={row.task} today={today} />
+        ),
+      )}
+    </div>
+  );
+}
+
+function PhoneTask({ task, selected, today, onOpen }: { task: TimelineTask; selected: boolean; today: string; onOpen: () => void }) {
+  const status = TIMELINE_STATUSES[task.status];
+  const now = between(task.start, today) >= 0 && between(today, task.end) >= 0 && task.status !== "done";
+  return (
+    <button className={cn("focus-ring flex w-full items-start gap-3 border-b border-border/50 px-4 py-2.5 text-left", selected && "bg-primary/8")} onClick={onOpen} type="button">
+      {task.milestone ? (
+        <span aria-label="Milestone" className={cn("mt-1 size-2.5 shrink-0 rotate-45 rounded-[2px]", task.status === "done" ? "bg-foreground/60" : "border-[1.5px] border-foreground/60")} role="img" />
+      ) : (
+        <status.Icon aria-label={status.label} className={cn("mt-0.5 size-3.5 shrink-0", status.tone)} />
+      )}
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className={cn("text-sm [overflow-wrap:anywhere]", task.status === "done" && "text-muted-foreground")}>{task.title}</span>
+        <span className="flex items-center gap-2 text-muted-foreground text-xs tabular-nums">
+          {now && <span aria-label="Under way today" className="size-1.5 shrink-0 rounded-full bg-foreground" role="img" />}
+          {task.milestone ? short(task.start) : `${short(task.start)} – ${short(task.end)}`}
+          {!task.milestone && (
+            <span aria-hidden className="h-1 w-12 overflow-hidden rounded-full bg-foreground/10">
+              <span className="block h-full rounded-full bg-foreground/45" style={{ width: `${task.progress}%` }} />
+            </span>
+          )}
+        </span>
+      </span>
+      {!task.milestone && <GradientAvatar name={task.owner} size="sm" title={task.owner} variant="initials" />}
+    </button>
+  );
+}
+
+const noop = () => {};
 
 /* ------------------------------------------------------------------ */
 /* Side panel                                                          */

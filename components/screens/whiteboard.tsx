@@ -187,6 +187,38 @@ function linkGeometry(a: BoardItem, b: BoardItem) {
   return { d: `M${p.x} ${p.y}L${q.x} ${q.y}`, head: `M${head.map((h) => h.join(" ")).join("L")}Z` };
 }
 
+/** How far to shift a moving group so one of its edges or its centre lines up with another item's. */
+function snapGroup(items: BoardItem[], start: Map<string, { x: number; y: number }>, dx: number, dy: number, tol: number) {
+  const moved = items.filter((i) => start.has(i.id)).map((i) => ({ ...i, x: (start.get(i.id)?.x ?? i.x) + dx, y: (start.get(i.id)?.y ?? i.y) + dy }));
+  const b = boundsOf(moved);
+  if (!b) return null;
+  const others = items.filter((i) => !start.has(i.id));
+  let bestX = tol;
+  let bestY = tol;
+  const out: { dx: number; dy: number; x?: number; y?: number } = { dx: 0, dy: 0 };
+  for (const o of others) {
+    for (const ox of [o.x, o.x + o.w / 2, o.x + o.w]) {
+      for (const mx of [b.x, b.x + b.w / 2, b.x + b.w]) {
+        if (Math.abs(ox - mx) < bestX) {
+          bestX = Math.abs(ox - mx);
+          out.dx = ox - mx;
+          out.x = ox;
+        }
+      }
+    }
+    for (const oy of [o.y, o.y + o.h / 2, o.y + o.h]) {
+      for (const my of [b.y, b.y + b.h / 2, b.y + b.h]) {
+        if (Math.abs(oy - my) < bestY) {
+          bestY = Math.abs(oy - my);
+          out.dy = oy - my;
+          out.y = oy;
+        }
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * A team whiteboard: an endless canvas of notes, text, shapes and arrows
  * that follow what they join. Scroll or hold Space and drag to pan,
@@ -225,11 +257,15 @@ export function Whiteboard({
   const drag = React.useRef<Drag | null>(null);
   const touches = React.useRef(new Map<number, { x: number; y: number }>());
   const placed = React.useRef(!!initialViewport);
+  /** Items of the board that opens first, fitted once the canvas has a size. */
+  const first = React.useRef(items);
   const [tool, setTool] = React.useState<WhiteboardTool>("select");
   const [selected, setSelected] = React.useState<Set<string>>(() => new Set());
   const [editing, setEditing] = React.useState<string | null>(null);
   const [fresh, setFresh] = React.useState<Set<string>>(() => new Set());
   const [moving, setMoving] = React.useState(false);
+  /** Alignment lines shown while moving, in board units. */
+  const [guides, setGuides] = React.useState<{ x?: number; y?: number }>({});
 
   const setItems = (fn: (all: BoardItem[]) => BoardItem[]) => setBoards((all) => all.map((b) => (b.id === boardId ? { ...b, items: fn(b.items) } : b)));
   const links = board?.links ?? NO_LINKS;
@@ -287,6 +323,16 @@ export function Whiteboard({
 
   /** Board point at the middle of the view. */
   const centre = () => ({ x: (size.w / 2 - view.x) / view.k, y: (size.h / 2 - view.y) / view.k });
+
+  /** Pans just enough to bring an item into view. */
+  const reveal = (i: BoardItem) => {
+    const m = 72;
+    const sx = i.x * view.k + view.x;
+    const sy = i.y * view.k + view.y;
+    const dx = sx < m ? m - sx : sx + i.w * view.k > size.w - m ? size.w - m - (sx + i.w * view.k) : 0;
+    const dy = sy < m ? m - sy : sy + i.h * view.k > size.h - m ? size.h - m - (sy + i.h * view.k) : 0;
+    if (dx || dy) animateView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
+  };
 
   const create = (kind: BoardItemKind, at: { x: number; y: number }) => {
     const { w, h } = NEW_SIZE[kind];
@@ -471,7 +517,7 @@ export function Whiteboard({
       setSize({ h: r.height, w: r.width });
       if (!placed.current && r.width > 0) {
         placed.current = true;
-        fitLatest.current(boardsProp.find((b) => b.id === boardId)?.items ?? [], false);
+        fitLatest.current(first.current, false);
       }
     });
     ro.observe(el);
@@ -497,7 +543,7 @@ export function Whiteboard({
       ro.disconnect();
       el.removeEventListener("wheel", onWheel);
     };
-  }, [boardId, boardsProp]);
+  }, [fitLatest]);
 
   const zoomTo = (k: number) => {
     animateView((v) => {
@@ -618,9 +664,16 @@ export function Whiteboard({
         .find((id) => id && id !== d.from);
       setDraft({ from: d.from, over: over ?? null, x: p.x, y: p.y });
     } else if (d.kind === "move") {
-      const dx = (e.clientX - d.sx) / view.k;
-      const dy = (e.clientY - d.sy) / view.k;
+      let dx = (e.clientX - d.sx) / view.k;
+      let dy = (e.clientY - d.sy) / view.k;
       if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 3) return;
+      // Snap the group's edges and centre to other items; hold Alt to move freely.
+      const snap = e.altKey ? null : snapGroup(items, d.start, dx, dy, 6 / view.k);
+      if (snap) {
+        dx += snap.dx;
+        dy += snap.dy;
+      }
+      setGuides({ x: snap?.x, y: snap?.y });
       if (!d.moved) setMoving(true);
       d.moved = true;
       setItems((all) => all.map((i) => {
@@ -653,6 +706,7 @@ export function Whiteboard({
     setPanning(false);
     setMoving(false);
     setMarquee(null);
+    setGuides({});
     if ((d.kind === "move" || d.kind === "resize") && d.moved) record(d.before);
     if (d.kind === "link") {
       const to = draft?.over;
@@ -711,6 +765,26 @@ export function Whiteboard({
       e.preventDefault();
       const step = e.shiftKey ? 10 : 1;
       nudge(arrow[0] * step, arrow[1] * step);
+      return;
+    }
+    if ((e.key === "]" || e.key === "[") && selected.size > 0) {
+      e.preventDefault();
+      record();
+      const front = e.key === "]";
+      setItems((all) => {
+        const picked = all.filter((i) => selected.has(i.id));
+        const rest = all.filter((i) => !selected.has(i.id));
+        return front ? [...rest, ...picked] : [...picked, ...rest];
+      });
+      return;
+    }
+    if (e.key === "Tab" && selected.size > 0 && items.length > 0 && t === root.current) {
+      e.preventDefault();
+      const order = items.toSorted((a, b) => a.y - b.y || a.x - b.x);
+      const at = order.findIndex((i) => selected.has(i.id));
+      const next = order[(at + (e.shiftKey ? -1 : 1) + order.length) % order.length];
+      setSelected(new Set([next.id]));
+      reveal(next);
       return;
     }
     if (e.key === "F2") {
@@ -773,7 +847,7 @@ export function Whiteboard({
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
-    <div className={cn("relative flex h-full min-h-[32rem] flex-col overflow-hidden rounded-2xl border bg-background outline-none", className)} onKeyDown={onKeyDown} onKeyUp={onKeyUp} ref={root} tabIndex={-1}>
+    <div className={cn("relative flex h-full min-h-[32rem] flex-col overflow-hidden rounded-2xl border bg-background outline-none", className)} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setSpace(false)} onKeyDown={onKeyDown} onKeyUp={onKeyUp} ref={root} tabIndex={-1}>
       {/* Header */}
       <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
         {renaming ? (
@@ -909,6 +983,9 @@ export function Whiteboard({
               ))}
             </div>
           </ContentSwap>
+
+          {guides.x !== undefined && <div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-px bg-primary/50" style={{ transform: `translateX(${guides.x * view.k + view.x}px)` }} />}
+          {guides.y !== undefined && <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-px bg-primary/50" style={{ transform: `translateY(${guides.y * view.k + view.y}px)` }} />}
 
           {marquee && (
             <div

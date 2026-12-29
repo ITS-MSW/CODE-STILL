@@ -1,0 +1,733 @@
+"use client";
+
+import { addDays, startOfMonth, startOfWeek, weekday } from "@ui-sdk/react/date";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import * as React from "react";
+import { Button } from "@/components/base/button";
+import { GradientAvatar } from "@/components/base/gradient-avatar";
+import { ChevronRightIcon, CircleCheckIcon, CircleDashedIcon, CircleDotIcon, OctagonAlertIcon, UsersIcon, XIcon } from "@/components/base/icons";
+import { Kbd } from "@/components/base/kbd";
+import { Menu, MenuCheckboxItem, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuSeparator, MenuTrigger } from "@/components/base/menu";
+import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
+import { duration, ease, spring } from "@/lib/motion";
+import { cn } from "@/lib/utils";
+
+/* ------------------------------------------------------------------ */
+/* Types                                                               */
+/* ------------------------------------------------------------------ */
+
+export type TimelineZoom = "day" | "week" | "month";
+
+export type TimelineStatus = "planned" | "active" | "blocked" | "done";
+
+export interface TimelineProject {
+  id: string;
+  name: string;
+  /** Where the work happens, like a building. */
+  location?: string;
+}
+
+export interface TimelineTask {
+  id: string;
+  /** The project's id. */
+  project: string;
+  title: string;
+  owner: string;
+  /** First day, YYYY-MM-DD. */
+  start: string;
+  /** Last day, included. The same as start for a milestone. */
+  end: string;
+  status: TimelineStatus;
+  /** Done so far, 0 to 100. */
+  progress: number;
+  /** Ids of tasks that must finish before this one starts. */
+  dependsOn?: string[];
+  /** A single day that marks a moment, drawn as a diamond. */
+  milestone?: boolean;
+}
+
+export interface ProjectTimelineProps {
+  /** In the order they are listed. */
+  projects: readonly TimelineProject[];
+  /** Listed under their project in this order. */
+  tasks: readonly TimelineTask[];
+  /** Everyone a task can be given to. */
+  people: readonly string[];
+  /** YYYY-MM-DD. */
+  today: string;
+  /** Day, week or month columns at first. */
+  initialZoom?: TimelineZoom;
+  /** Project ids folded at first. */
+  initialCollapsed?: readonly string[];
+  /** The task selected at first. */
+  initialTaskId?: string | null;
+  /** The zoom changed, by its control or by 1, 2 and 3. */
+  onZoomChange?: (zoom: TimelineZoom) => void;
+  /** A project was folded or opened: every folded project's id. */
+  onCollapsedChange?: (projectIds: string[]) => void;
+  /** A task changed: moved, resized, edited, or put back by undo. The whole task as it now stands. */
+  onTaskChange?: (task: TimelineTask) => void | Promise<void>;
+  /** A task was made, or undo brought a deleted one back. */
+  onTaskCreate?: (task: TimelineTask) => void | Promise<void>;
+  /** A task was deleted, or undo took away one just made. */
+  onTaskDelete?: (taskId: string) => void | Promise<void>;
+  className?: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* Values                                                              */
+/* ------------------------------------------------------------------ */
+
+/** Pixels for one day at each zoom. */
+const DAY_PX: Record<TimelineZoom, number> = { day: 40, month: 5, week: 18 };
+const ZOOMS: { id: TimelineZoom; label: string; key: string }[] = [
+  { id: "day", key: "1", label: "Day" },
+  { id: "week", key: "2", label: "Week" },
+  { id: "month", key: "3", label: "Month" },
+];
+const ROW = 36;
+const LEFT = 264;
+const HEAD = 52;
+/** Bars narrower than this put their name beside them. */
+const LABEL_MIN = 104;
+
+export const TIMELINE_STATUSES: Record<TimelineStatus, { label: string; Icon: typeof CircleDotIcon; tone: string }> = {
+  active: { Icon: CircleDotIcon, label: "In progress", tone: "text-foreground" },
+  blocked: { Icon: OctagonAlertIcon, label: "Blocked", tone: "text-destructive" },
+  done: { Icon: CircleCheckIcon, label: "Done", tone: "text-muted-foreground" },
+  planned: { Icon: CircleDashedIcon, label: "Planned", tone: "text-muted-foreground" },
+};
+
+const utc = (iso: string) => new Date(`${iso}T00:00:00Z`);
+const dayFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const monthFmt = new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: "UTC", year: "numeric" });
+const monthShort = new Intl.DateTimeFormat("en-GB", { month: "short", timeZone: "UTC" });
+const short = (iso: string) => dayFmt.format(utc(iso));
+const between = (a: string, b: string) => Math.round((utc(b).getTime() - utc(a).getTime()) / 86_400_000);
+const plural = (n: number, one: string, other = `${one}s`) => `${n} ${n === 1 ? one : other}`;
+const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && Boolean(t.closest("input, textarea, [contenteditable=true], [role=dialog], [role=menu], [role=listbox]"));
+
+/** Calls a host callback without waiting; a rejected promise leaves the screen as it is. */
+const emit = <A extends unknown[]>(callback: ((...args: A) => void | Promise<void>) | undefined, ...args: A) => {
+  const result = callback?.(...args);
+  if (result instanceof Promise) result.catch(() => {});
+};
+
+type Row = { kind: "group"; project: TimelineProject; tasks: TimelineTask[] } | { kind: "task"; task: TimelineTask };
+type Toast = { id: number; text: string; undo?: TimelineTask[] };
+
+/**
+ * Fit-outs and openings on one timeline. Tasks sit under their project
+ * as bars, milestones as diamonds, with a line on today. Fold a project
+ * to see it in one row. Zoom between days, weeks and months with 1, 2
+ * and 3, and T brings today back. Arrows walk the tasks, Shift+arrows
+ * move one a day, Alt+arrows change its length, and every change can be
+ * undone.
+ */
+export function ProjectTimeline({
+  projects,
+  tasks: initialTasks,
+  people,
+  today,
+  initialZoom = "week",
+  initialCollapsed,
+  initialTaskId = null,
+  onZoomChange,
+  onCollapsedChange,
+  onTaskChange,
+  onTaskCreate,
+  onTaskDelete,
+  className,
+}: ProjectTimelineProps) {
+  const reduce = useReducedMotion();
+  const [tasks, setTasks] = React.useState<TimelineTask[]>(() => [...initialTasks]);
+  const [zoom, setZoom] = React.useState<TimelineZoom>(initialZoom);
+  const [collapsed, setCollapsed] = React.useState<string[]>(() => [...(initialCollapsed ?? [])]);
+  const [selected, setSelected] = React.useState<string | null>(() => (initialTasks.some((t) => t.id === initialTaskId) ? initialTaskId : null));
+  const [owners, setOwners] = React.useState<string[]>([]);
+  const [hover, setHover] = React.useState<number | null>(null);
+  const [toast, setToast] = React.useState<Toast | null>(null);
+  /** Keyboard nudges land at once; undo, folding and knock-on moves glide. */
+  const [instant, setInstant] = React.useState(false);
+  const root = React.useRef<HTMLDivElement>(null);
+  const scroller = React.useRef<HTMLDivElement>(null);
+  const keepCenter = React.useRef<number | null>(null);
+
+  React.useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  /* The span drawn: from a month before the earliest work to well past the latest. Its start never moves, so positions stay put while you edit. */
+  const [origin] = React.useState(() => startOfWeek(startOfMonth(addDays([...initialTasks.map((t) => t.start), today].toSorted()[0] ?? today, -21)), 1));
+  const last = [...tasks.map((t) => t.end), today].toSorted().at(-1) ?? today;
+  const days = Math.max(between(origin, last) + 60, 120);
+  const px = DAY_PX[zoom];
+  const width = days * px;
+  const x = (iso: string) => between(origin, iso) * px;
+  const span = (t: TimelineTask) => (between(t.start, t.end) + 1) * px;
+
+  /* Rows: a project header, then its tasks unless it is folded. */
+  const shown = (t: TimelineTask) => owners.length === 0 || t.milestone || owners.includes(t.owner);
+  const rows: Row[] = projects.flatMap((project) => {
+    const mine = tasks.filter((t) => t.project === project.id && shown(t));
+    return [{ kind: "group", project, tasks: mine } as Row, ...(collapsed.includes(project.id) ? [] : mine.map((task) => ({ kind: "task", task }) as Row))];
+  });
+  const rowOf = new Map(rows.flatMap((r, i) => (r.kind === "task" ? [[r.task.id, i] as const] : [])));
+  const taskRows = rows.flatMap((r) => (r.kind === "task" ? [r.task] : []));
+  const picked = tasks.find((t) => t.id === selected);
+
+  /* Changes and undo. */
+  const say = (text: string, undo?: TimelineTask[]) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo }));
+  /** Tells the host what changed between two versions of the list. */
+  const report = (from: TimelineTask[], to: TimelineTask[]) => {
+    const before = new Map(from.map((t) => [t.id, t]));
+    const kept = new Set(to.map((t) => t.id));
+    for (const t of from) if (!kept.has(t.id)) emit(onTaskDelete, t.id);
+    for (const t of to) {
+      const was = before.get(t.id);
+      if (!was) emit(onTaskCreate, t);
+      else if (was !== t) emit(onTaskChange, t);
+    }
+  };
+  const commit = (next: TimelineTask[], text: string, byKey = false) => {
+    setInstant(byKey);
+    report(tasks, next);
+    setTasks(next);
+    say(text, tasks);
+  };
+  const undo = (back: TimelineTask[]) => {
+    setInstant(false);
+    report(tasks, back);
+    setTasks(back);
+    setToast(null);
+  };
+
+  /** Moves a task by whole days, or stretches its last day; never before the timeline starts or shorter than a day. */
+  const shift = (t: TimelineTask, by: number, edge: "both" | "end") => {
+    const start = edge === "both" ? addDays(t.start, by) : t.start;
+    const end = t.milestone ? start : addDays(t.end, by);
+    if (between(origin, start) < 0 || between(start, end) < 0) return;
+    commit(
+      tasks.map((other) => (other.id === t.id ? { ...other, end, start } : other)),
+      edge === "both" ? `${t.title}: ${short(start)}${t.milestone ? "" : ` to ${short(end)}`}` : `${t.title} now ends ${short(end)}`,
+      true,
+    );
+  };
+
+  /* Scrolling. */
+  const viewport = () => (scroller.current?.clientWidth ?? 0) - LEFT;
+  const scrollToDay = React.useCallback(
+    (iso: string, smooth: boolean) => {
+      const el = scroller.current;
+      if (!el) return;
+      el.scrollTo({ behavior: smooth && !reduce ? "smooth" : "auto", left: Math.max(0, between(origin, iso) * DAY_PX[zoom] - (el.clientWidth - LEFT) * 0.3) });
+    },
+    [origin, reduce, zoom],
+  );
+  /** Brings a task's row and bar into view. */
+  const reveal = (t: TimelineTask) =>
+    requestAnimationFrame(() => {
+      const el = scroller.current;
+      if (!el) return;
+      el.querySelector(`[data-left="${CSS.escape(t.id)}"]`)?.scrollIntoView({ block: "nearest" });
+      const from = x(t.start);
+      const to = from + span(t);
+      if (from < el.scrollLeft + 24 || to > el.scrollLeft + viewport() - 24) el.scrollTo({ behavior: reduce ? "auto" : "smooth", left: Math.max(0, from - viewport() * 0.25) });
+    });
+  /** Attaches the scroller and, the first time, opens on the selected task or today. */
+  const [opening] = React.useState(() => initialTasks.find((t) => t.id === initialTaskId)?.start ?? today);
+  const opened = React.useRef(false);
+  const attach = React.useCallback(
+    (el: HTMLDivElement | null) => {
+      scroller.current = el;
+      if (!el || opened.current) return;
+      opened.current = true;
+      el.scrollLeft = Math.max(0, between(origin, opening) * px - (el.clientWidth - LEFT) * 0.3);
+    },
+    [origin, opening, px],
+  );
+  /* Zooming keeps the day in the middle of the view where it was. */
+  React.useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el || keepCenter.current === null) return;
+    el.scrollLeft = keepCenter.current * px - (el.clientWidth - LEFT) / 2;
+    keepCenter.current = null;
+  }, [px]);
+  const zoomTo = (next: TimelineZoom) => {
+    if (next === zoom) return;
+    const el = scroller.current;
+    if (el) keepCenter.current = (el.scrollLeft + (el.clientWidth - LEFT) / 2) / px;
+    setZoom(next);
+    emit(onZoomChange, next);
+  };
+  const fold = (id: string) => {
+    setInstant(false);
+    const next = collapsed.includes(id) ? collapsed.filter((c) => c !== id) : [...collapsed, id];
+    setCollapsed(next);
+    emit(onCollapsedChange, next);
+    if (picked?.project === id && !collapsed.includes(id)) setSelected(null);
+  };
+  const select = (t: TimelineTask | undefined) => {
+    if (!t) return;
+    setSelected(t.id);
+    reveal(t);
+  };
+
+  const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (isTyping(e.target) || e.defaultPrevented) return;
+    const key = e.key;
+    if ((e.metaKey || e.ctrlKey) && key.toLowerCase() === "z") {
+      if (!toast?.undo) return;
+      e.preventDefault();
+      undo(toast.undo);
+      return;
+    }
+    if (e.metaKey || e.ctrlKey) return;
+    const at = picked ? taskRows.findIndex((t) => t.id === picked.id) : -1;
+    if ((key === "ArrowLeft" || key === "ArrowRight") && picked && (e.shiftKey || e.altKey)) {
+      e.preventDefault();
+      shift(picked, key === "ArrowLeft" ? -1 : 1, e.altKey && !picked.milestone ? "end" : "both");
+      reveal(picked);
+    } else if (key === "ArrowDown" || key === "ArrowUp") {
+      e.preventDefault();
+      select(taskRows[at < 0 ? 0 : Math.max(0, Math.min(taskRows.length - 1, at + (key === "ArrowDown" ? 1 : -1)))]);
+    } else if (key === "ArrowLeft" || key === "ArrowRight") {
+      // Plain arrows step through the work in the order it happens.
+      e.preventDefault();
+      const order = taskRows.toSorted((a, b) => a.start.localeCompare(b.start) || (rowOf.get(a.id) ?? 0) - (rowOf.get(b.id) ?? 0));
+      const i = picked ? order.findIndex((t) => t.id === picked.id) : -1;
+      select(order[i < 0 ? 0 : Math.max(0, Math.min(order.length - 1, i + (key === "ArrowRight" ? 1 : -1)))]);
+    } else if (key === "Escape" && selected) {
+      setSelected(null);
+    } else if (key === "t" || key === "T") {
+      scrollToDay(today, true);
+    } else if (ZOOMS.some((z) => z.key === key)) {
+      zoomTo(ZOOMS.find((z) => z.key === key)?.id ?? zoom);
+    } else if (key === "-" || key === "=" || key === "+") {
+      const i = ZOOMS.findIndex((z) => z.id === zoom);
+      zoomTo(ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, i + (key === "-" ? 1 : -1)))].id);
+    } else return;
+  };
+
+  /* Header ticks for the zoom. */
+  const months = monthsIn(origin, days);
+  const todayX = x(today);
+  const bodyHeight = rows.length * ROW;
+
+  return (
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
+    <div className={cn("relative flex min-h-0 flex-col overflow-hidden rounded-2xl border bg-background outline-none", className)} onKeyDown={onKey} ref={root} tabIndex={-1}>
+      <header className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
+        <h1 className="mr-auto text-balance font-semibold text-lg tracking-tight">Timeline</h1>
+        <Menu>
+          <MenuTrigger render={<Button size="sm" variant={owners.length ? "secondary" : "ghost"} />}>
+            <UsersIcon className="size-3.5" />
+            {owners.length === 0 ? "Everyone" : owners.length === 1 ? owners[0] : plural(owners.length, "person", "people")}
+          </MenuTrigger>
+          <MenuContent className="w-56">
+            <MenuGroup>
+              <MenuGroupLabel>Owner</MenuGroupLabel>
+              {people.map((p) => (
+                <MenuCheckboxItem checked={owners.includes(p)} key={p} onCheckedChange={(on) => setOwners((o) => (on ? [...o, p] : o.filter((name) => name !== p)))} value={p}>
+                  <GradientAvatar name={p} size="xs" variant="initials" />
+                  <span className="flex-1 truncate">{p}</span>
+                  <span className="text-muted-foreground text-xs tabular-nums">{tasks.filter((t) => t.owner === p && !t.milestone && t.status !== "done").length}</span>
+                </MenuCheckboxItem>
+              ))}
+            </MenuGroup>
+            {owners.length > 0 && (
+              <>
+                <MenuSeparator />
+                <MenuItem onSelect={() => setOwners([])}>Show everyone</MenuItem>
+              </>
+            )}
+          </MenuContent>
+        </Menu>
+        <SegmentedControl aria-label="Zoom" onValueChange={(v) => v && zoomTo(v as TimelineZoom)} value={zoom}>
+          {ZOOMS.map((z) => (
+            <SegmentedControlItem key={z.id} size="sm" value={z.id}>
+              {z.label}
+            </SegmentedControlItem>
+          ))}
+        </SegmentedControl>
+        <Button onClick={() => scrollToDay(today, true)} size="sm" variant="outline">
+          Today
+          <Kbd className="max-sm:hidden">T</Kbd>
+        </Button>
+      </header>
+
+      {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- hover only mirrors the row under the pointer across both columns */}
+      <div className="relative min-h-0 flex-1 scroll-pt-13 overflow-auto" onMouseLeave={() => setHover(null)} ref={attach}>
+        <div className="relative" style={{ width: LEFT + width }}>
+          {/* Header: months over days, weeks or months. */}
+          <div className="sticky top-0 z-30 flex border-b bg-background" style={{ height: HEAD }}>
+            <div className="sticky left-0 z-10 flex shrink-0 items-end border-r bg-background px-4 pb-2 text-muted-foreground text-xs" style={{ width: LEFT }}>
+              {plural(taskRows.filter((t) => !t.milestone).length, "task")}
+            </div>
+            <motion.div animate={{ opacity: 1 }} className="relative shrink-0" initial={reduce ? false : { opacity: 0.4 }} key={zoom} style={{ width }} transition={{ duration: duration.fast, ease: ease.out }}>
+              {zoom === "month"
+                ? yearsIn(months).map((y) => (
+                    <span className="absolute top-0 flex h-6 items-center truncate border-l px-2 font-medium text-xs first:border-l-0" key={y.year} style={{ left: x(y.start), width: y.days * px }}>
+                      {y.year}
+                    </span>
+                  ))
+                : months.map((m) => (
+                    <span className="absolute top-0 flex h-6 items-center border-l px-2 font-medium text-xs" key={m.start} style={{ left: x(m.start), width: m.days * px }}>
+                      <span className="sticky left-2 truncate">{monthFmt.format(utc(m.start))}</span>
+                    </span>
+                  ))}
+              {ticks(origin, days, zoom, months).map((tick) => (
+                <span
+                  className={cn(
+                    "absolute bottom-0 flex h-6 items-center font-mono text-2xs tabular-nums",
+                    zoom === "day" ? "justify-center" : "border-l pl-1.5",
+                    tick.weekend ? "text-muted-foreground/60" : "text-muted-foreground",
+                  )}
+                  key={tick.day}
+                  style={{ left: x(tick.day), width: tick.days * px }}
+                >
+                  {tick.day === today && zoom === "day" ? <span className="rounded-sm bg-foreground px-1 text-background">{tick.label}</span> : tick.label}
+                </span>
+              ))}
+              {todayX >= 0 && zoom !== "day" && (
+                <span aria-hidden className="absolute bottom-0 z-1 h-6 w-px bg-foreground" style={{ left: todayX + px / 2 }}>
+                  <span className="absolute top-1 left-1/2 size-1.5 -translate-x-1/2 rounded-full bg-foreground" />
+                </span>
+              )}
+            </motion.div>
+          </div>
+
+          <div className="flex">
+            {/* Task names. */}
+            <div className="sticky left-0 z-20 shrink-0 border-r bg-background" style={{ width: LEFT }}>
+              {rows.map((row, i) =>
+                row.kind === "group" ? (
+                  <GroupCell
+                    collapsed={collapsed.includes(row.project.id)}
+                    hovered={hover === i}
+                    key={`g-${row.project.id}`}
+                    onHover={() => setHover(i)}
+                    onToggle={() => fold(row.project.id)}
+                    project={row.project}
+                    tasks={row.tasks}
+                  />
+                ) : (
+                  <TaskCell hovered={hover === i} key={row.task.id} onHover={() => setHover(i)} onPick={() => select(row.task)} selected={row.task.id === selected} task={row.task} />
+                ),
+              )}
+            </div>
+
+            {/* Bars. */}
+            <motion.div animate={{ opacity: 1 }} className="relative shrink-0" initial={reduce ? false : { opacity: 0.4 }} key={zoom} style={{ height: bodyHeight, width }} transition={{ duration: duration.fast, ease: ease.out }}>
+              <Grid days={days} months={months} origin={origin} px={px} zoom={zoom} />
+              {rows.map((row, i) => (
+                // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- mirrors hover to the name column
+                <div
+                  className={cn("absolute inset-x-0 border-b border-border/50", row.kind === "group" && "bg-muted/40", hover === i && "bg-accent/40")}
+                  key={row.kind === "group" ? `g-${row.project.id}` : row.task.id}
+                  onMouseEnter={() => setHover(i)}
+                  style={{ height: ROW, top: i * ROW }}
+                />
+              ))}
+              {todayX >= 0 && <span aria-hidden className="pointer-events-none absolute inset-y-0 z-10 w-px bg-foreground/60" style={{ left: todayX + px / 2 }} />}
+              {rows.map((row, i) =>
+                row.kind === "group" ? (
+                  <Summary collapsed={collapsed.includes(row.project.id)} key={`s-${row.project.id}`} px={px} tasks={row.tasks} top={i * ROW} x={x} />
+                ) : null,
+              )}
+              {tasks
+                .filter((t) => rowOf.has(t.id))
+                .toSorted((a, b) => a.id.localeCompare(b.id))
+                .map((t) => (
+                  <Bar
+                    key={t.id}
+                    left={x(t.start)}
+                    onPick={() => setSelected(t.id)}
+                    px={px}
+                    instant={Boolean(reduce) || instant}
+                    selected={t.id === selected}
+                    task={t}
+                    top={(rowOf.get(t.id) ?? 0) * ROW}
+                    width={span(t)}
+                  />
+                ))}
+            </motion.div>
+          </div>
+        </div>
+      </div>
+
+      {projects.length === 0 ? (
+        <Empty className="absolute inset-x-0 top-1/3">No projects yet</Empty>
+      ) : (
+        owners.length > 0 &&
+        taskRows.every((t) => t.milestone) &&
+        collapsed.length < projects.length && (
+          <Empty className="absolute inset-x-0 top-1/3">
+            Nothing planned for {owners.length === 1 ? owners[0] : "them"}
+            <Button onClick={() => setOwners([])} size="sm" variant="outline">
+              Show everyone
+            </Button>
+          </Empty>
+        )
+      )}
+
+      <footer className="flex items-center gap-3 border-t px-4 py-2 text-muted-foreground text-xs max-sm:hidden">
+        <span className="flex items-center gap-1">
+          <Kbd>↑</Kbd>
+          <Kbd>↓</Kbd>
+        </span>
+        <span className="flex items-center gap-1">
+          <Kbd>⇧</Kbd>
+          <Kbd>←</Kbd>
+          <Kbd>→</Kbd> Move
+        </span>
+        <span className="flex items-center gap-1">
+          <Kbd>⌥</Kbd>
+          <Kbd>←</Kbd>
+          <Kbd>→</Kbd> Length
+        </span>
+        <span className="flex items-center gap-1">
+          <Kbd>1</Kbd>
+          <Kbd>2</Kbd>
+          <Kbd>3</Kbd> Zoom
+        </span>
+      </footer>
+
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            animate={{ opacity: 1, y: 0 }}
+            className="absolute bottom-12 left-1/2 z-40 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md max-sm:bottom-3"
+            exit={{ opacity: 0, transition: { duration: duration.fast }, y: 6 }}
+            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6 }}
+            key={toast.id}
+            role="status"
+            transition={{ duration: duration.base, ease: ease.out }}
+          >
+            <span className="max-w-80 truncate">{toast.text}</span>
+            {toast.undo && (
+              <button
+                className="focus-ring flex shrink-0 items-center gap-1.5 rounded font-medium text-primary hover:underline"
+                onClick={() => {
+                  if (toast.undo) undo(toast.undo);
+                }}
+                type="button"
+              >
+                Undo <Kbd className="max-sm:hidden">⌘Z</Kbd>
+              </button>
+            )}
+            <button aria-label="Dismiss" className="focus-ring shrink-0 rounded text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
+              <XIcon className="size-3" variant="stroke" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function Empty({ className, children }: { className?: string; children: React.ReactNode }) {
+  return <div className={cn("pointer-events-none z-30 flex flex-col items-center gap-3 text-muted-foreground text-sm [&>*]:pointer-events-auto", className)}>{children}</div>;
+}
+
+/* ------------------------------------------------------------------ */
+/* Calendar math                                                       */
+/* ------------------------------------------------------------------ */
+
+type Month = { start: string; days: number };
+
+/** Every month the span touches, clipped to it. */
+function monthsIn(origin: string, days: number): Month[] {
+  const out: Month[] = [];
+  const end = addDays(origin, days);
+  let at = origin;
+  while (between(at, end) > 0) {
+    const next = startOfMonth(addDays(startOfMonth(at), 32));
+    out.push({ days: Math.min(between(at, next), between(at, end)), start: at });
+    at = next;
+  }
+  return out;
+}
+
+/** Months folded into years, for the month zoom's top band. */
+function yearsIn(months: Month[]) {
+  const out: { year: string; start: string; days: number }[] = [];
+  for (const m of months) {
+    const year = m.start.slice(0, 4);
+    const prev = out.at(-1);
+    if (prev?.year === year) prev.days += m.days;
+    else out.push({ days: m.days, start: m.start, year });
+  }
+  return out;
+}
+
+/** The second band: every day, every Monday, or every month. */
+function ticks(origin: string, days: number, zoom: TimelineZoom, months: Month[]) {
+  if (zoom === "month") return months.map((m) => ({ day: m.start, days: m.days, label: monthShort.format(utc(m.start)), weekend: false }));
+  if (zoom === "week") {
+    const out: { day: string; days: number; label: string; weekend: boolean }[] = [];
+    for (let at = startOfWeek(origin, 1); between(at, addDays(origin, days)) > 0; at = addDays(at, 7)) {
+      if (between(origin, at) >= 0) out.push({ day: at, days: 7, label: String(Number(at.slice(8))), weekend: false });
+    }
+    return out;
+  }
+  return Array.from({ length: days }, (_, i) => {
+    const day = addDays(origin, i);
+    const wd = weekday(day);
+    return { day, days: 1, label: String(Number(day.slice(8))), weekend: wd === 0 || wd === 6 };
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Pieces                                                              */
+/* ------------------------------------------------------------------ */
+
+/** Weekend shading and column lines under the bars. */
+function Grid({ origin, days, px, zoom, months }: { origin: string; days: number; px: number; zoom: TimelineZoom; months: Month[] }) {
+  const at = (iso: string) => between(origin, iso) * px;
+  if (zoom === "month") return months.map((m) => <span aria-hidden className="absolute inset-y-0 w-px bg-border/60" key={m.start} style={{ left: at(m.start) }} />);
+  const out: React.ReactNode[] = [];
+  for (let i = 0; i < days; i++) {
+    const day = addDays(origin, i);
+    const wd = weekday(day);
+    if (wd === 6) out.push(<span aria-hidden className="absolute inset-y-0 bg-muted/50" key={`w-${day}`} style={{ left: at(day), width: px * 2 }} />);
+    if (zoom === "day" || wd === 1) out.push(<span aria-hidden className={cn("absolute inset-y-0 w-px", wd === 1 ? "bg-border/70" : "bg-border/30")} key={`l-${day}`} style={{ left: at(day) }} />);
+  }
+  return out;
+}
+
+function GroupCell({ project, tasks, collapsed, hovered, onToggle, onHover }: { project: TimelineProject; tasks: TimelineTask[]; collapsed: boolean; hovered: boolean; onToggle: () => void; onHover: () => void }) {
+  const work = tasks.filter((t) => !t.milestone);
+  const done = work.filter((t) => t.status === "done").length;
+  const progress = work.length ? work.reduce((n, t) => n + t.progress, 0) / work.length : 0;
+  return (
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- hover only mirrors the row across both columns
+    <div className={cn("border-b border-border/50 bg-muted/40", hovered && "bg-accent/60")} onMouseEnter={onHover} style={{ height: ROW }}>
+      <button aria-expanded={!collapsed} className="focus-ring flex size-full items-center gap-2 px-3 text-left" onClick={onToggle} type="button">
+        <ChevronRightIcon className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform duration-(--duration-fast) ease-out", !collapsed && "rotate-90")} variant="stroke" />
+        <span className="min-w-0 flex-1 truncate font-medium text-sm" title={project.location ? `${project.name} · ${project.location}` : project.name}>
+          {project.name}
+        </span>
+        <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground text-xs tabular-nums">
+          <span aria-hidden className="h-1 w-8 overflow-hidden rounded-full bg-foreground/10">
+            <span className="block h-full rounded-full bg-foreground/50" style={{ width: `${progress}%` }} />
+          </span>
+          {done}/{work.length}
+        </span>
+      </button>
+    </div>
+  );
+}
+
+function TaskCell({ task, selected, hovered, onPick, onHover }: { task: TimelineTask; selected: boolean; hovered: boolean; onPick: () => void; onHover: () => void }) {
+  const status = TIMELINE_STATUSES[task.status];
+  return (
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- hover only mirrors the row across both columns
+    <div className={cn("relative border-b border-border/50", hovered && "bg-accent/40", selected && "bg-primary/8")} data-left={task.id} onMouseEnter={onHover} style={{ height: ROW }}>
+      {selected && <span aria-hidden className="absolute inset-y-1 left-0 w-0.5 rounded-full bg-primary" />}
+      <button aria-pressed={selected} className="focus-ring flex size-full items-center gap-2 pr-3 pl-8 text-left" onClick={onPick} type="button">
+        {task.milestone ? (
+          <span aria-label="Milestone" className={cn("mx-0.5 size-2.5 shrink-0 rotate-45 rounded-[2px]", task.status === "done" ? "bg-foreground/60" : "border-[1.5px] border-foreground/60")} role="img" />
+        ) : (
+          <status.Icon aria-label={status.label} className={cn("size-3.5 shrink-0", status.tone)} />
+        )}
+        <span className={cn("min-w-0 flex-1 truncate text-sm", task.status === "done" && "text-muted-foreground")} title={task.title}>
+          {task.title}
+        </span>
+        {!task.milestone && <GradientAvatar name={task.owner} size="sm" title={task.owner} variant="initials" />}
+      </button>
+    </div>
+  );
+}
+
+/** A project's span on its header row; folded, every task as a thin mark in one line. */
+function Summary({ tasks, collapsed, top, x, px }: { tasks: TimelineTask[]; collapsed: boolean; top: number; x: (iso: string) => number; px: number }) {
+  if (tasks.length === 0) return null;
+  const start = tasks.map((t) => t.start).toSorted()[0];
+  const end = tasks.map((t) => t.end).toSorted().at(-1) ?? start;
+  const work = tasks.filter((t) => !t.milestone);
+  const progress = work.length ? work.reduce((n, t) => n + t.progress, 0) / work.length : 0;
+  const left = x(start);
+  const width = (between(start, end) + 1) * px;
+  return (
+    <div aria-hidden className="pointer-events-none absolute" style={{ height: ROW, left, top, width }}>
+      {collapsed ? (
+        tasks.map((t) =>
+          t.milestone ? (
+            <span className="absolute top-1/2 size-2 -translate-y-1/2 rotate-45 rounded-[1px] bg-foreground/50" key={t.id} style={{ left: x(t.start) - left + px / 2 - 4 }} />
+          ) : (
+            <span className={cn("absolute top-1/2 h-2 -translate-y-1/2 rounded-full", t.status === "done" ? "bg-foreground/15" : "bg-foreground/30")} key={t.id} style={{ left: x(t.start) - left, width: Math.max(3, (between(t.start, t.end) + 1) * px - 1) }} />
+          ),
+        )
+      ) : (
+        <span className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-foreground/12">
+          <span className="block h-full bg-foreground/35" style={{ width: `${progress}%` }} />
+        </span>
+      )}
+    </div>
+  );
+}
+
+interface BarProps {
+  task: TimelineTask;
+  left: number;
+  width: number;
+  top: number;
+  px: number;
+  selected: boolean;
+  /** Land without gliding: keyboard nudges, drags and reduced motion. */
+  instant: boolean;
+  onPick: () => void;
+}
+
+/** One task as a bar, or a milestone as a diamond. */
+function Bar({ task, left, width, top, px, selected, instant, onPick }: BarProps) {
+  const label = `${task.title}, ${task.owner}, ${short(task.start)}${task.milestone ? "" : ` to ${short(task.end)}`}, ${TIMELINE_STATUSES[task.status].label}`;
+  // Position glides on transform; length always lands at once, so nothing animates layout.
+  const move = instant ? { duration: 0 } : { default: spring.snappy, width: { duration: 0 } };
+  if (task.milestone) {
+    return (
+      <motion.div animate={{ x: left + px / 2 - 7, y: top }} className="absolute top-0 left-0 flex items-center gap-2" initial={false} style={{ height: ROW }} transition={move}>
+        <button
+          aria-label={label}
+          aria-pressed={selected}
+          className={cn(
+            "focus-ring size-3.5 rotate-45 rounded-[3px] transition-[background-color,box-shadow] duration-(--duration-fast)",
+            selected ? "bg-primary ring-4 ring-primary/20" : task.status === "done" ? "bg-foreground" : "border-2 border-foreground bg-background hover:bg-foreground/20",
+          )}
+          onClick={onPick}
+          type="button"
+        />
+        <span className={cn("pointer-events-none whitespace-nowrap text-xs", selected ? "font-medium text-foreground" : "text-muted-foreground")}>{task.title}</span>
+      </motion.div>
+    );
+  }
+  const inside = width >= LABEL_MIN;
+  return (
+    <motion.div animate={{ width: Math.max(width - 2, 4), x: left + 1, y: top + 6 }} className="group absolute top-0 left-0" initial={false} style={{ height: ROW - 12 }} transition={move}>
+      <button
+        aria-label={label}
+        aria-pressed={selected}
+        className={cn(
+          "focus-ring relative flex size-full items-center gap-1.5 overflow-hidden rounded-md border px-1.5 text-left text-xs transition-[background-color,border-color,box-shadow] duration-(--duration-fast)",
+          selected ? "border-primary bg-primary/12 shadow-sm ring-2 ring-primary/25" : "border-foreground/15 bg-foreground/[0.06] hover:border-foreground/30 hover:bg-foreground/10",
+          task.status === "done" && !selected && "border-foreground/10 bg-foreground/[0.03] text-muted-foreground",
+        )}
+        onClick={onPick}
+        type="button"
+      >
+        <span aria-hidden className={cn("absolute inset-y-0 left-0", selected ? "bg-primary/18" : "bg-foreground/[0.07]")} style={{ width: `${task.progress}%` }} />
+        {task.status === "blocked" && <span aria-hidden className="relative size-1.5 shrink-0 rounded-full bg-destructive" />}
+        {inside && (
+          <>
+            <GradientAvatar className="relative" name={task.owner} size="xs" variant="initials" />
+            <span className="relative min-w-0 truncate">{task.title}</span>
+          </>
+        )}
+      </button>
+      {!inside && <span className={cn("pointer-events-none absolute top-1/2 left-full ml-2 -translate-y-1/2 whitespace-nowrap text-xs", selected ? "font-medium" : "text-muted-foreground")}>{task.title}</span>}
+    </motion.div>
+  );
+}

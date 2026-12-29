@@ -33,7 +33,7 @@ export function KpiStrip({ items, className }: { items: Kpi[]; className?: strin
         {items.map((item) => (
           <Stat className="@container gap-3 p-4" key={item.label}>
             <StatLabel>{item.label}</StatLabel>
-            <div className="flex items-end justify-between gap-4">
+            <div className="flex items-end justify-between gap-3">
               <div className="grid min-w-0 gap-1">
                 <StatValue>
                   <NumberTicker options={item.format} value={item.value} />
@@ -41,7 +41,7 @@ export function KpiStrip({ items, className }: { items: Kpi[]; className?: strin
                 <StatHint tone={item.tone}>{item.hint}</StatHint>
               </div>
               {item.trend && (
-                <div className="w-20 shrink-0 @max-[13rem]:hidden">
+                <div className="w-20 shrink-0 @max-[12rem]:hidden">
                   <AreaSparkline data={item.trend.map((value, index) => ({ index, value }))} dataKey="value" height={32} />
                 </div>
               )}

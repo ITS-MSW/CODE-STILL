@@ -3,6 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Button } from "@/components/base/button";
+import { DatePicker } from "@/components/base/date-picker";
 import { ContentSwap } from "@/components/base/content-swap";
 import { FileIcon } from "@/components/base/file-icon";
 import { FileDropZone, FileTrigger } from "@/components/base/file-trigger";
@@ -41,6 +42,7 @@ import { Menu, MenuCheckboxItem, MenuContent, MenuItem, MenuItemIcon, MenuSepara
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/base/popover";
 import { StatusDot, type StatusTone } from "@/components/base/status-pill";
 import { Tag } from "@/components/base/tag";
+import { TimePicker } from "@/components/base/time-picker";
 import { TagInput } from "@/components/base/tag-input";
 import { useControllableState } from "@/hooks/use-controllable-state";
 import { duration, ease } from "@/lib/motion";
@@ -176,6 +178,8 @@ export interface MailClientProps {
   onOpenRecord?: (record: MailRecord) => void;
   /** A message went out, once its undo window closed. A new message starts a conversation under Sent. */
   onSend?: (send: MailSend) => void;
+  /** A draft was set to go out by itself at `at`, or taken off the schedule (`null`). The host sends it then. */
+  onSchedule?: (threadId: string, draft: MailDraft, at: string | null) => void;
   /** A draft was kept (the composer closed with something in it) or thrown away (`null`). */
   onDraftChange?: (threadId: string, draft: MailDraft | null) => void;
   /** Seconds a sent message waits, with Undo, before it goes. 0 sends at once. Defaults to 5. */
@@ -227,6 +231,22 @@ export function mailTime(at: string, now: string) {
   return a.y === n.y ? `${MONTHS[a.m - 1]} ${a.d}` : `${MONTHS[a.m - 1]} ${a.d}, ${a.y}`;
 }
 
+const isoDay = (day: number) => new Date(day * 86_400_000).toISOString().slice(0, 10);
+
+/** Ready times to send later from `now`: later today when there is room, tomorrow morning and afternoon, and next Monday. */
+export function mailLaterPicks(now: string) {
+  const n = parts(now);
+  const weekday = new Date(n.day * 86_400_000).getUTCDay();
+  const monday = n.day + ((8 - weekday) % 7 || 7);
+  const picks = [
+    { at: `${isoDay(n.day + 1)}T09:00`, label: "Tomorrow morning" },
+    { at: `${isoDay(n.day + 1)}T14:00`, label: "Tomorrow afternoon" },
+    { at: `${isoDay(monday)}T09:00`, label: "Monday morning" },
+  ];
+  if (n.time < "15:00") picks.unshift({ at: `${isoDay(n.day)}T${String(Number(n.time.slice(0, 2)) + 3).padStart(2, "0")}:00`, label: "Later today" });
+  return picks.filter((p, i) => picks.findIndex((x) => x.at === p.at) === i).slice(0, 3);
+}
+
 /** "Tue, Dec 29, 09:12". */
 export function mailDateTime(at: string) {
   const a = parts(at);
@@ -234,7 +254,7 @@ export function mailDateTime(at: string) {
 }
 
 const fileSize = (bytes: number) => (bytes < 1000 ? `${bytes} B` : bytes < 1_000_000 ? `${Math.round(bytes / 1000)} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`);
-const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName));
+const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName) || Boolean(el.closest("[role=menu], [role=dialog], [role=listbox]")));
 const firstName = (name: string) => name.split(" ")[0] ?? name;
 const lastAt = (t: MailThread) => t.messages.at(-1)?.at ?? t.scheduledFor ?? "9999";
 
@@ -311,6 +331,7 @@ export function MailClient({
   onRead,
   onOpenRecord,
   onSend,
+  onSchedule,
   onDraftChange,
   undoSendSeconds = 5,
   incoming,
@@ -372,7 +393,7 @@ export function MailClient({
       return `${t.subject} ${people} ${t.record?.label ?? ""} ${t.messages.map((m) => m.body).join(" ")} ${t.draft?.body ?? ""}`.toLowerCase().includes(q);
     })
     .toSorted((a, b) => lastAt(b).localeCompare(lastAt(a)));
-  const open = shown.find((t) => t.id === openId) ?? items.find((t) => t.id === openId && inMailFolder(t, folder)) ?? null;
+  const open = shown.find((t) => t.id === openId) ?? items.find((t) => t.id === openId && (inMailFolder(t, folder) || compose?.threadId === t.id)) ?? null;
   const index = shown.findIndex((t) => t.id === open?.id);
 
   const counts: Partial<Record<MailFolder, number>> = {
@@ -505,6 +526,10 @@ export function MailClient({
   };
 
   const startReply = (t: MailThread, mode: Exclude<MailDraftMode, "new">) => {
+    if (t.scheduledFor) {
+      unschedule(t, true);
+      return;
+    }
     if (compose?.threadId === t.id) {
       if (compose.draft.mode !== mode) changeMode(mode);
       return;
@@ -552,7 +577,7 @@ export function MailClient({
     if (had)
       update(s.threadId, {
         draft: undefined,
-        folder: had.folder === "drafts" || had.folder === "trash" ? "sent" : had.folder,
+        folder: had.folder === "drafts" || had.folder === "scheduled" || had.folder === "trash" ? "sent" : had.folder,
         messages: [...had.messages, s.message],
         scheduledFor: undefined,
         subject: had.messages.length ? had.subject : s.draft.subject,
@@ -561,26 +586,69 @@ export function MailClient({
     onSend?.({ draft: s.draft, message: s.message, threadId: s.threadId });
   }
 
-  const send = () => {
-    if (!compose) return;
+  const send = (c: Compose | null = compose) => {
+    if (!c) return;
     if (sending) commit(sending);
     const message: MailMessage = {
       at: now,
-      attachments: compose.draft.attachments.length ? compose.draft.attachments : undefined,
-      body: compose.draft.body.trim(),
+      attachments: c.draft.attachments.length ? c.draft.attachments : undefined,
+      body: c.draft.body.trim(),
       by: me,
-      cc: compose.draft.cc.length ? compose.draft.cc : undefined,
+      cc: c.draft.cc.length ? c.draft.cc : undefined,
       from: mailbox,
-      id: `${compose.threadId}-m${Date.now()}`,
-      to: compose.draft.to,
+      id: `${c.threadId}-m${Date.now()}`,
+      to: c.draft.to,
     };
-    setCompose(null);
+    if (compose?.threadId === c.threadId) setCompose(null);
     focusRoot();
-    if (undoSendSeconds <= 0) commit({ ...compose, message });
+    if (undoSendSeconds <= 0) commit({ ...c, message });
     else {
-      setSending({ ...compose, message });
+      setSending({ ...c, message });
       setLeft(undoSendSeconds);
     }
+  };
+
+  /** Sets the composer's draft to go out by itself, with Undo. */
+  const schedule = (at: string) => {
+    if (!compose) return;
+    const c = compose;
+    const had = items.find((t) => t.id === c.threadId);
+    setCompose(null);
+    if (had) update(c.threadId, { draft: c.draft, scheduledFor: at, subject: had.messages.length ? had.subject : c.draft.subject });
+    else setItems((all) => [{ draft: c.draft, folder: "scheduled", id: c.threadId, messages: [], scheduledFor: at, subject: c.draft.subject }, ...all]);
+    onSchedule?.(c.threadId, c.draft, at);
+    focusRoot();
+    setToast({
+      id: Date.now(),
+      text: `Sends ${mailDateTime(at)}`,
+      undo: () => {
+        if (had) setItems((all) => all.map((t) => (t.id === had.id ? had : t)));
+        else setItems((all) => all.filter((t) => t.id !== c.threadId));
+        onSchedule?.(c.threadId, c.draft, null);
+        setCompose(c);
+      },
+    });
+  };
+
+  /** Takes a conversation's draft off the schedule, back to Drafts, and opens it when `edit`. */
+  const unschedule = (t: MailThread, edit: boolean) => {
+    if (!t.draft) return;
+    const draft = t.draft;
+    update(t.id, { folder: t.folder === "scheduled" ? "drafts" : t.folder, scheduledFor: undefined });
+    onSchedule?.(t.id, draft, null);
+    if (edit) {
+      if (compose) keep(compose);
+      setCompose({ draft, floating: false, fresh: false, threadId: t.id });
+      return;
+    }
+    setToast({
+      id: Date.now(),
+      text: "Moved to Drafts",
+      undo: () => {
+        update(t.id, { folder: t.folder, scheduledFor: t.scheduledFor });
+        onSchedule?.(t.id, draft, t.scheduledFor ?? null);
+      },
+    });
   };
 
   const undoSend = () => {
@@ -846,7 +914,10 @@ export function MailClient({
                 onLabel={(id, on) => relabel(open, id, on)}
                 onOpenRecord={onOpenRecord}
                 onStar={() => star(open)}
+                now={now}
                 onReply={(mode) => startReply(open, mode)}
+                onSendNow={() => open.draft && send({ draft: open.draft, floating: false, fresh: false, threadId: open.id })}
+                onUnschedule={(edit) => unschedule(open, edit)}
                 onToggleRead={() => toggleRead(open)}
                 pending={sending?.threadId === open.id ? sending.message : undefined}
                 query={query}
@@ -861,8 +932,9 @@ export function MailClient({
                       onChange={(draft) => setCompose({ ...compose, draft })}
                       onClose={closeCompose}
                       onDiscard={discard}
+                      extra={<SendLater now={now} onSchedule={schedule} ready={canSend(compose.draft)} />}
                       onMode={changeMode}
-                      onSend={send}
+                      onSend={() => send()}
                       snippets={snippets}
                     />
                   ) : null
@@ -894,12 +966,13 @@ export function MailClient({
               canSwitch={false}
               contacts={contacts}
               draft={compose.draft}
+              extra={<SendLater now={now} onSchedule={schedule} ready={canSend(compose.draft)} />}
               floating
               onChange={(draft) => setCompose({ ...compose, draft })}
               onClose={closeCompose}
               onDiscard={discard}
               onMode={changeMode}
-              onSend={send}
+              onSend={() => send()}
               snippets={snippets}
             />
           </motion.div>
@@ -1052,7 +1125,10 @@ function ThreadRow({ thread: t, active, fresh, folder, labelById, mailbox, me, n
         {sending ? (
           <span className="shrink-0 font-medium text-primary text-xs">Sending</span>
         ) : (
-          t.draft && folder !== "drafts" && folder !== "scheduled" && <span className="shrink-0 font-medium text-destructive-foreground text-xs">Draft</span>
+          t.draft &&
+          folder !== "drafts" &&
+          folder !== "scheduled" &&
+          (t.scheduledFor ? <span className="shrink-0 font-medium text-primary text-xs">Scheduled</span> : <span className="shrink-0 font-medium text-destructive-foreground text-xs">Draft</span>)
         )}
         <span className="truncate">
           <Highlight query={query} text={t.subject || "No subject"} />
@@ -1098,6 +1174,9 @@ interface ThreadViewProps {
   onLabel: (id: string, on: boolean) => void;
   onExpand: (ids: string[]) => void;
   onReply: (mode: Exclude<MailDraftMode, "new">) => void;
+  onSendNow: () => void;
+  onUnschedule: (edit: boolean) => void;
+  now: string;
   onOpenRecord?: (record: MailRecord) => void;
   /** The composer, when a reply to this conversation is being written. */
   writing: React.ReactNode;
@@ -1105,7 +1184,7 @@ interface ThreadViewProps {
   pending?: MailMessage;
 }
 
-function ThreadView({ thread: t, expanded, labels, labelById, mailbox, me, team, query, writing, pending, onBack, onArchive, onDelete, onStar, onToggleRead, onAssign, onLabel, onExpand, onReply, onOpenRecord }: ThreadViewProps) {
+function ThreadView({ thread: t, expanded, labels, labelById, mailbox, me, team, query, writing, pending, now, onBack, onArchive, onDelete, onStar, onToggleRead, onAssign, onLabel, onExpand, onReply, onSendNow, onUnschedule, onOpenRecord }: ThreadViewProps) {
   const sender = (m: MailMessage) => (m.from.email === mailbox.email ? (m.by === me ? "You" : (m.by ?? mailbox.name)) : m.from.name);
   const everyone = [...new Set(t.messages.flatMap((m) => [m.from, ...m.to, ...(m.cc ?? [])]).map((p) => (p.email === mailbox.email ? mailbox.name : p.name)))];
   const tags = (t.labels ?? []).map((id) => labelById.get(id)).filter((l): l is MailLabel => Boolean(l));
@@ -1297,7 +1376,29 @@ function ThreadView({ thread: t, expanded, labels, labelById, mailbox, me, team,
           <div className="scroll-mb-4" ref={toComposer}>
             {writing}
           </div>
-        ) : pending ? null : t.draft ? (
+        ) : pending ? null : t.draft && t.scheduledFor ? (
+          <div className="flex flex-col gap-2 rounded-xl border border-primary/30 border-dashed bg-primary/4 px-4 py-3">
+            <span className="flex flex-wrap items-center gap-2 text-xs">
+              <ClockIcon className="size-3.5 text-primary" />
+              <span className="font-medium text-primary tabular-nums">Sends {mailDateTime(t.scheduledFor)}</span>
+              <span className="truncate text-muted-foreground">{t.draft.to.length ? `To ${t.draft.to.map((p) => p.name).join(", ")}` : "No recipients"}</span>
+            </span>
+            {t.messages.length === 0 && <span className="font-medium text-sm">{t.draft.subject || "No subject"}</span>}
+            <p className="line-clamp-4 whitespace-pre-line text-pretty text-muted-foreground text-sm">{t.draft.body}</p>
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              <Button onClick={onSendNow} size="sm" variant="outline">
+                <SendIcon /> Send now
+              </Button>
+              <Button onClick={() => onUnschedule(true)} size="sm" variant="ghost">
+                <PencilIcon /> Edit
+              </Button>
+              <Button onClick={() => onUnschedule(false)} size="sm" variant="ghost">
+                <XIcon variant="stroke" /> Don't send
+              </Button>
+              {t.scheduledFor < now && <span className="ml-auto self-center text-warning-foreground text-xs">Past due</span>}
+            </div>
+          </div>
+        ) : t.draft ? (
           <button
             className="focus-ring group flex flex-col gap-1 rounded-xl border border-dashed bg-card px-4 py-3 text-left transition-colors hover:border-border-strong"
             onClick={() => onReply(t.draft?.mode === "new" || !t.draft ? "reply" : t.draft.mode)}
@@ -1342,6 +1443,9 @@ const MODE_LABEL: Record<MailDraftMode, string> = { forward: "Forward", new: "Ne
 // Keyline has Reply, Reply all and Forward glyphs; until icons.tsx exports them, the closest ones stand in.
 const MODE_ICON: Record<MailDraftMode, typeof InboxIcon> = { forward: ShareIcon, new: PencilIcon, reply: Undo2Icon, replyAll: UsersIcon };
 
+/** Whether a draft can go: someone to send it to, every address well formed, and something said. */
+const canSend = (d: MailDraft) => d.to.length > 0 && [...d.to, ...d.cc].every((p) => EMAIL.test(p.email)) && Boolean(d.body.trim());
+
 /** Whether a draft holds anything worth keeping. */
 const hasContent = (d: MailDraft) => Boolean(d.body.trim() || d.attachments.length || (d.mode === "new" && (d.subject.trim() || d.to.length)));
 
@@ -1385,7 +1489,7 @@ function Composer({ draft, contacts, snippets, canSwitch, floating, onChange, on
   const fromTag = (tag: string): MailPerson => contacts.find((p) => p.name === tag) ?? byEmail.get(tag.toLowerCase()) ?? { email: tag, name: tag };
   const validate = (tag: string) => (contacts.some((p) => p.name === tag) || EMAIL.test(tag) ? undefined : "Not an email address");
   const bad = [...draft.to, ...draft.cc].some((p) => !EMAIL.test(p.email));
-  const ready = draft.to.length > 0 && !bad && Boolean(draft.body.trim());
+  const ready = canSend(draft);
   const suggestions = contacts.filter((p) => !draft.to.some((x) => x.email === p.email)).slice(0, 4);
 
   const set = (patch: Partial<MailDraft>) => onChange({ ...draft, ...patch });
@@ -1639,6 +1743,49 @@ function SnippetPicker({ snippets, open, onOpenChange, onPick }: { snippets: Mai
           ))}
           {list.length === 0 && <li className="px-2.5 py-3 text-center text-muted-foreground text-xs">No templates</li>}
         </ul>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** Picks when a draft goes out by itself: a ready time, or any day and time from now on. */
+function SendLater({ now, ready, onSchedule }: { now: string; ready: boolean; onSchedule: (at: string) => void }) {
+  const picks = mailLaterPicks(now);
+  const today = now.slice(0, 10);
+  const [open, setOpen] = React.useState(false);
+  const [day, setDay] = React.useState<string | null>(() => isoDay(parts(now).day + 1));
+  const [time, setTime] = React.useState<string | null>("09:00");
+  const at = day && time ? `${day}T${time}` : null;
+  const later = Boolean(at && at > now);
+  const go = (when: string) => {
+    setOpen(false);
+    onSchedule(when);
+  };
+  return (
+    <Popover onOpenChange={setOpen} open={open}>
+      <PopoverTrigger render={<Button aria-label="Send later" disabled={!ready} size="icon-sm" title="Send later" variant="ghost" />}>
+        <ClockIcon />
+      </PopoverTrigger>
+      <PopoverContent align="end" className="flex w-80 flex-col gap-1 p-1.5" side="top">
+        <ul aria-label="Send at" className="flex flex-col">
+          {picks.map((p) => (
+            <li key={p.at}>
+              <button className="focus-ring flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-sm transition-colors duration-75 hover:bg-accent" onClick={() => go(p.at)} type="button">
+                {p.label}
+                <span className="ml-auto text-muted-foreground text-xs tabular-nums">{mailDateTime(p.at)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className="flex flex-col gap-2 border-t px-1 pt-2 pb-1">
+          <div className="flex gap-2">
+            <DatePicker aria-label="Day" className="min-w-0 flex-1" clearable={false} min={today} onValueChange={setDay} quickPicks={false} today={today} value={day} weekStartsOn={1} />
+            <TimePicker aria-label="Time" className="w-28" clearable={false} hourCycle={24} invalid={Boolean(at) && !later} onValueChange={setTime} step={15} value={time} />
+          </div>
+          <Button disabled={!at || !later} onClick={() => at && go(at)} size="sm" variant="secondary">
+            {at && later ? `Send ${mailDateTime(at)}` : "Pick a time from now on"}
+          </Button>
+        </div>
       </PopoverContent>
     </Popover>
   );

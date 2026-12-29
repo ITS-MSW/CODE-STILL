@@ -5,6 +5,7 @@ import * as React from "react";
 import { Button } from "@/components/base/button";
 import { ContentSwap } from "@/components/base/content-swap";
 import { FileIcon } from "@/components/base/file-icon";
+import { FileDropZone, FileTrigger } from "@/components/base/file-trigger";
 import { FilterChips } from "@/components/base/filter-chips";
 import { AvatarStack, GradientAvatar } from "@/components/base/gradient-avatar";
 import { Highlight } from "@/components/base/highlight";
@@ -24,18 +25,23 @@ import {
   ScrollTextIcon,
   SearchIcon,
   SendIcon,
+  ShareIcon,
   StarIcon,
   TagIcon,
   TelescopeIcon,
   Trash2Icon,
   Undo2Icon,
   UserIcon,
+  UsersIcon,
   XIcon,
 } from "@/components/base/icons";
+import { Input } from "@/components/base/input";
 import { Kbd } from "@/components/base/kbd";
 import { Menu, MenuCheckboxItem, MenuContent, MenuItem, MenuItemIcon, MenuSeparator, MenuTrigger } from "@/components/base/menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/base/popover";
 import { StatusDot, type StatusTone } from "@/components/base/status-pill";
 import { Tag } from "@/components/base/tag";
+import { TagInput } from "@/components/base/tag-input";
 import { useControllableState } from "@/hooks/use-controllable-state";
 import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -56,6 +62,8 @@ export interface MailAttachment {
   name: string;
   /** Size in bytes. */
   size: number;
+  /** The file itself, for attachments added in the composer, so the host can upload it. */
+  file?: File;
 }
 
 export interface MailMessage {
@@ -124,6 +132,13 @@ export interface MailSnippet {
   body: string;
 }
 
+/** A message that went out: the conversation it joined (or started), the draft it came from, and the message as added. */
+export interface MailSend {
+  threadId: string;
+  draft: MailDraft;
+  message: MailMessage;
+}
+
 export interface MailClientProps {
   threads: MailThread[];
   labels: MailLabel[];
@@ -159,6 +174,12 @@ export interface MailClientProps {
   onRead?: (threadId: string, read: boolean) => void;
   /** Opens the linked record in the host. When set, record chips become links. */
   onOpenRecord?: (record: MailRecord) => void;
+  /** A message went out, once its undo window closed. A new message starts a conversation under Sent. */
+  onSend?: (send: MailSend) => void;
+  /** A draft was kept (the composer closed with something in it) or thrown away (`null`). */
+  onDraftChange?: (threadId: string, draft: MailDraft | null) => void;
+  /** Seconds a sent message waits, with Undo, before it goes. 0 sends at once. Defaults to 5. */
+  undoSendSeconds?: number;
   /** Mail that arrives after the mailbox opened. Pass a new array to push more: ids it doesn't have yet slide in at the top. */
   incoming?: MailThread[];
   className?: string;
@@ -233,6 +254,28 @@ function excerpt(text: string, q: string) {
 }
 
 type Toast = { id: number; text: string; undo?: () => void };
+/** The message being written: `fresh` until it is first kept, `floating` for a new message over the mailbox. */
+type Compose = { threadId: string; draft: MailDraft; floating: boolean; fresh: boolean };
+type Sending = Compose & { message: MailMessage };
+const NO_SNIPPETS: MailSnippet[] = [];
+const BLANK: MailDraft = { attachments: [], body: "", cc: [], mode: "new", subject: "", to: [] };
+const prefixed = (prefix: string, subject: string) => (subject.toLowerCase().startsWith(prefix.toLowerCase()) ? subject : `${prefix} ${subject}`);
+
+/** A reply, reply to all or forward of a conversation's latest message, keeping any text already written. */
+export function mailReplyDraft(t: MailThread, mode: Exclude<MailDraftMode, "new">, mailbox: MailPerson, keep?: Pick<MailDraft, "body" | "attachments">): MailDraft {
+  const last = t.messages.at(-1);
+  const ours = (p: MailPerson) => p.email.toLowerCase() === mailbox.email.toLowerCase();
+  const back = !last ? [] : ours(last.from) ? last.to : [last.from];
+  const body = keep?.body ?? "";
+  if (mode === "forward") {
+    const quoted = last ? `\n\n---------- Forwarded message ----------\nFrom: ${last.from.name} <${last.from.email}>\nDate: ${mailDateTime(last.at)}\nSubject: ${t.subject}\n\n${last.body}` : "";
+    return { attachments: keep?.attachments ?? last?.attachments ?? [], body: keep ? body : quoted, cc: [], mode, subject: prefixed("Fwd:", t.subject), to: [] };
+  }
+  const unique = (list: MailPerson[]) => list.filter((p, i) => !ours(p) && list.findIndex((x) => x.email === p.email) === i);
+  const to = mode === "replyAll" ? unique([...back, ...(last?.to ?? [])]) : unique(back);
+  const cc = mode === "replyAll" ? unique(last?.cc ?? []).filter((p) => !to.some((x) => x.email === p.email)) : [];
+  return { attachments: keep?.attachments ?? [], body, cc, mode, subject: prefixed("Re:", t.subject), to };
+}
 
 /* ------------------------------------------------------------------ */
 /* Mail client                                                         */
@@ -248,6 +291,7 @@ type Toast = { id: number; text: string; undo?: () => void };
 export function MailClient({
   threads,
   labels,
+  snippets = NO_SNIPPETS,
   team,
   me,
   mailbox,
@@ -266,6 +310,9 @@ export function MailClient({
   onAssign,
   onRead,
   onOpenRecord,
+  onSend,
+  onDraftChange,
+  undoSendSeconds = 5,
   incoming,
   className,
 }: MailClientProps) {
@@ -306,6 +353,10 @@ export function MailClient({
     const t = setTimeout(() => setToast(null), 6000);
     return () => clearTimeout(t);
   }, [toast]);
+  const [compose, setCompose] = React.useState<Compose | null>(null);
+  // A sent message waits here, with a countdown and Undo, before it joins the conversation.
+  const [sending, setSending] = React.useState<Sending | null>(null);
+  const [left, setLeft] = React.useState(0);
 
   const q = query.trim().toLowerCase();
   const labelById = React.useMemo(() => new Map(labels.map((l) => [l.id, l])), [labels]);
@@ -330,6 +381,14 @@ export function MailClient({
     scheduled: items.filter((t) => inMailFolder(t, "scheduled")).length,
   };
 
+  const contacts = React.useMemo(() => {
+    const seen = new Map<string, MailPerson>();
+    for (const t of items)
+      for (const p of [...t.messages.flatMap((m) => [m.from, ...m.to, ...(m.cc ?? [])]), ...(t.draft?.to ?? [])])
+        if (p.email.toLowerCase() !== mailbox.email.toLowerCase() && !seen.has(p.email.toLowerCase())) seen.set(p.email.toLowerCase(), p);
+    return [...seen.values()];
+  }, [items, mailbox.email]);
+
   const focusRoot = () => requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
   const update = (id: string, patch: Partial<MailThread>) => setItems((all) => all.map((t) => (t.id === id ? { ...t, ...patch } : t)));
 
@@ -338,6 +397,7 @@ export function MailClient({
     if (id !== openId) {
       setOpenValue(id);
       setExpanded(new Set());
+      if (compose && !compose.floating && compose.threadId !== id) keep(compose);
     }
     const t = items.find((x) => x.id === id);
     if (read && t?.unread) {
@@ -351,6 +411,7 @@ export function MailClient({
     if (next === folder) return;
     setFolderValue(next);
     setOpenValue(null);
+    if (compose && !compose.floating) keep(compose);
     setReading(false);
     setLabel(null);
   };
@@ -415,14 +476,152 @@ export function MailClient({
     return true;
   };
 
+  /* Writing ---------------------------------------------------------- */
+
+  /** Keeps what the composer holds as the conversation's draft, and closes it. */
+  function keep(c: Compose) {
+    setCompose(null);
+    const had = items.find((t) => t.id === c.threadId);
+    if (hasContent(c.draft)) {
+      if (had) update(c.threadId, { draft: c.draft, subject: had.messages.length ? had.subject : c.draft.subject });
+      else setItems((all) => [{ draft: c.draft, folder: "drafts", id: c.threadId, messages: [], subject: c.draft.subject }, ...all]);
+      onDraftChange?.(c.threadId, c.draft);
+    } else if (had?.draft) {
+      if (had.messages.length) update(c.threadId, { draft: undefined });
+      else setItems((all) => all.filter((t) => t.id !== c.threadId));
+      onDraftChange?.(c.threadId, null);
+    }
+  }
+
+  const closeCompose = () => {
+    if (compose) keep(compose);
+    focusRoot();
+  };
+
+  const startNew = () => {
+    if (compose?.floating) return;
+    if (compose) keep(compose);
+    setCompose({ draft: BLANK, floating: true, fresh: true, threadId: `draft-${Date.now()}` });
+  };
+
+  const startReply = (t: MailThread, mode: Exclude<MailDraftMode, "new">) => {
+    if (compose?.threadId === t.id) {
+      if (compose.draft.mode !== mode) changeMode(mode);
+      return;
+    }
+    if (compose) keep(compose);
+    const draft = t.draft ?? mailReplyDraft(t, mode, mailbox);
+    setCompose({ draft: t.draft && t.draft.mode !== mode && t.messages.length ? mailReplyDraft(t, mode, mailbox, t.draft) : draft, floating: false, fresh: false, threadId: t.id });
+  };
+
+  function changeMode(mode: MailDraftMode) {
+    const t = items.find((x) => x.id === compose?.threadId);
+    if (!compose || !t || mode === "new") return;
+    setCompose({ ...compose, draft: mailReplyDraft(t, mode, mailbox, compose.draft) });
+  }
+
+  const discard = () => {
+    if (!compose) return;
+    const c = compose;
+    const before = items.find((t) => t.id === c.threadId);
+    setCompose(null);
+    if (before?.draft) {
+      if (before.messages.length) update(c.threadId, { draft: undefined });
+      else setItems((all) => all.filter((t) => t.id !== c.threadId));
+      onDraftChange?.(c.threadId, null);
+    }
+    focusRoot();
+    if (!hasContent(c.draft)) return;
+    setToast({
+      id: Date.now(),
+      text: "Draft discarded",
+      undo: () => {
+        setCompose(c);
+        if (before?.draft) {
+          setItems((all) => (all.some((t) => t.id === before.id) ? all.map((t) => (t.id === before.id ? before : t)) : [before, ...all]));
+          onDraftChange?.(before.id, before.draft);
+        }
+      },
+    });
+  };
+
+  /** Adds the message to its conversation, or starts one under Sent, and tells the host. */
+  function commit(s: Sending) {
+    setSending(null);
+    const had = items.find((t) => t.id === s.threadId);
+    if (had)
+      update(s.threadId, {
+        draft: undefined,
+        folder: had.folder === "drafts" || had.folder === "trash" ? "sent" : had.folder,
+        messages: [...had.messages, s.message],
+        scheduledFor: undefined,
+        subject: had.messages.length ? had.subject : s.draft.subject,
+      });
+    else setItems((all) => [{ folder: "sent", id: s.threadId, messages: [s.message], subject: s.draft.subject }, ...all]);
+    onSend?.({ draft: s.draft, message: s.message, threadId: s.threadId });
+  }
+
+  const send = () => {
+    if (!compose) return;
+    if (sending) commit(sending);
+    const message: MailMessage = {
+      at: now,
+      attachments: compose.draft.attachments.length ? compose.draft.attachments : undefined,
+      body: compose.draft.body.trim(),
+      by: me,
+      cc: compose.draft.cc.length ? compose.draft.cc : undefined,
+      from: mailbox,
+      id: `${compose.threadId}-m${Date.now()}`,
+      to: compose.draft.to,
+    };
+    setCompose(null);
+    focusRoot();
+    if (undoSendSeconds <= 0) commit({ ...compose, message });
+    else {
+      setSending({ ...compose, message });
+      setLeft(undoSendSeconds);
+    }
+  };
+
+  const undoSend = () => {
+    if (!sending) return false;
+    const { message: _sent, ...back } = sending;
+    setSending(null);
+    if (compose) keep(compose);
+    setCompose(back);
+    return true;
+  };
+
+  // The countdown: one tick a second, and the message goes when it runs out.
+  const commitNow = React.useEffectEvent((s: Sending) => commit(s));
+  React.useEffect(() => {
+    if (!sending) return;
+    const tick = setInterval(() => setLeft((n) => n - 1), 1000);
+    const go = setTimeout(() => commitNow(sending), undoSendSeconds * 1000);
+    return () => {
+      clearInterval(tick);
+      clearTimeout(go);
+    };
+  }, [sending, undoSendSeconds]);
+  // Leaving the mailbox mid-countdown still sends.
+  const pendingRef = React.useRef<Sending | null>(null);
+  React.useEffect(() => {
+    pendingRef.current = sending;
+  }, [sending]);
+  const commitOnLeave = React.useEffectEvent(() => {
+    if (pendingRef.current) commit(pendingRef.current);
+  });
+  React.useEffect(() => () => commitOnLeave(), []);
+
   const onKey = (event: React.KeyboardEvent) => {
     if (typing(event.target) || event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
     const k = event.key;
     if (k === "/") searchRef.current?.focus();
     else if (k === "j" || k === "ArrowDown") select(shown[Math.min(shown.length - 1, index + 1)]?.id);
     else if (k === "k" || k === "ArrowUp") select(shown[Math.max(0, index - 1)]?.id);
+    else if (k === "c") startNew();
     else if (k === "z") {
-      if (!undo()) return;
+      if (!undoSend() && !undo()) return;
     } else if (k === "Escape" && reading) {
       setReading(false);
       if (open) select(open.id, { read: false });
@@ -432,6 +631,7 @@ export function MailClient({
     else if (k === "#") remove(open);
     else if (k === "s") star(open);
     else if (k === "u") toggleRead(open);
+    else if ((k === "r" || k === "a" || k === "f") && (open.messages.length > 0 || open.draft)) startReply(open, k === "r" ? "reply" : k === "a" ? "replyAll" : "forward");
     else return;
     event.preventDefault();
   };
@@ -448,8 +648,11 @@ export function MailClient({
       <div className="grid min-h-0 flex-1 md:grid-cols-[21rem_minmax(0,1fr)] lg:grid-cols-[13rem_21rem_minmax(0,1fr)]">
         {/* Folders and labels */}
         <nav aria-label="Mailbox" className="flex min-h-0 flex-col gap-4 overflow-y-auto border-r bg-sunken/50 p-2 max-lg:hidden">
-          <div className="flex h-10 items-center gap-2 px-2">
-            <h1 className="font-semibold text-base tracking-tight">Mail</h1>
+          <div className="flex h-10 items-center gap-2 pl-2">
+            <h1 className="mr-auto font-semibold text-base tracking-tight">Mail</h1>
+            <Button onClick={startNew} size="sm">
+              <PencilIcon /> Compose <Kbd>C</Kbd>
+            </Button>
           </div>
           <ul className="flex flex-col gap-0.5">
             {FOLDERS.map((f) => (
@@ -516,6 +719,9 @@ export function MailClient({
                 </MenuContent>
               </Menu>
               <h2 className="px-1 font-semibold text-sm max-lg:hidden">{FOLDER_LABEL[folder]}</h2>
+              <Button className="ml-auto lg:hidden" onClick={startNew} size="sm">
+                <PencilIcon /> Compose
+              </Button>
               {label && (
                 <button className="focus-ring ml-1 rounded-md" onClick={() => setLabel(null)} title="Clear label" type="button">
                   <Tag tone={labelById.get(label)?.tone} variant="dot">
@@ -591,6 +797,7 @@ export function MailClient({
                     }}
                     q={q}
                     query={query}
+                    sending={sending?.threadId === t.id}
                     thread={t}
                   />
                 </motion.li>
@@ -639,10 +846,27 @@ export function MailClient({
                 onLabel={(id, on) => relabel(open, id, on)}
                 onOpenRecord={onOpenRecord}
                 onStar={() => star(open)}
+                onReply={(mode) => startReply(open, mode)}
                 onToggleRead={() => toggleRead(open)}
+                pending={sending?.threadId === open.id ? sending.message : undefined}
                 query={query}
                 team={team}
                 thread={open}
+                writing={
+                  compose && !compose.floating && compose.threadId === open.id ? (
+                    <Composer
+                      canSwitch={open.messages.length > 0}
+                      contacts={contacts}
+                      draft={compose.draft}
+                      onChange={(draft) => setCompose({ ...compose, draft })}
+                      onClose={closeCompose}
+                      onDiscard={discard}
+                      onMode={changeMode}
+                      onSend={send}
+                      snippets={snippets}
+                    />
+                  ) : null
+                }
               />
             </ContentSwap>
           ) : (
@@ -656,6 +880,62 @@ export function MailClient({
           )}
         </section>
       </div>
+
+      <AnimatePresence>
+        {compose?.floating && (
+          <motion.div
+            animate={{ opacity: 1, y: 0 }}
+            className="absolute right-3 bottom-3 z-30 flex max-h-[calc(100%-1.5rem)] w-[min(34rem,calc(100%-1.5rem))] flex-col *:min-h-0 max-sm:inset-x-2 max-sm:bottom-2 max-sm:w-auto"
+            exit={{ opacity: 0, transition: { duration: duration.fast }, y: reduce ? 0 : 8 }}
+            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 12 }}
+            transition={{ duration: duration.slow, ease: ease.out }}
+          >
+            <Composer
+              canSwitch={false}
+              contacts={contacts}
+              draft={compose.draft}
+              floating
+              onChange={(draft) => setCompose({ ...compose, draft })}
+              onClose={closeCompose}
+              onDiscard={discard}
+              onMode={changeMode}
+              onSend={send}
+              snippets={snippets}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {sending && (
+          <motion.div
+            animate={{ opacity: 1, y: 0 }}
+            className="absolute bottom-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 overflow-hidden rounded-full border bg-popover py-1 pr-1.5 pl-3 text-sm shadow-md"
+            exit={{ opacity: 0, transition: { duration: duration.fast }, y: 6 }}
+            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6 }}
+            key={sending.message.id}
+            role="status"
+            transition={{ duration: duration.base, ease: ease.out }}
+          >
+            <span className="flex items-center gap-2 text-muted-foreground">
+              Sending
+              <span className="w-3 font-mono text-foreground text-xs tabular-nums">{Math.max(left, 0)}</span>
+            </span>
+            <button className="focus-ring flex h-6 items-center gap-1.5 rounded-full px-2 font-medium text-primary transition-colors hover:bg-primary/10" onClick={undoSend} type="button">
+              Undo <Kbd className="max-sm:hidden">Z</Kbd>
+            </button>
+            {!reduce && (
+              <motion.span
+                animate={{ scaleX: 0 }}
+                aria-hidden
+                className="absolute inset-x-0 bottom-0 h-px origin-left bg-primary/50"
+                initial={{ scaleX: 1 }}
+                transition={{ duration: undoSendSeconds, ease: "linear" }}
+              />
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {toast && (
@@ -733,10 +1013,11 @@ interface ThreadRowProps {
   now: string;
   q: string;
   query: string;
+  sending: boolean;
   onSelect: () => void;
 }
 
-function ThreadRow({ thread: t, active, fresh, folder, labelById, mailbox, me, now, q, query, onSelect }: ThreadRowProps) {
+function ThreadRow({ thread: t, active, fresh, folder, labelById, mailbox, me, now, q, query, sending, onSelect }: ThreadRowProps) {
   const last = t.messages.at(-1);
   const preview = folder === "drafts" || folder === "scheduled" || !last ? (t.draft?.body ?? "") : last.body;
   const files = t.messages.reduce((n, m) => n + (m.attachments?.length ?? 0), 0);
@@ -768,7 +1049,11 @@ function ThreadRow({ thread: t, active, fresh, folder, labelById, mailbox, me, n
         </span>
       </span>
       <span className={cn("flex items-center gap-1.5 pl-3.5 text-sm", t.unread ? "text-foreground" : "text-subtle-foreground")}>
-        {t.draft && folder !== "drafts" && folder !== "scheduled" && <span className="shrink-0 font-medium text-destructive-foreground text-xs">Draft</span>}
+        {sending ? (
+          <span className="shrink-0 font-medium text-primary text-xs">Sending</span>
+        ) : (
+          t.draft && folder !== "drafts" && folder !== "scheduled" && <span className="shrink-0 font-medium text-destructive-foreground text-xs">Draft</span>
+        )}
         <span className="truncate">
           <Highlight query={query} text={t.subject || "No subject"} />
         </span>
@@ -812,14 +1097,28 @@ interface ThreadViewProps {
   onAssign: (who: string | null) => void;
   onLabel: (id: string, on: boolean) => void;
   onExpand: (ids: string[]) => void;
+  onReply: (mode: Exclude<MailDraftMode, "new">) => void;
   onOpenRecord?: (record: MailRecord) => void;
+  /** The composer, when a reply to this conversation is being written. */
+  writing: React.ReactNode;
+  /** A message waiting out its undo window. */
+  pending?: MailMessage;
 }
 
-function ThreadView({ thread: t, expanded, labels, labelById, mailbox, me, team, query, onBack, onArchive, onDelete, onStar, onToggleRead, onAssign, onLabel, onExpand, onOpenRecord }: ThreadViewProps) {
+function ThreadView({ thread: t, expanded, labels, labelById, mailbox, me, team, query, writing, pending, onBack, onArchive, onDelete, onStar, onToggleRead, onAssign, onLabel, onExpand, onReply, onOpenRecord }: ThreadViewProps) {
   const sender = (m: MailMessage) => (m.from.email === mailbox.email ? (m.by === me ? "You" : (m.by ?? mailbox.name)) : m.from.name);
   const everyone = [...new Set(t.messages.flatMap((m) => [m.from, ...m.to, ...(m.cc ?? [])]).map((p) => (p.email === mailbox.email ? mailbox.name : p.name)))];
   const tags = (t.labels ?? []).map((id) => labelById.get(id)).filter((l): l is MailLabel => Boolean(l));
   const latest = t.messages.length - 1;
+  const reduce = useReducedMotion();
+  // Brings the composer into view once, when it opens.
+  const toComposer = React.useCallback(
+    (el: HTMLDivElement | null) => {
+      const scroller = el?.parentElement;
+      scroller?.scrollTo({ behavior: reduce ? "auto" : "smooth", top: scroller.scrollHeight });
+    },
+    [reduce],
+  );
   // The latest message opens; earlier ones fold to a line each, and a long middle folds into one count.
   const hidden = t.messages.length > 4 ? t.messages.slice(1, -2).filter((m) => !expanded.has(m.id)) : [];
   return (
@@ -910,12 +1209,8 @@ function ThreadView({ thread: t, expanded, labels, labelById, mailbox, me, team,
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-        {t.messages.length === 0 ? (
-          <div className="flex h-full items-center justify-center text-muted-foreground">
-            <FileTextIcon className="size-8 opacity-40" />
-          </div>
-        ) : (
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
+        {t.messages.length === 0 ? null : (
           <ol className="overflow-hidden rounded-xl border bg-card">
             {t.messages.map((m, i) => {
               if (hidden.some((h) => h.id === m.id)) {
@@ -984,7 +1279,367 @@ function ThreadView({ thread: t, expanded, labels, labelById, mailbox, me, team,
             })}
           </ol>
         )}
+
+        {pending && (
+          <article aria-label="Sending" className="flex gap-3 rounded-xl border border-dashed bg-card/60 px-4 py-3 opacity-70">
+            <GradientAvatar className="mt-0.5" name={me} size="lg" />
+            <div className="min-w-0 flex-1">
+              <p className="flex items-baseline gap-2 text-xs">
+                <span className="font-medium text-sm">You</span>
+                <span className="text-primary">Sending</span>
+              </p>
+              <p className="mt-1 line-clamp-3 whitespace-pre-line text-pretty break-words text-sm">{pending.body}</p>
+            </div>
+          </article>
+        )}
+
+        {writing ? (
+          <div className="scroll-mb-4" ref={toComposer}>
+            {writing}
+          </div>
+        ) : pending ? null : t.draft ? (
+          <button
+            className="focus-ring group flex flex-col gap-1 rounded-xl border border-dashed bg-card px-4 py-3 text-left transition-colors hover:border-border-strong"
+            onClick={() => onReply(t.draft?.mode === "new" || !t.draft ? "reply" : t.draft.mode)}
+            type="button"
+          >
+            <span className="flex items-center gap-2 text-xs">
+              <span className="font-medium text-destructive-foreground">Draft</span>
+              <span className="truncate text-muted-foreground">{t.draft.to.length ? `To ${t.draft.to.map((p) => p.name).join(", ")}` : "No recipients"}</span>
+              <span className="ml-auto flex items-center gap-1.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                <PencilIcon className="size-3.5" /> Edit <Kbd>R</Kbd>
+              </span>
+            </span>
+            {t.messages.length === 0 && <span className="font-medium text-sm">{t.draft.subject || "No subject"}</span>}
+            <span className="line-clamp-3 whitespace-pre-line text-pretty text-muted-foreground text-sm">{t.draft.body || "Empty"}</span>
+          </button>
+        ) : t.messages.length > 0 && t.folder !== "trash" ? (
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => onReply("reply")} variant="outline">
+              <Undo2Icon /> Reply <Kbd className="max-sm:hidden">R</Kbd>
+            </Button>
+            {t.messages.some((m) => m.to.length + (m.cc?.length ?? 0) > 1) && (
+              <Button onClick={() => onReply("replyAll")} variant="outline">
+                <UsersIcon /> Reply all <Kbd className="max-sm:hidden">A</Kbd>
+              </Button>
+            )}
+            <Button onClick={() => onReply("forward")} variant="outline">
+              <ShareIcon /> Forward <Kbd className="max-sm:hidden">F</Kbd>
+            </Button>
+          </div>
+        ) : null}
       </div>
     </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Composer                                                            */
+/* ------------------------------------------------------------------ */
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MODE_LABEL: Record<MailDraftMode, string> = { forward: "Forward", new: "New message", reply: "Reply", replyAll: "Reply all" };
+// Keyline has Reply, Reply all and Forward glyphs; until icons.tsx exports them, the closest ones stand in.
+const MODE_ICON: Record<MailDraftMode, typeof InboxIcon> = { forward: ShareIcon, new: PencilIcon, reply: Undo2Icon, replyAll: UsersIcon };
+
+/** Whether a draft holds anything worth keeping. */
+const hasContent = (d: MailDraft) => Boolean(d.body.trim() || d.attachments.length || (d.mode === "new" && (d.subject.trim() || d.to.length)));
+
+interface ComposerProps {
+  draft: MailDraft;
+  contacts: MailPerson[];
+  snippets: MailSnippet[];
+  /** The conversation has messages, so the mode can switch between reply, reply all and forward. */
+  canSwitch: boolean;
+  floating?: boolean;
+  onChange: (draft: MailDraft) => void;
+  onMode: (mode: MailDraftMode) => void;
+  onSend: () => void;
+  onClose: () => void;
+  onDiscard: () => void;
+  /** Extra controls beside Send, like Send later. */
+  extra?: React.ReactNode;
+}
+
+function Composer({ draft, contacts, snippets, canSwitch, floating, onChange, onMode, onSend, onClose, onDiscard, extra }: ComposerProps) {
+  const body = React.useRef<HTMLTextAreaElement>(null);
+  const box = React.useRef<HTMLDivElement>(null);
+  const reduce = useReducedMotion();
+  // A reply starts in the message; a new message or a forward starts at To.
+  const focusFirst = React.useEffectEvent(() => {
+    if (draft.to.length) {
+      body.current?.focus();
+      body.current?.setSelectionRange(draft.body.length, draft.body.length);
+    } else box.current?.querySelector<HTMLInputElement>("input")?.focus();
+  });
+  React.useEffect(() => focusFirst(), []);
+  const [cc, setCc] = React.useState(draft.cc.length > 0);
+  const [picking, setPicking] = React.useState(false);
+  const [rejected, setRejected] = React.useState<string | null>(null);
+
+  // Names stand in for addresses the mailbox already knows; unknown ones show as typed.
+  const byEmail = new Map(contacts.map((p) => [p.email.toLowerCase(), p]));
+  const nameCount = new Map<string, number>();
+  for (const p of contacts) nameCount.set(p.name, (nameCount.get(p.name) ?? 0) + 1);
+  const toTag = (p: MailPerson) => (byEmail.has(p.email.toLowerCase()) && nameCount.get(p.name) === 1 ? p.name : p.email);
+  const fromTag = (tag: string): MailPerson => contacts.find((p) => p.name === tag) ?? byEmail.get(tag.toLowerCase()) ?? { email: tag, name: tag };
+  const validate = (tag: string) => (contacts.some((p) => p.name === tag) || EMAIL.test(tag) ? undefined : "Not an email address");
+  const bad = [...draft.to, ...draft.cc].some((p) => !EMAIL.test(p.email));
+  const ready = draft.to.length > 0 && !bad && Boolean(draft.body.trim());
+  const suggestions = contacts.filter((p) => !draft.to.some((x) => x.email === p.email)).slice(0, 4);
+
+  const set = (patch: Partial<MailDraft>) => onChange({ ...draft, ...patch });
+  const insert = (text: string) => {
+    const el = body.current;
+    const first = firstName(draft.to[0]?.name ?? "");
+    const filled = text.replaceAll("{first}", first.includes("@") ? "there" : first || "there");
+    if (!draft.body.trim() || !el) {
+      set({ body: filled });
+      requestAnimationFrame(() => body.current?.focus());
+      return;
+    }
+    const at = el.selectionStart ?? draft.body.length;
+    set({ body: `${draft.body.slice(0, at)}${filled}${draft.body.slice(at)}` });
+    requestAnimationFrame(() => {
+      body.current?.focus();
+      body.current?.setSelectionRange(at + filled.length, at + filled.length);
+    });
+  };
+  const attach = (files: File[]) => set({ attachments: [...draft.attachments, ...files.map((file, i) => ({ file, id: `f-${Date.now()}-${i}`, name: file.name, size: file.size }))] });
+
+  const ModeIcon = MODE_ICON[draft.mode];
+  return (
+    <div className="contents" ref={box}>
+      <FileTrigger multiple onSelect={attach} onReject={(r) => setRejected(r[0]?.file.name ?? null)}>
+        {({ open: pick, dragging }) => (
+          <FileDropZone
+            className={cn("relative flex min-h-0 flex-col rounded-xl border bg-card transition-[border-color,box-shadow]", floating ? "shadow-lg" : "shadow-xs", dragging && "border-primary/60 ring-3 ring-primary/15")}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && !event.defaultPrevented && !(event.target instanceof HTMLElement && event.target.closest("[role=dialog], [role=listbox], [role=menu]"))) {
+                event.preventDefault();
+                event.stopPropagation();
+                onClose();
+              } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault();
+                if (ready) onSend();
+              } else if (event.key === "/" && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault();
+                setPicking(true);
+              }
+            }}
+          >
+            <div className="flex h-10 shrink-0 items-center gap-1 border-b px-2">
+              {canSwitch ? (
+                <Menu>
+                  <MenuTrigger render={<Button size="sm" variant="ghost" />}>
+                    <ModeIcon className="text-muted-foreground" />
+                    {MODE_LABEL[draft.mode]}
+                    <ChevronDownIcon className="size-3 text-muted-foreground" variant="stroke" />
+                  </MenuTrigger>
+                  <MenuContent className="w-44">
+                    {(["reply", "replyAll", "forward"] as const).map((m) => {
+                      const Icon = MODE_ICON[m];
+                      return (
+                        <MenuItem key={m} onSelect={() => onMode(m)} shortcut={m === "reply" ? "R" : m === "replyAll" ? "A" : "F"} value={m}>
+                          <MenuItemIcon>
+                            <Icon />
+                          </MenuItemIcon>
+                          {MODE_LABEL[m]}
+                        </MenuItem>
+                      );
+                    })}
+                  </MenuContent>
+                </Menu>
+              ) : (
+                <span className="flex items-center gap-1.5 px-2 font-medium text-sm">
+                  <ModeIcon className="size-4 text-muted-foreground" />
+                  {MODE_LABEL[draft.mode]}
+                </span>
+              )}
+              <Button aria-label="Close and keep draft" className="ml-auto" onClick={onClose} size="icon-sm" title="Close (Esc)" variant="ghost">
+                <XIcon variant="stroke" />
+              </Button>
+            </div>
+
+            <div className="flex flex-col gap-1.5 border-b px-3 py-2">
+              <div className="flex items-start gap-2">
+                <span className="w-12 shrink-0 pt-1.5 text-muted-foreground text-xs">To</span>
+                <TagInput
+                  aria-label="To"
+                  className="min-w-0 flex-1"
+                  onValueChange={(tags) => set({ to: tags.map(fromTag) })}
+                  placeholder={draft.to.length ? "" : "Name or email"}
+                  validate={validate}
+                  value={draft.to.map(toTag)}
+                />
+                {!cc && (
+                  <Button className="mt-0.5 shrink-0" onClick={() => setCc(true)} size="xs" variant="ghost">
+                    Cc
+                  </Button>
+                )}
+              </div>
+              {draft.to.length === 0 && suggestions.length > 0 && (
+                <div className="flex items-center gap-1 scrollbar-none overflow-x-auto overflow-y-hidden pl-14">
+                  {suggestions.map((p) => (
+                    <button
+                      className="focus-ring flex h-6 shrink-0 items-center gap-1.5 rounded-full border px-2 text-xs transition-colors hover:bg-accent"
+                      key={p.email}
+                      onClick={() => set({ to: [...draft.to, p] })}
+                      title={p.email}
+                      type="button"
+                    >
+                      <GradientAvatar name={p.name} size="xs" />
+                      {p.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {cc && (
+                <div className="flex items-start gap-2">
+                  <span className="w-12 shrink-0 pt-1.5 text-muted-foreground text-xs">Cc</span>
+                  <TagInput
+                    aria-label="Cc"
+                    className="min-w-0 flex-1"
+                    onValueChange={(tags) => set({ cc: tags.map(fromTag) })}
+                    placeholder=""
+                    validate={validate}
+                    value={draft.cc.map(toTag)}
+                  />
+                </div>
+              )}
+              {(draft.mode === "new" || draft.mode === "forward") && (
+                <div className="flex items-center gap-2">
+                  <span className="w-12 shrink-0 text-muted-foreground text-xs">Subject</span>
+                  <Input aria-label="Subject" className="flex-1" onChange={(event) => set({ subject: event.target.value })} value={draft.subject} />
+                </div>
+              )}
+            </div>
+
+            <textarea
+              aria-label="Message"
+              className={cn("field-sizing-content w-full resize-none bg-transparent px-4 py-3 text-sm leading-relaxed outline-none placeholder:text-muted-foreground", floating ? "min-h-40 max-h-[45dvh]" : "min-h-28 max-h-72")}
+              onChange={(event) => set({ body: event.target.value })}
+              placeholder="Write"
+              ref={body}
+              value={draft.body}
+            />
+
+            {(draft.attachments.length > 0 || rejected) && (
+              <ul aria-label="Attachments" className="flex flex-wrap gap-1.5 px-3 pb-2">
+                <AnimatePresence initial={false}>
+                  {draft.attachments.map((a) => (
+                    <motion.li
+                      animate={{ opacity: 1, scale: 1 }}
+                      className="flex h-7 max-w-56 items-center gap-1.5 rounded-md border bg-background pr-1 pl-2"
+                      exit={{ opacity: 0, scale: 0.96, transition: { duration: duration.fast } }}
+                      initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.96 }}
+                      key={a.id}
+                      transition={{ duration: duration.fast, ease: ease.out }}
+                    >
+                      <FileIcon name={a.name} />
+                      <span className="min-w-0 truncate text-xs" title={a.name}>
+                        {a.name}
+                      </span>
+                      <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">{fileSize(a.size)}</span>
+                      <button aria-label={`Remove ${a.name}`} className="focus-ring flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground" onClick={() => set({ attachments: draft.attachments.filter((x) => x.id !== a.id) })} type="button">
+                        <XIcon className="size-3" variant="stroke" />
+                      </button>
+                    </motion.li>
+                  ))}
+                </AnimatePresence>
+                {rejected && <li className="flex h-7 items-center text-destructive-foreground text-xs">{rejected} can't be attached</li>}
+              </ul>
+            )}
+
+            <div className="flex shrink-0 items-center gap-1 border-t px-2 py-1.5">
+              <Button aria-label="Attach files" onClick={pick} size="icon-sm" title="Attach, or drop files here" variant="ghost">
+                <PaperclipIcon />
+              </Button>
+              {snippets.length > 0 && <SnippetPicker onOpenChange={setPicking} onPick={insert} open={picking} snippets={snippets} />}
+              <Button aria-label="Discard draft" onClick={onDiscard} size="icon-sm" title="Discard" variant="ghost">
+                <Trash2Icon />
+              </Button>
+              <span className="ml-auto flex items-center gap-1">
+                {extra}
+                <Button disabled={!ready} onClick={onSend} size="sm" title={draft.to.length === 0 ? "Add a recipient" : bad ? "Fix the addresses in red" : undefined} variant="secondary">
+                  <SendIcon /> Send <Kbd className="max-sm:hidden">⌘↵</Kbd>
+                </Button>
+              </span>
+            </div>
+            {dragging && (
+              <div aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-xl bg-card/80 font-medium text-primary text-sm">
+                <PaperclipIcon className="mr-1.5 size-4" /> Drop to attach
+              </div>
+            )}
+          </FileDropZone>
+        )}
+      </FileTrigger>
+    </div>
+  );
+}
+
+/** Ready-made messages to drop in at the caret, searchable. */
+function SnippetPicker({ snippets, open, onOpenChange, onPick }: { snippets: MailSnippet[]; open: boolean; onOpenChange: (open: boolean) => void; onPick: (body: string) => void }) {
+  const [find, setFind] = React.useState("");
+  const [active, setActive] = React.useState(0);
+  const f = find.trim().toLowerCase();
+  const list = snippets.filter((s) => !f || `${s.name} ${s.body}`.toLowerCase().includes(f));
+  const pick = (s: MailSnippet | undefined) => {
+    if (!s) return;
+    onOpenChange(false);
+    setFind("");
+    onPick(s.body);
+  };
+  return (
+    <Popover
+      onOpenChange={(next) => {
+        onOpenChange(next);
+        if (next) setActive(0);
+      }}
+      open={open}
+    >
+      <PopoverTrigger render={<Button aria-label="Insert a template" size="icon-sm" title="Templates (⌘/)" variant="ghost" />}>
+        <FileTextIcon />
+      </PopoverTrigger>
+      <PopoverContent align="start" className="flex w-80 flex-col gap-1 p-1.5" side="top">
+        <Input
+          aria-label="Find a template"
+          onChange={(event) => {
+            setFind(event.target.value);
+            setActive(0);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              event.preventDefault();
+              setActive((i) => (list.length ? (i + (event.key === "ArrowDown" ? 1 : -1) + list.length) % list.length : 0));
+            } else if (event.key === "Enter") {
+              event.preventDefault();
+              pick(list[active]);
+            }
+          }}
+          placeholder="Templates"
+          value={find}
+        />
+        <ul aria-label="Templates" className="flex max-h-64 flex-col overflow-y-auto">
+          {list.map((s, i) => (
+            <li key={s.id}>
+              <button
+                className={cn("flex w-full flex-col gap-0.5 rounded-md px-2.5 py-1.5 text-left transition-colors duration-75", i === active ? "bg-accent" : "hover:bg-accent/60")}
+                onClick={() => pick(s)}
+                onPointerMove={() => setActive(i)}
+                tabIndex={-1}
+                type="button"
+              >
+                <span className="font-medium text-sm">
+                  <Highlight query={find} text={s.name} />
+                </span>
+                <span className="line-clamp-1 text-muted-foreground text-xs">{s.body.replace(/\s+/g, " ").replace(/^Hi \{first\}, /, "")}</span>
+              </button>
+            </li>
+          ))}
+          {list.length === 0 && <li className="px-2.5 py-3 text-center text-muted-foreground text-xs">No templates</li>}
+        </ul>
+      </PopoverContent>
+    </Popover>
   );
 }

@@ -3,8 +3,11 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Button } from "@/components/base/button";
+import { Input } from "@/components/base/input";
+import { Kbd } from "@/components/base/kbd";
+import { Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from "@/components/base/menu";
 import { ContentSwap } from "@/components/base/content-swap";
-import { ArrowUpRightIcon, CircleDashedIcon, CopyIcon, Heading2Icon, MaximizeIcon, MinusIcon, PlusIcon, RedoIcon, SquareIcon, SquarePenIcon, Trash2Icon, UndoIcon, WorkflowIcon, XIcon } from "@/components/base/icons";
+import { ArrowUpRightIcon, ChevronsUpDownIcon, CircleDashedIcon, CopyIcon, PencilIcon, Heading2Icon, MaximizeIcon, MinusIcon, PlusIcon, RedoIcon, SquareIcon, SquarePenIcon, Trash2Icon, UndoIcon, WorkflowIcon, XIcon } from "@/components/base/icons";
 import { Toggle, ToggleGroup } from "@/components/base/toggle";
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from "@/components/base/tooltip";
 import { duration, ease } from "@/lib/motion";
@@ -54,6 +57,14 @@ export interface WhiteboardProps {
   initialBoardId?: string;
   /** Where the first board opens. Defaults to fitting its items. */
   initialViewport?: BoardViewport;
+  /** The board after a change, once edits settle (not on every pointer move). */
+  onBoardChange?: (board: Board) => void;
+  /** A new board, or a deleted one brought back with Undo. */
+  onBoardCreate?: (board: Board) => void;
+  onBoardRename?: (id: string, name: string) => void;
+  onBoardDelete?: (id: string) => void;
+  /** The board now open, to reopen it next time. */
+  onBoardOpen?: (id: string) => void;
   className?: string;
 }
 
@@ -169,12 +180,28 @@ function linkGeometry(a: BoardItem, b: BoardItem) {
  * that follow what they join. Scroll or hold Space and drag to pan,
  * Ctrl or ⌘ and scroll to zoom.
  */
-export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport, className }: WhiteboardProps) {
+export function Whiteboard({
+  boards: boardsProp,
+  initialBoardId,
+  initialViewport,
+  onBoardChange,
+  onBoardCreate,
+  onBoardRename,
+  onBoardDelete,
+  onBoardOpen,
+  className,
+}: WhiteboardProps) {
   const reduce = useReducedMotion();
   const root = React.useRef<HTMLDivElement>(null);
   const port = React.useRef<HTMLDivElement>(null);
-  const [boards, setBoards] = React.useState(boardsProp);
-  const [boardId] = React.useState(() => initialBoardId ?? boardsProp[0]?.id ?? "");
+  const [boards, setBoardsRaw] = React.useState(boardsProp);
+  const dirty = React.useRef(false);
+  /** Changes to a board's content. Renames go through onBoardRename instead. */
+  const setBoards = (fn: (all: Board[]) => Board[]) => {
+    dirty.current = true;
+    setBoardsRaw(fn);
+  };
+  const [boardId, setBoardId] = React.useState(() => initialBoardId ?? boardsProp[0]?.id ?? "");
   const board = boards.find((b) => b.id === boardId) ?? boards[0];
   const items = board?.items ?? NO_ITEMS;
 
@@ -215,7 +242,11 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
     setHist((all) => ({ ...all, [boardId]: { future: stack.future.slice(1), past: [...stack.past, snapNow()] } }));
     restore(next);
   };
-  const [toast, setToast] = React.useState<{ id: number; text: string } | null>(null);
+  const undoLatest = React.useRef(undo);
+  React.useEffect(() => {
+    undoLatest.current = undo;
+  });
+  const [toast, setToast] = React.useState<{ id: number; text: string; undo: () => void } | null>(null);
   React.useEffect(() => {
     if (!toast) return;
     const t = window.setTimeout(() => setToast(null), 6000);
@@ -240,6 +271,9 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
     return { x: (clientX - (r?.left ?? 0) - view.x) / view.k, y: (clientY - (r?.top ?? 0) - view.y) / view.k };
   };
 
+  /** Board point at the middle of the view. */
+  const centre = () => ({ x: (size.w / 2 - view.x) / view.k, y: (size.h / 2 - view.y) / view.k });
+
   const create = (kind: BoardItemKind, at: { x: number; y: number }) => {
     const { w, h } = NEW_SIZE[kind];
     const item: BoardItem = { h, id: newId(kind), kind, text: "", tone: kind === "note" ? "paper" : undefined, w, x: Math.round(at.x - w / 2), y: Math.round(at.y - h / 2) };
@@ -258,7 +292,7 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
     record();
     const n = items.filter((i) => selected.has(i.id)).length || links.filter((l) => selected.has(l.id)).length;
     const what = items.some((i) => selected.has(i.id)) ? (n === 1 ? "item" : "items") : n === 1 ? "arrow" : "arrows";
-    setToast({ id: Date.now(), text: `Deleted ${n} ${what}` });
+    setToast({ id: Date.now(), text: `Deleted ${n} ${what}`, undo: () => undoLatest.current() });
     setItems((all) => all.filter((i) => !selected.has(i.id)));
     setLinks((all) => all.filter((l) => !selected.has(l.id) && !selected.has(l.from) && !selected.has(l.to)));
     setSelected(new Set());
@@ -275,6 +309,94 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
     setItems((all) => [...all, ...copies]);
     setLinks((all) => [...all, ...wires]);
     setSelected(new Set(ids.values()));
+  };
+
+  // ---- Boards ----
+  const views = React.useRef(new Map<string, BoardViewport>());
+  const [renaming, setRenaming] = React.useState(false);
+  const nameField = React.useRef<HTMLInputElement>(null);
+  React.useEffect(() => {
+    if (renaming) nameField.current?.focus();
+  }, [renaming]);
+  const [name, setName] = React.useState("");
+  const changeLatest = React.useRef(onBoardChange);
+  React.useEffect(() => {
+    changeLatest.current = onBoardChange;
+  });
+  React.useEffect(() => {
+    if (!dirty.current || moving || !board) return;
+    const t = window.setTimeout(() => {
+      dirty.current = false;
+      changeLatest.current?.(board);
+    }, 600);
+    return () => window.clearTimeout(t);
+  }, [board, moving]);
+
+  const openBoard = (id: string, list = boards) => {
+    if (id === boardId) return;
+    if (dirty.current && board) {
+      dirty.current = false;
+      onBoardChange?.(board);
+    }
+    views.current.set(boardId, view);
+    setBoardId(id);
+    setSelected(new Set());
+    setEditing(null);
+    setTool("select");
+    setRenaming(false);
+    setGlide(false);
+    onBoardOpen?.(id);
+    const saved = views.current.get(id);
+    if (saved) setView(saved);
+    else requestAnimationFrame(() => fitLatest.current(list.find((b) => b.id === id)?.items ?? [], false));
+  };
+
+  const newBoard = () => {
+    const b: Board = { id: newId("board"), items: [], links: [], name: "Untitled board" };
+    const list = [...boards, b];
+    setBoardsRaw(list);
+    onBoardCreate?.(b);
+    openBoard(b.id, list);
+    setName(b.name);
+    setRenaming(true);
+  };
+
+  const startRename = () => {
+    if (!board) return;
+    setName(board.name);
+    setRenaming(true);
+  };
+  const commitRename = () => {
+    setRenaming(false);
+    const next = name.trim();
+    if (board && next && next !== board.name) {
+      setBoardsRaw((all) => all.map((b) => (b.id === board.id ? { ...b, name: next } : b)));
+      onBoardRename?.(board.id, next);
+    }
+    refocus();
+  };
+
+  const deleteBoard = () => {
+    if (!board || boards.length < 2) return;
+    const gone = board;
+    const at = boards.findIndex((b) => b.id === gone.id);
+    const rest = boards.filter((b) => b.id !== gone.id);
+    dirty.current = false;
+    setBoardsRaw(rest);
+    onBoardDelete?.(gone.id);
+    openBoard(rest[Math.min(at, rest.length - 1)].id, rest);
+    setToast({
+      id: Date.now(),
+      text: `Deleted ${gone.name}`,
+      undo: () => {
+        setBoardsRaw((all) => [...all.slice(0, at), gone, ...all.slice(at)]);
+        onBoardCreate?.(gone);
+        setBoardId(gone.id);
+        onBoardOpen?.(gone.id);
+        const saved = views.current.get(gone.id);
+        if (saved) setView(saved);
+      },
+    });
   };
 
   const nudge = (dx: number, dy: number) => {
@@ -469,6 +591,7 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
       const north = d.corner === "nw" || d.corner === "ne";
       const w = Math.max(min.w, Math.round(s0.w + (west ? -dx : dx)));
       const h = Math.max(min.h, Math.round(s0.h + (north ? -dy : dy)));
+      if (!d.moved) setMoving(true);
       d.moved = true;
       patchItem(s0.id, { h, w, x: west ? s0.x + s0.w - w : s0.x, y: north ? s0.y + s0.h - h : s0.y });
     }
@@ -540,6 +663,11 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
       nudge(arrow[0] * step, arrow[1] * step);
       return;
     }
+    if (e.key === "F2") {
+      e.preventDefault();
+      startRename();
+      return;
+    }
     const pick = !mod && !e.altKey ? TOOLS.find((x) => x.key === e.key.toUpperCase()) : undefined;
     if (pick) {
       e.preventDefault();
@@ -598,9 +726,52 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
     <div className={cn("relative flex h-full min-h-[32rem] flex-col overflow-hidden rounded-2xl border bg-background outline-none", className)} onKeyDown={onKeyDown} onKeyUp={onKeyUp} ref={root} tabIndex={-1}>
       {/* Header */}
       <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
-        <h2 className="truncate font-medium text-sm" title={board?.name}>
-          {board?.name}
-        </h2>
+        {renaming ? (
+          <Input
+            aria-label="Board name"
+            className="w-64 max-w-[60%]"
+            onBlur={commitRename}
+            onChange={(e) => setName(e.target.value)}
+            onFocus={(e) => e.currentTarget.select()}
+            ref={nameField}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") commitRename();
+              if (e.key === "Escape") {
+                setRenaming(false);
+                refocus();
+              }
+            }}
+            size="sm"
+            value={name}
+          />
+        ) : (
+          <Menu>
+            <MenuTrigger render={<Button className="min-w-0 max-w-[60%] justify-start" size="sm" variant="ghost" />}>
+              <span className="truncate" title={board?.name}>
+                {board?.name}
+              </span>
+              <ChevronsUpDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
+            </MenuTrigger>
+            <MenuContent align="start" className="w-72">
+              <MenuRadioGroup onValueChange={(v) => openBoard(String(v))} value={boardId}>
+                {boards.map((b) => (
+                  <MenuRadioItem key={b.id} value={b.id}>
+                    <span className="min-w-0 flex-1 truncate">{b.name}</span>
+                    <span className="text-muted-foreground text-xs tabular-nums">{b.items.length}</span>
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+              <MenuSeparator />
+              <MenuItem onSelect={startRename}>
+                <PencilIcon className="size-3.5" /> Rename
+                <Kbd className="ml-auto">F2</Kbd>
+              </MenuItem>
+              <MenuItem disabled={boards.length < 2} onSelect={deleteBoard}>
+                <Trash2Icon className="size-3.5" /> Delete board
+              </MenuItem>
+            </MenuContent>
+          </Menu>
+        )}
         <div className="ml-auto flex items-center gap-0.5">
           <Tooltip>
             <TooltipTrigger render={<Button aria-keyshortcuts="Meta+Z" aria-label="Undo" disabled={stack.past.length === 0} onClick={undo} size="icon-sm" variant="ghost" />}>
@@ -618,6 +789,9 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
               Redo <TooltipShortcut>⇧⌘Z</TooltipShortcut>
             </TooltipContent>
           </Tooltip>
+          <Button className="ml-1.5" onClick={newBoard} size="sm">
+            <PlusIcon variant="stroke" /> <span className="max-sm:sr-only">New board</span>
+          </Button>
         </div>
       </header>
 
@@ -794,6 +968,23 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
           })()}
         </div>
 
+        {items.length === 0 && !editing && (
+          <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center">
+            <motion.div
+              animate={{ opacity: 1, y: 0 }}
+              className="pointer-events-auto flex flex-col items-center gap-3 text-muted-foreground text-sm"
+              initial={reduce ? false : { opacity: 0, y: 4 }}
+              key={boardId}
+              transition={{ duration: duration.base, ease: ease.out }}
+            >
+              Empty board
+              <Button onClick={() => create("note", centre())} size="sm" variant="outline">
+                <SquarePenIcon className="size-3.5" /> Add a note
+              </Button>
+            </motion.div>
+          </div>
+        )}
+
         {/* Tools */}
         <div className="absolute top-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0.5 rounded-xl border bg-popover p-1 shadow-md" data-chrome>
           <ToggleGroup aria-label="Tool" onValueChange={(v) => v[0] && setTool(v[0] as WhiteboardTool)} value={[tool]}>
@@ -886,7 +1077,7 @@ export function Whiteboard({ boards: boardsProp, initialBoardId, initialViewport
             <button
               className="font-medium text-primary hover:underline"
               onClick={() => {
-                undo();
+                toast.undo();
                 setToast(null);
                 refocus();
               }}

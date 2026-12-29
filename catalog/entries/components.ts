@@ -72,6 +72,7 @@ import TimePickerPreview from "../previews/components/time-picker";
 import DateRangePickerPreview from "../previews/components/date-range-picker";
 import FileTriggerPreview from "../previews/components/file-trigger";
 import HighlightPreview from "../previews/components/highlight";
+import PeekPanelPreview from "../previews/components/peek-panel";
 import type { Entry } from "../types";
 
 const ui = (...names: string[]) => names.map((n) => `components/base/${n}.tsx`);
@@ -105,6 +106,7 @@ export const components: Entry[] = [
   { Preview: DialogPreview, aka: ["modal"], category: "Overlays", dependencies: base, description: "A focused task over the page. Stays centered, scales in softly.", files: ui("dialog"), name: "Dialog", section: "components", slug: "dialog", noWorstCase: true },
   { Preview: AlertDialogPreview, aka: ["confirm"], category: "Overlays", dependencies: base, description: "Asks before something that can't be undone.", files: ui("alert-dialog"), name: "Alert Dialog", section: "components", slug: "alert-dialog" },
   { Preview: DrawerPreview, category: "Overlays", dependencies: base, description: "A panel from any edge: a side sheet for records, or a bottom sheet you can swipe away.", files: ui("drawer"), name: "Drawer", section: "components", slug: "drawer", size: "sm", noWorstCase: true },
+  { Preview: PeekPanelPreview, aka: ["peek", "side panel", "detail panel", "resizable panel", "expand panel"], category: "Overlays", dependencies: ["motion"], description: "A detail panel over a list: expands half or full by its content, drags to resize or close.", files: ui("peek-panel"), name: "Peek Panel", section: "components", size: "md", slug: "peek-panel" },
   { Preview: PopoverPreview, category: "Overlays", dependencies: base, description: "Rich content anchored to its trigger, growing out of it.", files: ui("popover"), name: "Popover", section: "components", slug: "popover", noWorstCase: true },
   { Preview: TooltipPreview, category: "Overlays", dependencies: base, description: "Short labels for icon buttons. After the first, neighbors open instantly.", files: ui("tooltip"), name: "Tooltip", section: "components", slug: "tooltip", noWorstCase: true },
   { Preview: HoverCardPreview, aka: ["preview card"], category: "Overlays", dependencies: base, description: "A peek at a linked record on hover.", files: ui("hover-card"), name: "Hover Card", section: "components", slug: "hover-card", noWorstCase: true },

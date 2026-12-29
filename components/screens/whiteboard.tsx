@@ -126,7 +126,7 @@ const NO_HISTORY: History = { future: [], past: [] };
 
 /** A drag in progress: moving items, resizing one, drawing a box, an arrow or panning. */
 type Drag =
-  | { kind: "move"; pointer: number; sx: number; sy: number; start: Map<string, { x: number; y: number }>; moved: boolean; before: Snap }
+  | { kind: "move"; pointer: number; id: string; shift: boolean; sx: number; sy: number; start: Map<string, { x: number; y: number }>; moved: boolean; before: Snap }
   | { kind: "resize"; pointer: number; sx: number; sy: number; corner: Corner; start: BoardItem; before: Snap; moved: boolean }
   | { kind: "marquee"; pointer: number; x: number; y: number; base: Set<string> }
   | { kind: "pan"; pointer: number; x: number; y: number }
@@ -617,7 +617,7 @@ export function Whiteboard({
         else next.add(id);
       }
       setSelected(next);
-      drag.current = { before: snapNow(), kind: "move", moved: false, pointer: e.pointerId, start: new Map(items.filter((i) => next.has(i.id)).map((i) => [i.id, { x: i.x, y: i.y }])), sx: e.clientX, sy: e.clientY };
+      drag.current = { before: snapNow(), id, kind: "move", moved: false, shift: e.shiftKey, pointer: e.pointerId, start: new Map(items.filter((i) => next.has(i.id)).map((i) => [i.id, { x: i.x, y: i.y }])), sx: e.clientX, sy: e.clientY };
       return;
     }
     const p = toBoard(e.clientX, e.clientY);
@@ -708,6 +708,8 @@ export function Whiteboard({
     setMarquee(null);
     setGuides({});
     if ((d.kind === "move" || d.kind === "resize") && d.moved) record(d.before);
+    // A plain click on one of several picked items narrows the pick to it.
+    if (d.kind === "move" && !d.moved && !d.shift && d.start.size > 1) setSelected(new Set([d.id]));
     if (d.kind === "link") {
       const to = draft?.over;
       setDraft(null);
@@ -880,6 +882,7 @@ export function Whiteboard({
               <MenuRadioGroup onValueChange={(v) => openBoard(String(v))} value={boardId}>
                 {boards.map((b) => (
                   <MenuRadioItem key={b.id} value={b.id}>
+                    <BoardThumb board={b} />
                     <span className="min-w-0 flex-1 truncate">{b.name}</span>
                     <span className="text-muted-foreground text-xs tabular-nums">{b.items.length}</span>
                   </MenuRadioItem>
@@ -1310,6 +1313,33 @@ function ItemText({ item: i }: { item: BoardItem }) {
     <p className={cn("relative grid size-full", i.kind === "rect" ? "place-items-start" : "place-items-center", TEXT_LOOK[i.kind])}>
       <span className="line-clamp-3 break-words">{i.text}</span>
     </p>
+  );
+}
+
+const THUMB_W = 44;
+const THUMB_H = 30;
+
+/** A tiny live drawing of a board, so boards are told apart by shape as well as name. */
+function BoardThumb({ board }: { board: Board }) {
+  const b = boundsOf(board.items);
+  const s = b ? Math.min((THUMB_W - 6) / (b.w || 1), (THUMB_H - 6) / (b.h || 1)) : 1;
+  const ox = b ? (THUMB_W - b.w * s) / 2 - b.x * s : 0;
+  const oy = b ? (THUMB_H - b.h * s) / 2 - b.y * s : 0;
+  return (
+    <svg aria-hidden className="shrink-0 rounded-[5px] border bg-sunken" height={THUMB_H} width={THUMB_W}>
+      {board.items.map((i) => (
+        <rect
+          className={i.kind === "text" ? "fill-muted-foreground/60" : i.kind === "note" ? toneOf(i.tone).mini : "fill-none stroke-muted-foreground/60"}
+          height={Math.max(1.5, i.kind === "text" ? 2 : i.h * s)}
+          key={i.id}
+          rx={i.kind === "ellipse" ? (i.h * s) / 2 : 0.75}
+          strokeWidth={0.75}
+          width={Math.max(1.5, i.w * s)}
+          x={ox + i.x * s}
+          y={oy + i.y * s}
+        />
+      ))}
+    </svg>
   );
 }
 

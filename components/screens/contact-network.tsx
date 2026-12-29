@@ -6,11 +6,13 @@ import { Button } from "@/components/base/button";
 import { DatePicker } from "@/components/base/date-picker";
 import { AvatarStack, GradientAvatar } from "@/components/base/gradient-avatar";
 import { Highlight } from "@/components/base/highlight";
-import { ArrowDownRightIcon, CalendarIcon, CheckIcon, CopyIcon, MailIcon, NotebookPenIcon, SmartphoneIcon, XIcon } from "@/components/base/icons";
+import { FilterChips } from "@/components/base/filter-chips";
+import { ArrowDownRightIcon, CalendarIcon, CheckIcon, CircleAlertIcon, CopyIcon, MailIcon, NotebookPenIcon, PlusIcon, SmartphoneIcon, XIcon } from "@/components/base/icons";
 import { Input } from "@/components/base/input";
 import { Kbd } from "@/components/base/kbd";
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/base/menu";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/base/select";
 import { StatusDot, StatusPill, type StatusTone } from "@/components/base/status-pill";
 import { DataView, type DataViewColumn, type DataViewState } from "@/components/blocks/data-view";
 import { duration, ease } from "@/lib/motion";
@@ -202,6 +204,7 @@ export function ContactNetwork({
   you,
   initialState,
   onStateChange,
+  onContactCreate,
   onContactChange,
   onTouchLog,
   className,
@@ -221,6 +224,7 @@ export function ContactNetwork({
   const readingOf = React.useCallback((c: NetworkContact) => readings.get(c.id) ?? readStrength(c, today), [readings, today]);
   const say = (text: string, undo?: () => void) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo }));
   const counter = React.useRef(0);
+  const [adding, setAdding] = React.useState(false);
   const byId = new Map(list.map((c) => [c.id, c]));
 
   /** Swaps one contact for a new version and offers to put the old one back. */
@@ -253,6 +257,21 @@ export function ContactNetwork({
     row.click();
     row.scrollIntoView({ block: "nearest" });
   };
+  const closeAdd = () => {
+    setAdding(false);
+    requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
+  };
+  const create = (draft: Omit<NetworkContact, "id">) => {
+    const taken = new Set(list.map((c) => c.id));
+    while (taken.has(`new-${counter.current}`)) counter.current++;
+    const made = { ...draft, id: `new-${counter.current++}` };
+    setList((all) => [...all, made]);
+    emit(onContactCreate, made);
+    say(`Added ${made.name}`);
+    closeAdd();
+    // Opens the new contact's peek once its row is in, if the filters show it.
+    requestAnimationFrame(() => requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(`[data-slot=data-view] [data-row="${CSS.escape(made.id)}"]`)?.click()));
+  };
   const copy = (text: string) => {
     void navigator.clipboard?.writeText(text).then(() => say("Copied"), () => say("Couldn't copy"));
   };
@@ -266,6 +285,11 @@ export function ContactNetwork({
       return;
     }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === "n" || e.key === "N") {
+      e.preventDefault();
+      setAdding(true);
+      return;
+    }
     if (e.key === "l" || e.key === "L") {
       const note = root.current?.querySelector<HTMLInputElement>("[data-peek] [data-log-note]");
       if (!note) return;
@@ -389,6 +413,11 @@ export function ContactNetwork({
             </span>
           ))}
         </p>
+        <Button onClick={() => setAdding(true)} size="sm">
+          <PlusIcon className="size-3.5" />
+          Add contact
+          <Kbd className="max-sm:hidden">N</Kbd>
+        </Button>
       </header>
 
       <DataView
@@ -406,6 +435,38 @@ export function ContactNetwork({
         quickFilter="strength"
         rows={list}
       />
+
+      <AnimatePresence>
+        {adding && (
+          <motion.aside
+            animate={{ opacity: 1, x: 0 }}
+            aria-label="Add contact"
+            className="absolute inset-y-2 right-2 z-40 flex w-[24rem] flex-col overflow-hidden rounded-xl border bg-popover shadow-lg max-sm:left-2 max-sm:w-auto"
+            exit={{ opacity: 0, transition: { duration: duration.fast }, x: reduce ? 0 : 16 }}
+            initial={reduce ? { opacity: 0 } : { opacity: 0, x: 16 }}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape" || event.defaultPrevented || (event.target instanceof HTMLElement && event.target.closest("[role=dialog], [role=listbox], [role=menu]"))) return;
+              event.stopPropagation();
+              closeAdd();
+            }}
+            transition={{ duration: duration.slow, ease: ease.out }}
+          >
+            <AddContact
+              contacts={list}
+              locations={locations}
+              onClose={closeAdd}
+              onCreate={create}
+              onOpen={(c) => {
+                closeAdd();
+                requestAnimationFrame(() => jump(c));
+              }}
+              team={team}
+              today={today}
+              you={you}
+            />
+          </motion.aside>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {toast && (
@@ -693,5 +754,144 @@ function Peek({ contact, byId, readingOf, locations, today, you, onLog, onUpdate
         </dl>
       </Section>
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Add contact                                                         */
+/* ------------------------------------------------------------------ */
+
+const FIRST_TOUCH = ["none", "meeting", "call", "email"] as const;
+const SHORT_KINDS: Record<ContactKind, string> = { admin: "Admin", broker: "Broker", landlord: "Landlord", supplier: "Supplier" };
+const same = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
+
+interface AddContactProps {
+  contacts: readonly NetworkContact[];
+  team: readonly string[];
+  locations: readonly string[];
+  today: string;
+  you: string;
+  onCreate: (contact: Omit<NetworkContact, "id">) => void;
+  /** Opens a contact that is already in the network. */
+  onOpen: (contact: NetworkContact) => void;
+  onClose: () => void;
+}
+
+/** A new contact. Warns when they are already in the network, and offers the people who work with them as connections. */
+function AddContact({ contacts, team, locations, today, you, onCreate, onOpen, onClose }: AddContactProps) {
+  const [name, setName] = React.useState("");
+  const [role, setRole] = React.useState("");
+  const [company, setCompany] = React.useState("");
+  const [kind, setKind] = React.useState<ContactKind>("broker");
+  const [location, setLocation] = React.useState(locations[0] ?? "");
+  const [email, setEmail] = React.useState("");
+  const [phone, setPhone] = React.useState("");
+  const [knownBy, setKnownBy] = React.useState<string[]>(() => (team.includes(you) ? [you] : []));
+  const [first, setFirst] = React.useState<(typeof FIRST_TOUCH)[number]>("none");
+  const [links, setLinks] = React.useState<string[]>([]);
+  const focusOnce = React.useCallback((el: HTMLInputElement | null) => el?.focus({ preventScroll: true }), []);
+
+  const twin = contacts.find((c) => (name.trim() && same(c.name, name)) || (email.trim() && c.email && same(c.email, email)));
+  const colleagues = company.trim() ? contacts.filter((c) => same(c.company, company)) : [];
+  const ready = name.trim().length > 0 && company.trim().length > 0;
+
+  return (
+    <form
+      className="flex min-h-0 flex-1 flex-col"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!ready) return;
+        onCreate({
+          company: company.trim(),
+          connections: links.filter((id) => colleagues.some((c) => c.id === id)),
+          email: email.trim() || undefined,
+          kind,
+          knownBy,
+          location,
+          name: name.trim(),
+          phone: phone.trim() || undefined,
+          role: role.trim() || undefined,
+          since: today,
+          touches: first === "none" ? [] : [{ by: you, date: today, id: `first-${today}`, kind: first }],
+        });
+      }}
+    >
+      <div className="flex items-center gap-2 border-b px-4 py-3">
+        <h2 className="flex-1 font-semibold text-base">New contact</h2>
+        <Button aria-label="Close" onClick={onClose} size="icon-xs" type="button" variant="ghost">
+          <XIcon className="size-3.5" variant="stroke" />
+        </Button>
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+        <div className="grid grid-cols-2 gap-2">
+          <Input aria-label="Name" className="col-span-2" onChange={(event) => setName(event.target.value)} placeholder="Name" ref={focusOnce} value={name} />
+          <Input aria-label="Role" onChange={(event) => setRole(event.target.value)} placeholder="Role" value={role} />
+          <Input aria-label="Company" onChange={(event) => setCompany(event.target.value)} placeholder="Company" value={company} />
+        </div>
+        {twin && (
+          <p className="flex items-center gap-2 rounded-lg bg-warning/10 p-2.5 text-xs">
+            <CircleAlertIcon className="size-3.5 shrink-0 text-warning" />
+            <span className="min-w-0 flex-1 truncate">
+              {twin.name} · {twin.company}
+            </span>
+            <Button onClick={() => onOpen(twin)} size="xs" type="button" variant="outline">
+              Open
+            </Button>
+          </p>
+        )}
+        <SegmentedControl aria-label="Type" className="w-full" onValueChange={(v) => v && setKind(v as ContactKind)} value={kind}>
+          {KIND_ORDER.map((k) => (
+            <SegmentedControlItem className="flex-1" key={k} size="sm" value={k}>
+              {SHORT_KINDS[k]}
+            </SegmentedControlItem>
+          ))}
+        </SegmentedControl>
+        <Select onValueChange={(v) => typeof v === "string" && setLocation(v)} value={location}>
+          <SelectTrigger aria-label="Location" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {locations.map((l) => (
+              <SelectItem key={l} value={l}>
+                {l}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <div className="grid grid-cols-2 gap-2">
+          <Input aria-label="Email" autoComplete="off" inputMode="email" onChange={(event) => setEmail(event.target.value)} placeholder="Email" value={email} />
+          <Input aria-label="Phone" autoComplete="off" inputMode="tel" onChange={(event) => setPhone(event.target.value)} placeholder="Phone" value={phone} />
+        </div>
+        <Section title="Who knows them">
+          <FilterChips aria-label="Who knows them" multiple onValueChange={setKnownBy} options={team.map((t) => ({ label: t === you ? `${t} (you)` : t, value: t }))} value={knownBy} />
+        </Section>
+        {colleagues.length > 0 && (
+          <Section title="Knows">
+            <FilterChips aria-label="Knows" multiple onValueChange={setLinks} options={colleagues.map((c) => ({ label: c.name, value: c.id }))} value={links} />
+          </Section>
+        )}
+        <Section title="First touch">
+          <SegmentedControl aria-label="First touch" className="w-full" onValueChange={(v) => v && setFirst(v as (typeof FIRST_TOUCH)[number])} value={first}>
+            {FIRST_TOUCH.map((k) => {
+              const Icon = k === "none" ? null : TOUCH_KINDS[k].Icon;
+              return (
+                <SegmentedControlItem className="flex-1" key={k} size="sm" value={k}>
+                  {Icon && <Icon className="size-3.5" />}
+                  {k === "none" ? "None" : TOUCH_KINDS[k].label}
+                </SegmentedControlItem>
+              );
+            })}
+          </SegmentedControl>
+        </Section>
+      </div>
+      <div className="flex items-center justify-end gap-2 border-t px-4 py-2.5">
+        <Button onClick={onClose} size="sm" type="button" variant="ghost">
+          Cancel
+        </Button>
+        <Button disabled={!ready} size="sm" type="submit">
+          Add contact
+        </Button>
+      </div>
+    </form>
   );
 }

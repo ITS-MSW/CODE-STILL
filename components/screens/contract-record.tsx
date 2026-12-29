@@ -1429,7 +1429,7 @@ export function ContractRecord(props: ContractRecordProps) {
                         <Input aria-label="Name" autoFocus maxLength={80} onChange={(e) => setNewSigner((v) => ({ ...v, name: e.target.value }))} placeholder="Name" value={newSigner.name} />
                         <Input aria-label="Email" inputMode="email" maxLength={120} onChange={(e) => setNewSigner((v) => ({ ...v, email: e.target.value }))} placeholder="name@company.com" type="email" value={newSigner.email} />
                         <Input aria-label="Role" maxLength={60} onChange={(e) => setNewSigner((v) => ({ ...v, role: e.target.value }))} placeholder="Role" value={newSigner.role} />
-                        <Button disabled={!signerOk} size="sm" type="submit">
+                        <Button disabled={!signerOk} size="sm" type="submit" variant={status === "draft" ? "secondary" : "default"}>
                           Add
                         </Button>
                       </div>

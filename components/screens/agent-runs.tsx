@@ -463,7 +463,7 @@ export function AgentRuns({
                     </Button>
                   )}
                   {run.status === "failed" && (
-                    <Button onClick={() => retry(run)} size="sm">
+                    <Button onClick={() => retry(run)} size="sm" variant="secondary">
                       <RotateCwIcon className="size-3.5" variant="stroke" /> Retry
                     </Button>
                   )}
@@ -564,7 +564,7 @@ export function AgentRuns({
                                     <Button onClick={() => setEditing((e) => !e)} size="sm" variant="outline">
                                       {editing ? "Done editing" : "Edit"}
                                     </Button>
-                                    <Button disabled={sending} onClick={() => approve(run)} size="sm">
+                                    <Button disabled={sending} onClick={() => approve(run)} size="sm" variant="secondary">
                                       {sending ? <Spinner className="size-3.5" /> : null} Approve and send
                                     </Button>
                                   </div>

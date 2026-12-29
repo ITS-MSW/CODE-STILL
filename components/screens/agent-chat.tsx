@@ -681,7 +681,7 @@ function Approval({ item, onDecide, onDraft }: { item: AgentItem; onDecide: (ite
       )}
       {waiting ? (
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => onDecide(item, true)} size="sm">
+          <Button onClick={() => onDecide(item, true)} size="sm" variant="secondary">
             <CheckIcon variant="stroke" /> Approve
           </Button>
           <Button onClick={() => setEditing((e) => !e)} size="sm" variant="outline">

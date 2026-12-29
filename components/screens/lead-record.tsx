@@ -1223,7 +1223,7 @@ export function LeadRecord(props: LeadRecordProps) {
                           value={stepDraft.text}
                         />
                         <DatePicker aria-label="Due" className="w-36" clearable={false} min={today} onValueChange={(v) => setStepDraft((d) => ({ ...d, due: v }))} today={today} value={stepDraft.due} />
-                        <Button disabled={!stepDraft.text.trim() || !stepDraft.due} size="sm" type="submit">
+                        <Button disabled={!stepDraft.text.trim() || !stepDraft.due} size="sm" type="submit" variant="secondary">
                           Set
                         </Button>
                       </div>
@@ -1526,7 +1526,7 @@ export function LeadRecord(props: LeadRecordProps) {
                 />
                 <div className="flex items-center justify-end gap-2">
                   <span className="text-muted-foreground text-xs max-sm:hidden">⌘↵</span>
-                  <Button disabled={mode === "note" && !note.trim()} size="sm" type="submit">
+                  <Button disabled={mode === "note" && !note.trim()} size="sm" type="submit" variant={onConvert && !won && !lost ? "secondary" : "default"}>
                     {mode === "call" ? "Log call" : "Add note"}
                   </Button>
                 </div>
@@ -1639,7 +1639,7 @@ export function LeadRecord(props: LeadRecordProps) {
                             </Button>
                           )}
                           {q.status === "accepted" && onConvert && !won && !lost && (
-                            <Button onClick={openConvert} size="xs">
+                            <Button onClick={openConvert} size="xs" variant="outline">
                               <UserRoundCheckIcon /> Convert
                             </Button>
                           )}
@@ -1679,7 +1679,7 @@ export function LeadRecord(props: LeadRecordProps) {
                   value={taskDraft.text}
                 />
                 <DatePicker aria-label="Due" className="w-36" clearable={false} min={today} onValueChange={(v) => setTaskDraft((d) => ({ ...d, due: v }))} today={today} value={taskDraft.due} />
-                <Button disabled={!taskDraft.text.trim() || !taskDraft.due} size="sm" type="submit">
+                <Button disabled={!taskDraft.text.trim() || !taskDraft.due} size="sm" type="submit" variant="secondary">
                   <PlusIcon variant="stroke" />
                   Add
                 </Button>
@@ -1950,7 +1950,7 @@ function TourPlanner({
         step={30}
         value={plan.slot}
       />
-      <Button className="self-end" disabled={!plan.slot || !plan.date || !!clash} onClick={onBook} size="sm">
+      <Button className="self-end" disabled={!plan.slot || !plan.date || !!clash} onClick={onBook} size="sm" variant="secondary">
         <SendIcon />
         {plan.slot && plan.date ? `${mine ? "Move to" : "Book"} ${tourDay(plan.date)} ${hm(plan.slot.start)}` : "Pick a time"}
       </Button>

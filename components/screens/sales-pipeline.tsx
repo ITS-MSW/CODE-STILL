@@ -1463,7 +1463,7 @@ function DealPanel({ deal: d, staff, locations, tours, today, currency, money, o
                   }}
                 >
                   <Input aria-label="What's next" onChange={(e) => setNextText(e.target.value)} placeholder="What's next?" size="sm" value={nextText} />
-                  <Button disabled={!nextText.trim()} size="sm" type="submit">
+                  <Button disabled={!nextText.trim()} size="sm" type="submit" variant="secondary">
                     Set
                   </Button>
                 </form>
@@ -1517,7 +1517,7 @@ function DealPanel({ deal: d, staff, locations, tours, today, currency, money, o
                     ))}
                   </div>
                   <SlotPicker aria-label="Tour time" booked={booked} closes={19 * 60} onValueChange={setSlot} opens={8 * 60} step={30} value={slot} />
-                  <Button disabled={!slot} onClick={propose} size="sm">
+                  <Button disabled={!slot} onClick={propose} size="sm" variant="secondary">
                     <SendIcon className="size-3.5" /> {slot ? `Propose ${dayName(day).slice(0, 3)} ${hm(slot.start)}` : "Pick a time"}
                   </Button>
                 </div>
@@ -1795,7 +1795,7 @@ function QuickAdd({ currency, locations, staff, you, onAdd, onCancel }: { curren
         <Button className="ml-auto" onClick={onCancel} size="xs" variant="ghost">
           Cancel
         </Button>
-        <Button disabled={!company.trim()} size="xs" type="submit">
+        <Button disabled={!company.trim()} size="xs" type="submit" variant="secondary">
           Add
         </Button>
       </div>

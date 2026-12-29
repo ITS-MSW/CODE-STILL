@@ -901,7 +901,7 @@ function Details({
               rows={1}
               value={comment}
             />
-            <Button disabled={!comment.trim()} size="sm" type="submit">
+            <Button disabled={!comment.trim()} size="sm" type="submit" variant="secondary">
               Send
             </Button>
           </form>

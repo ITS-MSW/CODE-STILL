@@ -1605,6 +1605,7 @@ function Thread({
                 send();
               }}
               size="xs"
+              variant="secondary"
             >
               {draft ? "Comment" : "Reply"}
             </Button>

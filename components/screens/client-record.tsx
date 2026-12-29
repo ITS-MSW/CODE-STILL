@@ -1379,7 +1379,7 @@ export function ClientRecord(props: ClientRecordProps) {
                                 >
                                   Cancel
                                 </Button>
-                                <Button disabled={!edit.text.trim()} size="xs" type="submit">
+                                <Button disabled={!edit.text.trim()} size="xs" type="submit" variant="secondary">
                                   Save
                                 </Button>
                               </div>

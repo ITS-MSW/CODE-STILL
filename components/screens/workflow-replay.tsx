@@ -2,14 +2,18 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
+import { type NewWorkflow, WorkflowWizard, type WorkflowTriggerOption } from "@/components/blocks/workflow-wizard";
 import { Button } from "@/components/base/button";
 import { ContentSwap } from "@/components/base/content-swap";
+import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/base/empty";
 import {
   CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   CircleAlertIcon,
   ClockIcon,
+  CopyIcon,
+  EllipsisIcon,
   FingerprintIcon,
   GitBranchIcon,
   MinusIcon,
@@ -17,12 +21,17 @@ import {
   PlayIcon,
   PlusIcon,
   RotateCwIcon,
+  Trash2Icon,
+  WorkflowIcon,
+  XIcon,
 } from "@/components/base/icons";
 import { Input } from "@/components/base/input";
 import { Kbd } from "@/components/base/kbd";
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/base/menu";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import { StatusDot } from "@/components/base/status-pill";
 import { Switch } from "@/components/base/switch";
+import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from "@/components/base/tooltip";
 import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -62,10 +71,51 @@ export interface FlowRun {
 
 export type FlowRunFilter = FlowRun["outcome"] | "all";
 
-export interface WorkflowReplayProps {
+/** One workflow with its steps and recent runs, for the list and for what onCreate, onChange and onRestore report. */
+export interface Workflow {
+  id: string;
   name: string;
   nodes: FlowNode[];
   runs: FlowRun[];
+  enabled?: boolean;
+  /** The system its trigger comes from: "Doors", "Finance"... */
+  source?: string;
+  /** What starts it, as a line. */
+  trigger?: string;
+  location?: string;
+  owner?: string;
+}
+
+/** What the New workflow dialog offers. Without it, locations and owners come from `workflows`. */
+export interface WorkflowCreateOptions {
+  locations: string[];
+  owners: string[];
+  /** Owner picked at first. */
+  me?: string;
+  triggers?: WorkflowTriggerOption[];
+}
+
+export interface WorkflowReplayProps {
+  /** The workflow shown when `workflows` isn't given. */
+  name?: string;
+  nodes?: FlowNode[];
+  runs?: FlowRun[];
+  /** Its id, as onDelete and onChange report it. */
+  id?: string;
+  /** Several workflows: a list beside the canvas to switch between them, delete one with Delete. Read once, then kept by the screen. */
+  workflows?: Workflow[];
+  /** Workflow open on first render, from `workflows`. */
+  initialWorkflowId?: string;
+  /** Fires when another workflow is opened from the list. */
+  onSelectWorkflow?: (id: string) => void;
+  /** Fires when a workflow is made in the New workflow dialog (N), or duplicated. With it or `createOptions`, the header shows New workflow. */
+  onCreate?: (workflow: Workflow) => void;
+  /** What the New workflow dialog offers. */
+  createOptions?: WorkflowCreateOptions;
+  /** Fires when a workflow is deleted from its menu or with Delete in the list. With it or `workflows`, the menu shows Delete. */
+  onDelete?: (id: string) => void;
+  /** Fires when a deletion is undone, with the workflow as it was. */
+  onRestore?: (workflow: Workflow) => void;
   /** Run replayed on first render. */
   initialRunId?: string;
   /** Run filter on first render. */
@@ -89,6 +139,20 @@ export interface WorkflowReplayProps {
   className?: string;
 }
 
+const NO_NODES: FlowNode[] = [];
+const NO_RUNS: FlowRun[] = [];
+const NO_OPTIONS: WorkflowCreateOptions = { locations: [], owners: [] };
+
+type ReplayProps = Omit<WorkflowReplayProps, "workflows" | "initialWorkflowId" | "onSelectWorkflow" | "onCreate" | "createOptions" | "onDelete" | "onRestore" | "className" | "nodes" | "runs" | "name"> & {
+  workflow: Workflow;
+  /** Header controls the list owns: the menu and New workflow. */
+  actions?: React.ReactNode;
+  /** The header shows the view's primary action, so the panel's buttons step back. */
+  hasPrimary: boolean;
+  /** The workflow as it now stands, so switching away and back keeps changes. */
+  onSnapshot: (workflow: Workflow) => void;
+};
+
 const W = 216;
 const H = 60;
 const COL = 248;
@@ -107,14 +171,331 @@ const snap = (v: number) => Math.round(v / 8) * 8;
  * it took glows and the other fades. Step through it (← →, Space), show
  * how often each path is taken, drag steps around, rename them, retry a
  * failed run from where it broke, or try your own answers in a test run.
+ * With several workflows a list sits beside it; make one with N, delete
+ * the open one from its menu or with Delete in the list, with undo.
  */
 export function WorkflowReplay({
-  name,
-  nodes,
-  runs: initial,
+  name = "Workflow",
+  nodes = NO_NODES,
+  runs = NO_RUNS,
+  id = "workflow",
+  workflows: listProp,
+  initialWorkflowId,
+  onSelectWorkflow,
+  onCreate,
+  createOptions,
+  onDelete,
+  onRestore,
+  enabled,
+  onEnabledChange,
+  className,
+  ...rest
+}: WorkflowReplayProps) {
+  const reduce = useReducedMotion();
+  const listed = listProp !== undefined;
+  const [list, setList] = React.useState<Workflow[]>(() => listProp ?? [{ enabled, id, name, nodes, runs }]);
+  const [openId, setOpenId] = React.useState(() => (listProp?.some((w) => w.id === initialWorkflowId) ? initialWorkflowId : list[0]?.id) ?? null);
+  const [creating, setCreating] = React.useState(false);
+  const [toast, setToast] = React.useState<{ id: number; text: string; undo?: () => void } | null>(null);
+  const root = React.useRef<HTMLDivElement>(null);
+  const railRef = React.useRef<HTMLDivElement>(null);
+  // The open workflow as its canvas last reported it, so its changes survive a switch.
+  const latest = React.useRef(new Map<string, Workflow>());
+  const onSnapshot = React.useCallback((w: Workflow) => {
+    latest.current.set(w.id, w);
+  }, []);
+  const current = list.find((w) => w.id === openId);
+  const canCreate = !!onCreate || !!createOptions;
+  const canDelete = !!onDelete || listed;
+  const fresh = (w: Workflow) => latest.current.get(w.id) ?? w;
+
+  React.useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(t);
+  }, [toast]);
+  const say = (text: string, undo?: () => void) => setToast((t) => ({ id: (t?.id ?? 0) + 1, text, undo }));
+  const refocus = () => requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
+
+  const options = React.useMemo<WorkflowCreateOptions>(() => {
+    if (createOptions) return createOptions;
+    const uniq = (values: (string | undefined)[]) => [...new Set(values.filter((v): v is string => !!v && v !== "All locations"))];
+    return list.length ? { locations: uniq(list.map((w) => w.location)), owners: uniq(list.map((w) => w.owner)) } : NO_OPTIONS;
+  }, [createOptions, list]);
+
+  const open = (next: string) => {
+    if (next === openId) return;
+    // Keep what the open canvas changed before it unmounts.
+    setList((all) => all.map(fresh));
+    setOpenId(next);
+    onSelectWorkflow?.(next);
+  };
+  const create = (made: NewWorkflow) => {
+    const w: Workflow = { enabled: made.enabled, id: made.id, location: made.location, name: made.name, nodes: made.nodes, owner: made.owner, runs: [], source: made.source, trigger: made.triggerLabel };
+    setList((all) => [w, ...all.map(fresh)]);
+    setOpenId(w.id);
+    onCreate?.(w);
+    say(`Created ${w.name}`);
+  };
+  const duplicate = (w: Workflow) => {
+    const copy: Workflow = { ...fresh(w), enabled: false, id: `wf-${crypto.randomUUID().slice(0, 8)}`, name: `${w.name} copy`, runs: [] };
+    setList((all) => {
+      const at = all.findIndex((x) => x.id === w.id);
+      const next = all.map(fresh);
+      next.splice(at + 1, 0, copy);
+      return next;
+    });
+    setOpenId(copy.id);
+    onCreate?.(copy);
+    say(`Duplicated as ${copy.name}, off`);
+  };
+  const remove = (w: Workflow) => {
+    const gone = fresh(w);
+    const at = list.findIndex((x) => x.id === w.id);
+    const rest2 = list.filter((x) => x.id !== w.id).map(fresh);
+    const next = rest2[Math.min(at, rest2.length - 1)];
+    setList(rest2);
+    if (openId === w.id) setOpenId(next?.id ?? null);
+    latest.current.delete(w.id);
+    onDelete?.(w.id);
+    say(`Deleted ${w.name}`, () => {
+      setList((all) => {
+        const back = all.map(fresh);
+        back.splice(Math.min(at, back.length), 0, gone);
+        return back;
+      });
+      setOpenId(gone.id);
+      onRestore?.(gone);
+    });
+    refocus();
+  };
+  const setEnabled = (on: boolean) => {
+    setList((all) => all.map((w) => (w.id === openId ? { ...w, enabled: on } : w)));
+    onEnabledChange?.(on);
+  };
+
+  const newButton = canCreate && (
+    <Tooltip>
+      <TooltipTrigger render={<Button aria-keyshortcuts="N" onClick={() => setCreating(true)} size="sm" />}>
+        <PlusIcon className="size-3.5" variant="stroke" /> <span className="max-sm:sr-only">New workflow</span>
+      </TooltipTrigger>
+      <TooltipContent>
+        New workflow <TooltipShortcut>N</TooltipShortcut>
+      </TooltipContent>
+    </Tooltip>
+  );
+  const menu = current && (canCreate || canDelete) && (
+    <Menu>
+      <MenuTrigger render={<Button aria-label={`${current.name} options`} size="icon-sm" variant="ghost" />}>
+        <EllipsisIcon className="size-4" />
+      </MenuTrigger>
+      <MenuContent align="end">
+        {canCreate && (
+          <MenuItem onSelect={() => duplicate(current)}>
+            <CopyIcon className="size-3.5" /> Duplicate
+          </MenuItem>
+        )}
+        {canCreate && canDelete && <MenuSeparator />}
+        {canDelete && (
+          <MenuItem destructive onSelect={() => remove(current)}>
+            <Trash2Icon className="size-3.5" /> Delete
+          </MenuItem>
+        )}
+      </MenuContent>
+    </Menu>
+  );
+
+  // Phones have no room for the list: the workflows sit in a menu in the header.
+  const switcher = listed && list.length > 1 && current && (
+    <Menu>
+      <MenuTrigger render={<Button aria-label="Switch workflow" className="md:hidden" size="icon-sm" variant="ghost" />}>
+        <WorkflowIcon className="size-4" />
+      </MenuTrigger>
+      <MenuContent align="end">
+        {list.map((w) => (
+          <MenuItem key={w.id} onSelect={() => open(w.id)}>
+            <StatusDot tone={w.enabled === false ? "gray" : "green"} />
+            <span className="max-w-56 truncate">{w.name}</span>
+            {w.id === openId && <CheckIcon className="ms-auto size-3.5" variant="stroke" />}
+          </MenuItem>
+        ))}
+      </MenuContent>
+    </Menu>
+  );
+
+  /** ↑ ↓ (or J K) walk the list and open what they land on; Delete deletes it. */
+  const railKeys = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const at = list.findIndex((w) => w.id === openId);
+    const down = event.key === "ArrowDown" || event.key === "j";
+    const up = event.key === "ArrowUp" || event.key === "k";
+    if (down || up) {
+      event.preventDefault();
+      const target = list[Math.max(0, Math.min(list.length - 1, at + (down ? 1 : -1)))];
+      if (!target) return;
+      open(target.id);
+      requestAnimationFrame(() => railRef.current?.querySelector<HTMLElement>(`[data-workflow="${target.id}"]`)?.focus());
+    } else if ((event.key === "Delete" || event.key === "Backspace") && canDelete && current) {
+      event.preventDefault();
+      remove(current);
+    }
+  };
+
+  return (
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- N makes a workflow; the header button does too
+    <div
+      className={cn("relative flex min-h-[40rem] overflow-hidden rounded-2xl border bg-background outline-none", className)}
+      onKeyDown={(event) => {
+        const el = event.target as HTMLElement;
+        if (!event.currentTarget.contains(el) || event.metaKey || event.ctrlKey || event.altKey || el.closest("input, textarea, [contenteditable=true]")) return;
+        if (event.key.toLowerCase() === "n" && canCreate && !event.shiftKey) {
+          event.preventDefault();
+          setCreating(true);
+        }
+      }}
+      ref={root}
+      tabIndex={-1}
+    >
+      {listed && (
+        // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- list keys; every row is a button
+        <div className="flex w-60 shrink-0 flex-col border-r bg-sidebar max-md:hidden" onKeyDown={railKeys} ref={railRef}>
+          <p className="flex items-center gap-2 px-4 pt-4 pb-2 font-medium text-sm">
+            Workflows <span className="text-muted-foreground tabular-nums">{list.length}</span>
+          </p>
+          <ul aria-label="Workflows" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-3">
+            <AnimatePresence initial={false}>
+              {list.map((w) => {
+                const failed = w.runs.filter((r) => r.outcome === "failed" && !r.test).length;
+                return (
+                  <motion.li
+                    animate={{ height: "auto", opacity: 1 }}
+                    exit={{ height: 0, opacity: 0, transition: { duration: duration.fast } }}
+                    initial={reduce ? false : { height: 0, opacity: 0 }}
+                    key={w.id}
+                    transition={{ duration: duration.base, ease: ease.out }}
+                  >
+                    <button
+                      aria-current={w.id === openId ? "true" : undefined}
+                      className={cn(
+                        "focus-ring flex w-full flex-col gap-0.5 rounded-lg px-2.5 py-2 text-left transition-colors duration-(--duration-fast)",
+                        w.id === openId ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-sidebar-foreground hover:bg-sidebar-accent/60",
+                      )}
+                      data-workflow={w.id}
+                      onClick={() => open(w.id)}
+                      title={w.name}
+                      type="button"
+                    >
+                      <span className="flex items-center gap-2 text-sm">
+                        <StatusDot tone={w.enabled === false ? "gray" : "green"} />
+                        <span className="truncate">{w.name}</span>
+                      </span>
+                      <span className="flex items-center gap-1.5 pl-3.5 text-muted-foreground text-xs tabular-nums">
+                        <span className="truncate">{w.source ?? `${w.nodes.length} ${w.nodes.length === 1 ? "step" : "steps"}`}</span>
+                        <span className="ms-auto shrink-0">{w.runs.filter((r) => !r.test).length}</span>
+                        {failed > 0 && <span className="shrink-0 text-destructive">· {failed}</span>}
+                      </span>
+                    </button>
+                  </motion.li>
+                );
+              })}
+            </AnimatePresence>
+          </ul>
+        </div>
+      )}
+
+      {current ? (
+        <Replay
+          {...rest}
+          actions={
+            (menu || newButton || switcher) && (
+              <div className="flex items-center gap-1.5">
+                {switcher}
+                {menu}
+                {newButton}
+              </div>
+            )
+          }
+          hasPrimary={canCreate}
+          key={current.id}
+          onEnabledChange={onEnabledChange || listed ? setEnabled : undefined}
+          onSnapshot={onSnapshot}
+          workflow={current}
+        />
+      ) : (
+        <Empty className="flex-1">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <WorkflowIcon />
+            </EmptyMedia>
+            <EmptyTitle>{listed ? "No workflows" : "Workflow deleted"}</EmptyTitle>
+          </EmptyHeader>
+          {canCreate && (
+            <EmptyContent>
+              <Button onClick={() => setCreating(true)} size="sm">
+                <PlusIcon className="size-3.5" variant="stroke" /> New workflow <Kbd>N</Kbd>
+              </Button>
+            </EmptyContent>
+          )}
+        </Empty>
+      )}
+
+      {canCreate && (
+        <WorkflowWizard
+          locations={options.locations}
+          me={options.me}
+          onCreate={create}
+          onOpenChange={(next) => {
+            setCreating(next);
+            if (!next) refocus();
+          }}
+          open={creating}
+          owners={options.owners}
+          triggers={options.triggers}
+        />
+      )}
+
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            animate={{ opacity: 1, y: 0 }}
+            className="absolute bottom-4 left-1/2 z-40 flex max-w-[calc(100%-2rem)] -translate-x-1/2 max-sm:bottom-16 items-center gap-3 rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md"
+            exit={{ opacity: 0, transition: { duration: duration.fast }, y: 6 }}
+            initial={reduce ? false : { opacity: 0, y: 6 }}
+            key={toast.id}
+            role="status"
+            transition={{ duration: duration.base, ease: ease.out }}
+          >
+            <span className="truncate">{toast.text}</span>
+            {toast.undo && (
+              <button
+                className="focus-ring shrink-0 rounded font-medium text-primary hover:underline"
+                onClick={() => {
+                  toast.undo?.();
+                  setToast(null);
+                }}
+                type="button"
+              >
+                Undo
+              </button>
+            )}
+            <button aria-label="Dismiss" className="focus-ring shrink-0 rounded text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
+              <XIcon className="size-3" variant="stroke" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+/** One workflow on the canvas: replay, step through, traffic, drag, rename, retry and test. */
+function Replay({
+  workflow,
+  actions,
+  hasPrimary,
+  onSnapshot,
   initialRunId,
   initialFilter = "all",
-  enabled: initialEnabled = true,
+  enabled: initialEnabled = workflow.enabled ?? true,
   onEnabledChange,
   onSelectRun,
   onFilterChange,
@@ -122,8 +503,8 @@ export function WorkflowReplay({
   onMove,
   onRetry,
   onTestRun,
-  className,
-}: WorkflowReplayProps) {
+}: ReplayProps) {
+  const { name, nodes, runs: initial } = workflow;
   const reduce = useReducedMotion();
   const [runs, setRuns] = React.useState(initial);
   const [runId, setRunId] = React.useState(initialRunId ?? initial[0]?.id);
@@ -145,6 +526,11 @@ export function WorkflowReplay({
   const canvas = React.useRef<HTMLDivElement>(null);
   // The last name each step was saved under, so a blur without a change stays quiet.
   const named = React.useRef<Record<string, string>>({});
+
+  // Hand the list the workflow as it now stands; it reads it when another one opens.
+  React.useEffect(() => {
+    onSnapshot({ ...workflow, enabled, nodes: nodes.map((n) => ({ ...n, title: titles[n.id] ?? n.title, ...pos[n.id] })), runs });
+  }, [onSnapshot, workflow, enabled, nodes, titles, pos, runs]);
 
   const current = runs.find((r) => r.id === runId) ?? runs[0];
   const path = current?.path ?? [];
@@ -169,8 +555,8 @@ export function WorkflowReplay({
   const noteOf = new Map(path.slice(0, shown).map((p) => [p.node, p.note]));
   const walked = new Set(visited.slice(1).map((n, i) => `${visited[i]}>${n}`));
   const last = visited.at(-1);
-  const width = Math.max(...Object.values(pos).map((p) => p.x)) + W + PAD * 2;
-  const height = Math.max(...Object.values(pos).map((p) => p.y)) + H + PAD * 2;
+  const width = Math.max(0, ...Object.values(pos).map((p) => p.x)) + W + PAD * 2;
+  const height = Math.max(0, ...Object.values(pos).map((p) => p.y)) + H + PAD * 2;
   // How often each step and each branch is taken across the recent runs.
   const real = runs.filter((r) => !r.test);
   const hits = (id: string) => real.filter((r) => r.path.some((p) => p.node === id)).length;
@@ -239,9 +625,11 @@ export function WorkflowReplay({
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- playback shortcuts for the whole screen; each has a button too
     <div
-      className={cn("grid min-h-[40rem] gap-4 rounded-2xl border bg-background p-5 outline-none lg:grid-cols-[1fr_19rem]", className)}
+      className="grid min-w-0 flex-1 gap-4 p-5 outline-none lg:grid-cols-[1fr_19rem]"
       onKeyDown={(event) => {
         const el = event.target as HTMLElement;
+        // Keys from the dialogs this screen opens bubble here through React; they aren't ours.
+        if (!event.currentTarget.contains(el) || event.metaKey || event.ctrlKey || event.altKey) return;
         if (["INPUT", "TEXTAREA"].includes(el.tagName) || el.closest("[data-node]")) return;
         if (event.key === " " && !el.closest("button,[role=radio]")) {
           event.preventDefault();
@@ -258,7 +646,7 @@ export function WorkflowReplay({
         <header className="flex flex-wrap items-center gap-3">
           <div className="mr-auto min-w-0">
             <h1 className="truncate font-semibold text-lg tracking-tight">{name}</h1>
-            <p className="truncate text-muted-foreground text-sm">{current?.label}</p>
+            <p className="truncate text-muted-foreground text-sm">{current?.label ?? workflow.trigger}</p>
           </div>
           {onEnabledChange && (
             <div className="flex items-center gap-2 text-muted-foreground text-xs">
@@ -286,6 +674,7 @@ export function WorkflowReplay({
               <PlusIcon className="size-3.5" variant="stroke" />
             </Button>
           </div>
+          {actions}
         </header>
 
         {/* Canvas: drag the background to pan, drag a step to move it. */}
@@ -504,6 +893,16 @@ export function WorkflowReplay({
                   </button>
                 ))}
               </div>
+              {shownRuns.length === 0 && (
+                <div className="flex flex-col items-center gap-2 py-10 text-muted-foreground text-sm">
+                  {runs.length ? "No runs" : "No runs yet"}
+                  {runs.length === 0 && (
+                    <Button onClick={() => setTab("test")} size="sm" variant="outline">
+                      <PlayIcon className="size-3.5" variant="stroke" /> Try a test
+                    </Button>
+                  )}
+                </div>
+              )}
               <ul className="flex flex-col gap-1">
                 <AnimatePresence initial={false}>
                   {shownRuns.map((r) => (
@@ -607,7 +1006,7 @@ export function WorkflowReplay({
                     </SegmentedControl>
                   </div>
                 ))}
-              <Button className="self-start" onClick={test} size="sm">
+              <Button className="self-start" onClick={test} size="sm" variant={hasPrimary ? "outline" : "default"}>
                 <PlayIcon className="size-3.5" variant="stroke" /> Run a test
               </Button>
             </div>

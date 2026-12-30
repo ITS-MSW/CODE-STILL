@@ -105,6 +105,8 @@ export interface SalesPipelineProps {
   today: string;
   /** Board or table on first render. */
   initialView?: PipelineView;
+  /** The column the board opens scrolled to, so a narrow frame can start at the late stages. */
+  initialColumn?: DealStage;
   /** Owner, location and needs-action filters on first render. */
   initialFilters?: Partial<PipelineFilters>;
   /** A deal changed: a stage move, an edit in its panel, its next step or timeline. Text and number edits arrive about half a second after typing stops; an undo sends the restored fields. */
@@ -205,7 +207,7 @@ const needsAction = (d: Deal, today: string) => isOpen(d) && (!d.next || daysBet
  * panel: edit the numbers, set or finish the next step, propose a tour
  * slot and add to the timeline; J and K step through the deals.
  */
-export function SalesPipeline({ currency, deals: start, staff, locations, targets, tours, today, you, initialView = "board", initialFilters, className, ...events }: SalesPipelineProps) {
+export function SalesPipeline({ currency, deals: start, staff, locations, targets, tours, today, you, initialView = "board", initialColumn, initialFilters, className, ...events }: SalesPipelineProps) {
   const reduce = useReducedMotion();
   const [deals, setDealsState] = React.useState(start);
   const [past, setPast] = React.useState<{ deals: Deal[]; text: string }[]>([]);
@@ -231,6 +233,12 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
   }, []);
   const root = React.useRef<HTMLDivElement>(null);
   const board = React.useRef<HTMLDivElement>(null);
+  const openAt = React.useRef(initialColumn);
+  React.useLayoutEffect(() => {
+    const strip = board.current;
+    const column = openAt.current && strip?.querySelector(`[data-stage="${openAt.current}"]`);
+    if (strip && column) strip.scrollLeft += column.getBoundingClientRect().left - strip.getBoundingClientRect().left - 12;
+  }, []);
   const search = React.useRef<HTMLInputElement>(null);
   const grab = React.useRef<{ id: string; x: number; y: number; ox: number; oy: number; w: number; h: number; moved: boolean; over: DealStage | null } | null>(null);
   const dragged = React.useRef(false);

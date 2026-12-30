@@ -151,7 +151,16 @@ function outline(w: number, h: number): string {
  * top edge it should hang from (`position="absolute"`), or at the top of
  * the viewport (the default).
  */
-export function Notch({ className, position = "fixed" }: { className?: string; position?: "fixed" | "absolute" }) {
+export function Notch({
+  className,
+  position = "fixed",
+  rest,
+}: {
+  className?: string;
+  position?: "fixed" | "absolute";
+  /** Shown while there's nothing to say, like a clock or a step count. The notch grows to fit it; changes to it aren't read out. */
+  rest?: React.ReactNode;
+}) {
   const context = React.use(NotchContext);
   const reduce = useReducedMotion();
   const [open, setOpen] = React.useState(false);
@@ -226,14 +235,15 @@ export function Notch({ className, position = "fixed" }: { className?: string; p
               {shown.length === 0 ? (
                 <motion.div
                   animate={{ opacity: 1 }}
-                  className="flex items-center justify-end px-4"
+                  aria-live="off"
+                  className={cn("flex items-center px-4", rest ? "w-max justify-center" : "justify-end")}
                   exit={{ opacity: 0 }}
                   initial={{ opacity: 0 }}
                   key="rest"
-                  style={{ height: REST.h, width: REST.w }}
+                  style={{ height: REST.h, minWidth: REST.w }}
                   transition={{ duration: 0.15 }}
                 >
-                  <span className="size-1.5 rounded-full bg-background/15 ring-1 ring-background/10" />
+                  {rest ?? <span className="size-1.5 rounded-full bg-background/15 ring-1 ring-background/10" />}
                 </motion.div>
               ) : (
                 <motion.ul

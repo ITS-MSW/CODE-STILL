@@ -2,7 +2,9 @@
 
 import { useReducedMotion } from "motion/react";
 import * as React from "react";
+import { chartBeat, useLoadBeat } from "@/components/charts/caesura-layer";
 import type { FocusEvent } from "@/components/charts/focus-layer";
+import { caesura, useBeat } from "@/lib/caesura";
 import { cn } from "@/lib/utils";
 
 export interface CheckInGraphProps {
@@ -33,7 +35,8 @@ const fmt = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: 
  * keyboard, the arrows move a week at a time and Shift widens the span.
  * The picked span keeps the violet scale and the rest goes to ink. The
  * day under the pointer never lights up: the days around it shrink back
- * a little instead.
+ * a little instead, a cut around it. On load the weeks draw in ink from
+ * left to right, hold a beat, then the violet settles in.
  */
 export function CheckInGraph({ weeks, start, noun = CHECK_INS, events = NO_EVENTS, "aria-label": label, className }: CheckInGraphProps) {
   const gridRef = React.useRef<HTMLDivElement>(null);
@@ -41,6 +44,12 @@ export function CheckInGraph({ weeks, start, noun = CHECK_INS, events = NO_EVENT
   const [span, setSpan] = React.useState<[number, number] | null>(null);
   const [hover, setHover] = React.useState<[number, number] | null>(null);
   const anchor = React.useRef<number | null>(null);
+  const { begun, settled } = useLoadBeat();
+  // The violet settles in slowly once; after that a span recolours at hover speed.
+  const settling = useBeat(!settled, caesura.settle.duration * 1000) === "beat";
+  const colour = `background-color ${settling ? `${caesura.settle.duration}s` : "var(--duration-fast)"} var(--ease-out)`;
+  // The draw: each week fades in a little after the one before it.
+  const lag = weeks.length > 1 ? ((chartBeat.drawS / 2) * 1000) / (weeks.length - 1) : 0;
 
   const totals = weeks.map((w) => w.reduce((a, b) => a + b, 0));
   const year = totals.reduce((a, b) => a + b, 0);
@@ -173,32 +182,25 @@ export function CheckInGraph({ weeks, start, noun = CHECK_INS, events = NO_EVENT
           >
             {weeks.map((week, w) =>
               week.map((n, d) => {
-                const inSpan = !span || (w >= span[0] && w <= span[1]);
+                const inSpan = settled && (!span || (w >= span[0] && w <= span[1]));
                 // The eight days around the hovered one step back; it stays put.
                 const near = hover && !(hover[0] === w && hover[1] === d) && Math.abs(hover[0] - w) <= 1 && Math.abs(hover[1] - d) <= 1;
-                const away = hover && !near && !(hover[0] === w && hover[1] === d);
                 return (
                   <div
-                    className="aspect-square rounded-[2px] transition-[opacity,transform] duration-(--duration-fast) ease-out"
+                    className="aspect-square rounded-[2px]"
                     // Cells are positional: week and weekday.
                     // oxlint-disable-next-line react/no-array-index-key
                     key={`${w}-${d}`}
                     onPointerEnter={() => setHover([w, d])}
                     style={{
                       backgroundColor: (inSpan ? VIOLET : INK)[level(n)],
-                      opacity: near || away ? 0.75 : 1,
+                      opacity: begun || reduce ? 1 : 0,
                       transform: near && !reduce ? "scale(0.72)" : undefined,
+                      transition: reduce ? colour : `opacity var(--duration-slow) var(--ease-out) ${Math.round(w * lag)}ms, transform var(--duration-fast) var(--ease-out), ${colour}`,
                     }}
                   />
                 );
               }),
-            )}
-            {span && (
-              <div
-                aria-hidden
-                className="pointer-events-none absolute -inset-y-1 rounded-[4px] ring-1 ring-(--chart-focus)/60 transition-[left,width] duration-(--duration-fast) ease-out"
-                style={{ left: `calc(${(span[0] / weeks.length) * 100}% - 2px)`, width: `calc(${(count / weeks.length) * 100}% + 1px)` }}
-              />
             )}
           </div>
           {events.length > 0 && (

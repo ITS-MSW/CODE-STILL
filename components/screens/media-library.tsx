@@ -528,7 +528,7 @@ export function MediaLibrary({
                           {f.starred && <StarIcon className="absolute top-1.5 right-1.5 size-3.5 text-status-amber drop-shadow" variant="fill" />}
                           {f.progress !== undefined && f.progress < 1 && (
                             <span className="absolute inset-x-2 bottom-2 h-1 overflow-hidden rounded-full bg-background/70">
-                              <span className="block h-full rounded-full bg-primary transition-[width] duration-150 ease-linear" style={{ width: `${f.progress * 100}%` }} />
+                              <span className="block h-full rounded-full bg-primary transition-transform duration-150 ease-linear motion-reduce:transition-none" style={{ transform: `translateX(${(Math.min(1, Math.max(0, f.progress)) - 1) * 100}%)` }} />
                             </span>
                           )}
                         </span>

@@ -146,7 +146,7 @@ export function DataViewBoard<T>({
               key={lane.key || "none"}
             >
               <header className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-3 pt-2.5 pb-2 text-xs">
-                <span className="min-w-0 max-w-full shrink-0 truncate font-medium">{lane.key ? (column.renderValue?.(lane.key) ?? lane.key) : "None"}</span>
+                <span className="min-w-0 max-w-full shrink-0 truncate font-medium" title={lane.key || undefined}>{lane.key ? (column.renderValue?.(lane.key) ?? lane.key) : "None"}</span>
                 <span className="text-muted-foreground tabular-nums">{lane.rows.length}</span>
                 {summary && lane.rows.length > 0 && <span className="basis-full truncate text-muted-foreground tabular-nums">{summary(lane.rows)}</span>}
               </header>

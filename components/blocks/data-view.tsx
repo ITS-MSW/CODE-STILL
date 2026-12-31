@@ -1072,7 +1072,7 @@ export function DataView<T>({
                 animate={{ opacity: 1, x: 0 }}
                 className="flex items-center gap-1"
                 exit={{ opacity: 0, transition: { duration: duration.instant } }}
-                initial={{ opacity: 0, x: 6 }}
+                initial={{ opacity: 0, x: reduce ? 0 : 6 }}
                 key="naming"
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -1101,7 +1101,7 @@ export function DataView<T>({
                   animate={{ opacity: 1, x: 0 }}
                   className="flex items-center gap-1"
                   exit={{ opacity: 0, transition: { duration: duration.instant } }}
-                  initial={{ opacity: 0, x: 6 }}
+                  initial={{ opacity: 0, x: reduce ? 0 : 6 }}
                   key="dirty"
                   transition={{ duration: duration.fast, ease: ease.out }}
                 >
@@ -1131,7 +1131,7 @@ export function DataView<T>({
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input aria-label={`Search ${noun.other}`} className="w-52 pr-7 pl-7 max-sm:w-full" onChange={(e) => setQuery(e.target.value)} placeholder="Search" ref={search} size="sm" type="search" value={query} />
           {query ? (
-            <button aria-label="Clear search" className="focus-ring absolute top-1/2 right-1 grid size-5 -translate-y-1/2 place-items-center rounded text-muted-foreground hover:text-foreground" onClick={() => setQuery("")} type="button">
+            <button aria-label="Clear search" className="focus-ring absolute top-1/2 right-0 grid size-6 -translate-y-1/2 place-items-center rounded text-muted-foreground transition-colors duration-(--duration-fast) hover:text-foreground" onClick={() => setQuery("")} type="button">
               <XIcon className="size-3" variant="stroke" />
             </button>
           ) : (
@@ -1261,7 +1261,7 @@ export function DataView<T>({
                 );
               })}
               {activeCount > 1 && (
-                <button className="focus-ring rounded px-1 text-muted-foreground text-xs hover:text-foreground" onClick={() => setFilters(() => ({}))} type="button">
+                <button className="focus-ring h-6 rounded px-1.5 text-muted-foreground text-xs transition-colors duration-(--duration-fast) hover:text-foreground" onClick={() => setFilters(() => ({}))} type="button">
                   Clear
                 </button>
               )}
@@ -1362,16 +1362,18 @@ export function DataView<T>({
           <motion.div
             animate={{ opacity: 1, y: 0 }}
             className={cn("absolute right-3 z-40 flex", chosen.length ? "bottom-28" : "bottom-12", peeked && peek && peekSize === "side" && "sm:right-[21.5rem]", peeked && peek && peekSize === "half" && "sm:right-[calc(50%+0.5rem)]", "max-w-[calc(100%-1.5rem)] items-center gap-3 rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md")}
-            exit={{ opacity: 0, transition: { duration: duration.fast }, y: 6 }}
-            initial={{ opacity: 0, y: 6 }}
+            exit={{ opacity: 0, transition: { duration: duration.fast }, y: reduce ? 0 : 6 }}
+            initial={{ opacity: 0, y: reduce ? 0 : 6 }}
             key={toast.id}
             role="status"
             transition={{ duration: duration.base, ease: ease.out }}
           >
-            <span className="max-w-64 truncate">{toast.text}</span>
+            <span className="min-w-0 max-w-64 truncate" title={toast.text}>
+              {toast.text}
+            </span>
             {toast.undo && (
               <button
-                className="focus-ring flex items-center gap-1.5 rounded font-medium text-primary hover:underline"
+                className="focus-ring flex h-6 shrink-0 items-center gap-1.5 rounded font-medium text-primary hover:underline"
                 onClick={() => {
                   toast.undo?.();
                   setToast(null);
@@ -1381,7 +1383,7 @@ export function DataView<T>({
                 Undo <Kbd className="max-sm:hidden">⌘Z</Kbd>
               </button>
             )}
-            <button aria-label="Dismiss" className="focus-ring rounded text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
+            <button aria-label="Dismiss" className="focus-ring -mr-1.5 grid size-6 shrink-0 place-items-center rounded text-muted-foreground transition-colors duration-(--duration-fast) hover:text-foreground" onClick={() => setToast(null)} type="button">
               <XIcon className="size-3" variant="stroke" />
             </button>
           </motion.div>
@@ -1492,9 +1494,9 @@ function FilterToken<T>({
       transition={{ duration: duration.fast, ease: ease.out }}
     >
       <Popover onOpenChange={onOpenChange} open={open}>
-        <PopoverTrigger render={<button className="focus-ring flex h-full items-center gap-1.5 px-2 hover:bg-accent" type="button" />}>
+        <PopoverTrigger render={<button className="focus-ring flex h-full min-w-0 items-center gap-1.5 px-2 transition-colors duration-(--duration-fast) hover:bg-accent focus-visible:bg-accent" type="button" />}>
           <span className="text-muted-foreground">{c.label}</span>
-          {said ? <span className="max-w-40 truncate font-medium">{said}</span> : <PlusIcon className="size-3 text-muted-foreground" variant="stroke" />}
+          {said ? <span className="max-w-40 truncate font-medium tabular-nums" title={said}>{said}</span> : <PlusIcon className="size-3 text-muted-foreground" variant="stroke" />}
         </PopoverTrigger>
         <PopoverContent align="start" className="w-80">
           {filter.type === "select" && choices && (
@@ -1541,7 +1543,7 @@ function FilterToken<T>({
           )}
         </PopoverContent>
       </Popover>
-      <button aria-label={`Remove ${c.label} filter`} className="focus-ring flex h-full items-center border-l px-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" onClick={onRemove} type="button">
+      <button aria-label={`Remove ${c.label} filter`} className="focus-ring flex h-full shrink-0 items-center border-l px-1.5 text-muted-foreground transition-colors duration-(--duration-fast) hover:bg-accent hover:text-foreground focus-visible:bg-accent focus-visible:text-foreground" onClick={onRemove} type="button">
         <XIcon className="size-3" variant="stroke" />
       </button>
     </motion.span>

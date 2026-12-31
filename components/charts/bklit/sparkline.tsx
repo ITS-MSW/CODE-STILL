@@ -24,6 +24,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { CutSheet, isSettled, useDrawBeat, useSettle } from "@/components/charts/caesura-layer";
+import { caesura as caesuraMeasures } from "@/lib/caesura";
 import { cn } from "@/lib/utils";
 import { DEFAULT_ANIMATION_EASING } from "./animation";
 import { chartCssVars } from "./chart-context";
@@ -55,9 +57,16 @@ const HOVER_FADE = "opacity 400ms ease-in-out";
 const HIGHLIGHT_SPRING: SparklineSpringConfig = { stiffness: 180, damping: 28 };
 const DEFAULT_SPARKLINE_HEIGHT = 32;
 const REDUCED_MOTION_FADE_MS = 200;
+/** Half the Caesura gap, in px. */
+const CUT = caesuraMeasures.cut;
+const SETTLE_FADE = `opacity ${caesuraMeasures.settle.duration}s var(--ease-out)`;
 
-/** `caesura` draws two hairlines with a small gap, the MSW pause mark. */
-export type SparklineCrosshair = "dashed" | "solid" | "gradient" | "caesura" | false;
+/**
+ * `caesura` draws two hairlines with a small gap, the MSW pause mark.
+ * `cut` draws nothing: the hovered point is a gap through the line (or a
+ * gap around the hovered bar), with no dot, highlight or dimming.
+ */
+export type SparklineCrosshair = "dashed" | "solid" | "gradient" | "caesura" | "cut" | false;
 
 export interface SparklineSpringConfig {
   stiffness: number;
@@ -92,6 +101,12 @@ export interface SparklineBaseProps<T> {
   animationDuration?: number;
   /** Any CSS easing string. */
   animationEasing?: string;
+  /**
+   * How it enters: `draw` strokes or wipes it in; `beat` draws it flat and
+   * calm, holds one beat, then lets the values settle (the Caesura load
+   * beat, shared with the other charts). Default: `draw`.
+   */
+  enter?: "draw" | "beat";
   /**
    * Morph to new data instead of snapping, in ms. `0` snaps. Requires
    * `animate`; snaps under `prefers-reduced-motion`.
@@ -793,6 +808,7 @@ function LineOrArea<T>({
     springConfig,
     showHighlight = true,
     inactiveOpacity = 0.5,
+    enter = "draw",
   } = config;
   const spring = resolveHoverSpring(hoverTransition, springConfig);
   const padding = resolveSparklinePadding(config.padding, 4);
@@ -817,6 +833,7 @@ function LineOrArea<T>({
           dataTransitionDuration={animate ? dataTransitionDuration : 0}
           dot={dot}
           endDot={endDot}
+          enter={enter}
           fill={fill}
           fillOpacity={fillOpacity}
           gradientId={gradientId}
@@ -863,6 +880,7 @@ function LineOrAreaPaths({
   spring,
   showHighlight,
   inactiveOpacity,
+  enter,
 }: {
   variant: "line" | "area";
   layout: SparklineLayout;
@@ -888,7 +906,11 @@ function LineOrAreaPaths({
   spring: SparklineSpringConfig | null;
   showHighlight: boolean;
   inactiveOpacity: number;
+  enter: "draw" | "beat";
 }) {
+  const cut = crosshair === "cut";
+  const beat = enter === "beat" && animate;
+  const caesura = useSparklineCaesura(beat, layout.points.length ? meanY(layout) : layout.baselineY);
   const linePath = useMemo(
     () => buildSparklineLinePath(layout.points, curve),
     [layout, curve]
@@ -913,9 +935,10 @@ function LineOrAreaPaths({
     );
   });
 
-  // Line draws in along its stroke; area wipes in left → right.
+  // Line draws in along its stroke; area wipes in left → right. The
+  // Caesura beat draws through its own mask instead.
   useEnterAnimation(variant === "line" ? lineRef : groupRef, width > 0, {
-    animate,
+    animate: animate && !beat,
     duration: animationDuration,
     easing: animationEasing,
     keyframes: variant === "line" ? drawKeyframes : wipeKeyframes,
@@ -930,51 +953,71 @@ function LineOrAreaPaths({
     }
   }
 
+  const hovered = hoverIndex === null ? undefined : layout.points[hoverIndex];
+  const masked = cut || beat;
   return (
     <>
+      {masked ? (
+        <defs>
+          <CutSheet
+            at={cut && caesura.settled && hovered ? hovered.x : null}
+            height={height}
+            id={caesura.maskId}
+            onDrawn={beat ? caesura.drawn : undefined}
+            spring={spring ?? undefined}
+            width={width}
+          />
+        </defs>
+      ) : null}
       <g
         aria-hidden
+        mask={masked ? `url(#${caesura.maskId})` : undefined}
         ref={groupRef}
         style={{
-          opacity: hoverIndex === null ? 1 : inactiveOpacity,
+          opacity: hoverIndex === null || cut ? 1 : inactiveOpacity,
           transition: HOVER_FADE,
         }}
       >
-        {variant === "area" ? (
-          <>
-            {fill === "gradient" ? (
-              <defs>
-                <linearGradient id={fillId} x1="0" x2="0" y1="0" y2="1">
-                  <stop
-                    offset="0"
-                    stopColor={color}
-                    stopOpacity={fillOpacity}
-                  />
-                  <stop offset="1" stopColor={color} stopOpacity={0} />
-                </linearGradient>
-              </defs>
-            ) : null}
-            <path
-              d={areaPath}
-              fill={fill === "gradient" ? `url(#${fillId})` : color}
-              fillOpacity={fill === "gradient" ? 1 : fillOpacity}
-              ref={areaRef}
-            />
-          </>
-        ) : null}
-        <path
-          d={linePath}
-          fill="none"
-          pathLength={1}
-          ref={lineRef}
-          stroke={color}
-          strokeDasharray={variant === "line" ? 1 : undefined}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={strokeWidth}
-        />
+        <g ref={caesura.body}>
+          {variant === "area" ? (
+            <>
+              {fill === "gradient" ? (
+                <defs>
+                  <linearGradient id={fillId} x1="0" x2="0" y1="0" y2="1">
+                    <stop
+                      offset="0"
+                      stopColor={color}
+                      stopOpacity={fillOpacity}
+                    />
+                    <stop offset="1" stopColor={color} stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+              ) : null}
+              <path
+                d={areaPath}
+                fill={fill === "gradient" ? `url(#${fillId})` : color}
+                fillOpacity={fill === "gradient" ? 1 : fillOpacity}
+                ref={areaRef}
+                // With the beat, the fill comes in as the values settle.
+                style={beat ? { opacity: caesura.settled ? 1 : 0, transition: SETTLE_FADE } : undefined}
+              />
+            </>
+          ) : null}
+          <path
+            d={linePath}
+            fill="none"
+            pathLength={1}
+            ref={lineRef}
+            stroke={color}
+            strokeDasharray={variant === "line" ? 1 : undefined}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={strokeWidth}
+            vectorEffect={beat ? "non-scaling-stroke" : undefined}
+          />
+        </g>
       </g>
-      {showHighlight && hoverIndex !== null ? (
+      {showHighlight && !cut && hoverIndex !== null ? (
         <SparklineHighlight
           height={height}
           hoverIndex={hoverIndex}
@@ -987,19 +1030,42 @@ function LineOrAreaPaths({
       {endDot && hoverIndex === null && last ? (
         <SparklineDot color={color} x={last.x} y={last.y} />
       ) : null}
-      <HoverOverlay
-        color={color}
-        crosshair={crosshair}
-        dot={dot}
-        gradientId={gradientId}
-        height={height}
-        hoverIndex={hoverIndex}
-        layout={layout}
-        padding={padding}
-        spring={spring}
-      />
+      {cut ? null : (
+        <HoverOverlay
+          color={color}
+          crosshair={crosshair}
+          dot={dot}
+          gradientId={gradientId}
+          height={height}
+          hoverIndex={hoverIndex}
+          layout={layout}
+          padding={padding}
+          spring={spring}
+        />
+      )}
     </>
   );
+}
+
+/** The y of the series mean, where a beat-drawn line sits flat. */
+function meanY(layout: SparklineLayout): number {
+  const ys = layout.points.map((p) => p.y).filter(Number.isFinite);
+  return ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : layout.baselineY;
+}
+
+const NO_BODY = { current: null };
+
+/**
+ * The Caesura load beat for one sparkline: a mask id, the draw's end, and
+ * a body group that sits squashed toward `mid` until the beat has passed.
+ * With `beat` off the body is never squashed and the values read at once.
+ */
+function useSparklineCaesura(beat: boolean, mid: number) {
+  const maskId = `${useId()}-cut`;
+  const body = useRef<SVGGElement>(null);
+  const { drawn, stage } = useDrawBeat();
+  useSettle(beat ? body : NO_BODY, beat ? stage : "idle", mid);
+  return { body, drawn, maskId, settled: !beat || isSettled(stage) };
 }
 
 function LineSparklineImpl<T>({
@@ -1043,6 +1109,7 @@ function BarSparklineImpl<T>({
     dot = true,
     hoverTransition = true,
     springConfig,
+    enter = "draw",
   } = props;
   const spring = resolveHoverSpring(hoverTransition, springConfig);
   const padding = resolveSparklinePadding(props.padding, 2);
@@ -1062,6 +1129,7 @@ function BarSparklineImpl<T>({
             crosshair={crosshair}
             dataTransitionDuration={animate ? dataTransitionDuration : 0}
             dot={dot}
+            enter={enter}
             gradientId={gradientId}
             groupRef={groupRef}
             height={height}
@@ -1097,6 +1165,7 @@ function BarPaths({
   dataTransitionDuration,
   groupRef,
   spring,
+  enter,
 }: {
   layout: SparklineLayout;
   width: number;
@@ -1116,7 +1185,12 @@ function BarPaths({
   dataTransitionDuration: number;
   groupRef: RefObject<SVGGElement | null>;
   spring: SparklineSpringConfig | null;
+  enter: "draw" | "beat";
 }) {
+  const cut = crosshair === "cut";
+  const beat = enter === "beat" && animate;
+  // Bars sit low and calm through the beat, squashed toward their baseline.
+  const caesura = useSparklineCaesura(beat, layout.baselineY);
   const barsRef = useRef<SVGPathElement>(null);
   useDataTransition(layout, width, dataTransitionDuration, (frame) => {
     barsRef.current?.setAttribute(
@@ -1146,59 +1220,79 @@ function BarPaths({
     [layout.baselineY]
   );
   useEnterAnimation(groupRef, width > 0, {
-    animate,
+    animate: animate && !beat,
     duration: animationDuration,
     easing: animationEasing,
     keyframes,
   });
 
   const hovered = hoverIndex === null ? undefined : layout.points[hoverIndex];
+  const masked = cut || beat;
+  // The cut around a bar: one gap at each side, eating into the neighbours.
+  const around = sparklineBarWidth(layout.band, barGap) + barGap + 2 * CUT;
 
   return (
     <>
-      <g aria-hidden ref={groupRef}>
-        <path
-          d={barsPath}
-          fill={color}
-          ref={barsRef}
-          style={{
-            opacity: hovered ? inactiveOpacity : 1,
-            transition: HOVER_FADE,
-          }}
-        />
-        {/* The focused bar sits on top at full strength; moving between bars
-            cross-fades it, and the rest fade with the base path above. */}
-        <AnimatePresence>
-          {hovered && hoverIndex !== null && Number.isFinite(hovered.y) ? (
-            <m.path
-              animate={{ opacity: 1 }}
-              d={buildSparklineBarSegment(
-                hovered.x,
-                sparklineBarWidth(layout.band, barGap),
-                hovered.y,
-                layout.baselineY,
-                barRadius
-              )}
-              exit={{ opacity: 0 }}
-              fill={color}
-              initial={{ opacity: inactiveOpacity }}
-              key={hoverIndex}
-              transition={{ duration: 0.2, ease: "easeInOut" }}
-            />
-          ) : null}
-        </AnimatePresence>
+      {masked ? (
+        <defs>
+          <CutSheet
+            around={around}
+            at={cut && caesura.settled && hovered ? hovered.x : null}
+            height={height}
+            id={caesura.maskId}
+            onDrawn={beat ? caesura.drawn : undefined}
+            spring={spring ?? undefined}
+            width={width}
+          />
+        </defs>
+      ) : null}
+      <g aria-hidden mask={masked ? `url(#${caesura.maskId})` : undefined} ref={groupRef}>
+        <g ref={caesura.body}>
+          <path
+            d={barsPath}
+            fill={color}
+            ref={barsRef}
+            style={{
+              opacity: hovered && !cut ? inactiveOpacity : 1,
+              transition: HOVER_FADE,
+            }}
+          />
+          {/* The focused bar sits on top at full strength; moving between bars
+              cross-fades it, and the rest fade with the base path above. */}
+          <AnimatePresence>
+            {hovered && !cut && hoverIndex !== null && Number.isFinite(hovered.y) ? (
+              <m.path
+                animate={{ opacity: 1 }}
+                d={buildSparklineBarSegment(
+                  hovered.x,
+                  sparklineBarWidth(layout.band, barGap),
+                  hovered.y,
+                  layout.baselineY,
+                  barRadius
+                )}
+                exit={{ opacity: 0 }}
+                fill={color}
+                initial={{ opacity: inactiveOpacity }}
+                key={hoverIndex}
+                transition={{ duration: 0.2, ease: "easeInOut" }}
+              />
+            ) : null}
+          </AnimatePresence>
+        </g>
       </g>
-      <HoverOverlay
-        color={color}
-        crosshair={crosshair}
-        dot={dot}
-        gradientId={gradientId}
-        height={height}
-        hoverIndex={hoverIndex}
-        layout={layout}
-        padding={padding}
-        spring={spring}
-      />
+      {cut ? null : (
+        <HoverOverlay
+          color={color}
+          crosshair={crosshair}
+          dot={dot}
+          gradientId={gradientId}
+          height={height}
+          hoverIndex={hoverIndex}
+          layout={layout}
+          padding={padding}
+          spring={spring}
+        />
+      )}
     </>
   );
 }

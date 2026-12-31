@@ -884,7 +884,7 @@ export function MailClient({
                 value={query}
               />
               {query ? (
-                <button aria-label="Clear search" className="text-muted-foreground hover:text-foreground" onClick={() => setQuery("")} type="button">
+                <button aria-label="Clear search" className="focus-ring rounded text-muted-foreground hover:text-foreground" onClick={() => setQuery("")} type="button">
                   <XIcon className="size-3.5" variant="stroke" />
                 </button>
               ) : (
@@ -1107,7 +1107,7 @@ export function MailClient({
                 Undo <Kbd className="max-sm:hidden">Z</Kbd>
               </button>
             )}
-            <button aria-label="Dismiss" className="focus-ring shrink-0 rounded text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
+            <button aria-label="Dismiss" className="focus-ring -m-1 shrink-0 rounded-full p-1 text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
               <XIcon className="size-3" variant="stroke" />
             </button>
           </motion.div>

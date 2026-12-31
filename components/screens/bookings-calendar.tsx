@@ -609,7 +609,7 @@ export function BookingsCalendar({
             {toast.text}
             {toast.undo && (
               <button
-                className="font-medium text-primary hover:underline"
+                className="focus-ring rounded font-medium text-primary hover:underline"
                 onClick={() => {
                   if (toast.undo) restore(toast.undo);
                   setToast(null);
@@ -619,7 +619,7 @@ export function BookingsCalendar({
                 Undo
               </button>
             )}
-            <button aria-label="Dismiss" className="text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
+            <button aria-label="Dismiss" className="focus-ring -m-1 rounded-full p-1 text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
               <XIcon className="size-3" variant="stroke" />
             </button>
           </motion.div>
@@ -682,7 +682,7 @@ function EventPanel({ occ, onClose, onCancel, onConfirm, onDuplicate, onRename }
           <span className="size-2 rounded-full bg-(--tone)" /> {kind?.label.replace(/s$/, "")}
           {b.tentative && " · not confirmed"}
         </span>
-        <button aria-label="Close" className="ml-auto rounded p-0.5 text-muted-foreground hover:text-foreground" onClick={onClose} type="button">
+        <button aria-label="Close" className="focus-ring ml-auto rounded p-1 text-muted-foreground hover:text-foreground" onClick={onClose} type="button">
           <XIcon className="size-3.5" variant="stroke" />
         </button>
       </div>
@@ -764,7 +764,7 @@ function NewBooking({ date, locations, bookings, onSave, onCancel }: NewBookingP
           <p className="text-muted-foreground text-xs">New booking</p>
           <p className="font-semibold text-lg tracking-tight">{fmt(date, { day: "numeric", month: "long", weekday: "short" })}</p>
         </div>
-        <button aria-label="Close" className="ml-auto self-start rounded p-0.5 text-muted-foreground hover:text-foreground" onClick={onCancel} type="button">
+        <button aria-label="Close" className="focus-ring ml-auto self-start rounded p-1 text-muted-foreground hover:text-foreground" onClick={onCancel} type="button">
           <XIcon className="size-3.5" variant="stroke" />
         </button>
       </div>

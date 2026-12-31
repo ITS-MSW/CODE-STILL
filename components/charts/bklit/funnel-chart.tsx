@@ -16,6 +16,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { settleCss } from "@/components/charts/caesura-shapes";
 import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { useEnterComplete } from "./use-enter-complete";
@@ -212,7 +213,8 @@ function HRing({
       d={d}
       fill={fill ?? color}
       opacity={opacity}
-      style={{ transformOrigin: "center center" }}
+      // A new colour (a focus moving, a chart settling) crossfades in.
+      style={{ transformOrigin: "center center", transition: settleCss("fill") }}
       transition={{
         type: "spring",
         stiffness: 300 - ringIndex * 60,
@@ -435,7 +437,8 @@ function VRing({
       d={d}
       fill={fill ?? color}
       opacity={opacity}
-      style={{ transformOrigin: "center center" }}
+      // A new colour (a focus moving, a chart settling) crossfades in.
+      style={{ transformOrigin: "center center", transition: settleCss("fill") }}
       transition={{
         type: "spring",
         stiffness: 300 - ringIndex * 60,

@@ -389,7 +389,9 @@ export function QuoteComposer(props: QuoteComposerProps) {
               <span className={cn("font-medium tabular-nums", f.margin < floor ? "text-warning-foreground" : "text-success")}>{Math.round(f.margin * 100)}%</span>
             </div>
             <div className="relative h-2 rounded-full bg-muted">
-              <motion.div animate={{ width: `${Math.max(0, Math.min(1, f.margin)) * 100}%` }} className={cn("h-full rounded-full", f.margin < floor ? "bg-warning" : "bg-success")} initial={false} transition={reduce ? { duration: 0 } : spring.snappy} />
+              <div className="absolute inset-0 overflow-hidden rounded-full">
+                <motion.div animate={{ x: `${(Math.max(0, Math.min(1, f.margin)) - 1) * 100}%` }} className={cn("h-full rounded-full", f.margin < floor ? "bg-warning" : "bg-success")} initial={false} transition={reduce ? { duration: 0 } : spring.snappy} />
+              </div>
               <span aria-hidden className="absolute -inset-y-1 w-0.5 rounded-full bg-foreground" style={{ left: `${floor * 100}%` }} />
             </div>
             <p className="text-muted-foreground text-xs">

@@ -29,6 +29,8 @@ export function KpiStrip({ items, className }: { items: Kpi[]; className?: strin
         className={cn(
           "grid grid-cols-2 overflow-hidden rounded-xl border bg-card @[40rem]:grid-cols-[repeat(var(--kpi-cols),minmax(0,1fr))] [&>*]:border-border",
           "@max-[40rem]:[&>*:nth-child(even)]:border-l @max-[40rem]:[&>*:nth-child(n+3)]:border-t @[40rem]:[&>*+*]:border-l",
+          // Five or more wrap at four a row: rule off the next row and keep its first cell flush.
+          "@[40rem]:[&>*:nth-child(n+5)]:border-t @[40rem]:[&>*:nth-child(4n+1)]:border-l-0",
         )}
         // Wide, the columns follow the count (up to four) so three figures never leave an empty quarter.
         style={{ "--kpi-cols": Math.min(Math.max(items.length, 1), 4) } as React.CSSProperties}

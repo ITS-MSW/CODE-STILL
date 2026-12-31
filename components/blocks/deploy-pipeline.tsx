@@ -29,7 +29,12 @@ export interface DeployPipelineProps {
   className?: string;
 }
 
-const secs = (ms: number) => (ms >= 60_000 ? `${Math.floor(ms / 60_000)}m ${Math.round((ms % 60_000) / 1000)}s` : `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)}s`);
+// Rounded once, up front, so 119.6s reads "2m 0s" rather than "1m 60s".
+const secs = (ms: number) => {
+  if (ms < 9_950) return `${(ms / 1000).toFixed(1)}s`;
+  const s = Math.round(ms / 1000);
+  return s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`;
+};
 
 /**
  * A deploy, stage by stage, measured against its own habits. Each stage
@@ -53,8 +58,10 @@ export function DeployPipeline({ title, stages, onRetryFrom, className }: Deploy
     <div className={cn("flex flex-col overflow-hidden rounded-xl border bg-card", className)}>
       <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
         <div className="flex min-w-0 flex-col">
-          <span className="truncate font-medium text-sm">{title}</span>
-          <span aria-live="polite" className={cn("text-xs", failed ? "text-destructive" : done ? "text-success" : "text-muted-foreground")}>
+          <span className="truncate font-medium text-sm" title={title}>
+            {title}
+          </span>
+          <span aria-live="polite" className={cn("text-xs tabular-nums", failed ? "text-destructive" : done ? "text-success" : "text-muted-foreground")}>
             {failed ? `Stopped at ${failed.label.toLowerCase()}` : done ? `Live in ${secs(total)}, usually ${secs(usual)}` : `Running · ${secs(total)} so far`}
           </span>
         </div>
@@ -89,10 +96,11 @@ export function DeployPipeline({ title, stages, onRetryFrom, className }: Deploy
                   <span className="absolute inset-y-0 left-0 rounded-full bg-muted" style={{ width: `${(s.usualMs / longest) * 100}%` }} />
                   <span
                     className={cn(
-                      "absolute inset-y-0 left-0 rounded-full transition-[width,background-color] duration-(--duration-slow) ease-out",
+                      // Slides in from the left on the GPU instead of animating width; the track's rounding clips its start.
+                      "absolute inset-0 rounded-full transition-[transform,background-color] duration-(--duration-slow) ease-out",
                       s.status === "failed" ? "bg-destructive" : slow ? "bg-warning" : s.status === "passed" ? "bg-success/70" : "bg-chart-1",
                     )}
-                    style={{ width: `${(Math.min(s.elapsedMs, longest) / longest) * 100}%` }}
+                    style={{ transform: `translateX(${(Math.min(s.elapsedMs, longest) / longest - 1) * 100}%)` }}
                   />
                 </span>
                 <span className={cn("text-right font-mono text-xs tabular-nums", slow ? "text-warning" : "text-muted-foreground")}>

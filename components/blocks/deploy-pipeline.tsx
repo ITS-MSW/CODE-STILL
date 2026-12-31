@@ -2,9 +2,9 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
+import { BreathingMark } from "@/components/base/breathing-mark";
 import { Button } from "@/components/base/button";
 import { CheckIcon, ChevronRightIcon, RotateCcwIcon, XIcon } from "@/components/base/icons";
-import { Spinner } from "@/components/base/spinner";
 import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -87,7 +87,7 @@ export function DeployPipeline({ title, stages, onRetryFrom, className }: Deploy
                 <span className="flex size-5 items-center justify-center">
                   {s.status === "passed" && <CheckIcon className="size-4 text-success" variant="stroke" />}
                   {s.status === "failed" && <XIcon className="size-4 text-destructive" variant="stroke" />}
-                  {s.status === "running" && <Spinner className="size-4 text-chart-1" />}
+                  {s.status === "running" && <BreathingMark className="size-4 text-muted-foreground" label="Running" />}
                   {s.status === "waiting" && <span className="size-2 rounded-full border border-muted-foreground/50" />}
                 </span>
                 <span className={cn(s.status === "waiting" && "text-muted-foreground")}>{s.label}</span>

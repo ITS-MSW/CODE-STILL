@@ -198,8 +198,8 @@ export function LogStream({ read, every = 700, backlog = 40, service, className 
           {behind > 0 && (
             <motion.button
               animate={{ opacity: 1, y: 0 }}
-              className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-foreground px-3 py-1 text-background text-xs shadow-md"
-              exit={{ opacity: 0, y: 6 }}
+              className="focus-ring absolute bottom-3 left-1/2 flex h-6 -translate-x-1/2 items-center gap-1.5 rounded-full bg-foreground px-3 text-background text-xs tabular-nums shadow-md"
+              exit={{ opacity: 0, y: reduce ? 0 : 6 }}
               initial={{ opacity: 0, y: reduce ? 0 : 6 }}
               onClick={() => {
                 setFollow(true);

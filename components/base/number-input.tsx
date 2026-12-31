@@ -10,7 +10,7 @@ import { MinusIcon, PlusIcon } from "@/components/base/icons";
 import { cn } from "@/lib/utils";
 
 const stepClass =
-  "focus-ring flex h-full w-7 shrink-0 cursor-pointer items-center justify-center text-muted-foreground transition-colors duration-(--duration-fast) hover:bg-accent hover:text-foreground data-at-bound:cursor-not-allowed data-at-bound:opacity-40 [&_svg]:size-3.5";
+  "focus-ring flex h-full w-7 shrink-0 cursor-pointer items-center justify-center text-muted-foreground transition-colors duration-(--duration-fast) hover:not-data-at-bound:bg-accent hover:not-data-at-bound:text-foreground active:not-data-at-bound:bg-accent/70 data-at-bound:cursor-not-allowed data-at-bound:opacity-40 [&_svg]:size-3.5";
 
 /**
  * A number with step buttons, like a seat count. Arrow keys step; Shift

@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
+import { BreathingMark } from "@/components/base/breathing-mark";
 import { Button } from "@/components/base/button";
 import { FileIcon } from "@/components/base/file-icon";
 import { FileDropZone, FileTrigger } from "@/components/base/file-trigger";
@@ -26,6 +27,7 @@ import {
 import { Kbd } from "@/components/base/kbd";
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from "@/components/base/tooltip";
 import { useControllableState } from "@/hooks/use-controllable-state";
+import { caesura, useBeat } from "@/lib/caesura";
 import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -186,8 +188,11 @@ type Trigger = { kind: "record" | "skill"; query: string; start: number };
  * Type @ to point the agent at a record: the list groups records by kind,
  * arrows pick, Enter or Tab puts the token in, and tokens read as chips.
  * Type / at the start of a line to pick a skill, which sits above the
- * text as a chip. + attaches files. Enter sends, Shift Enter adds a line;
- * while `busy`, Send turns into Stop and Escape stops.
+ * text as a chip. + attaches files. Enter sends, Shift Enter adds a line.
+ * Sending holds a beat: the prompt lifts out, a still ‖ takes Send's place
+ * (Escape takes the message back), then `onSend` fires. While `busy` the ‖
+ * breathes, shows Stop under the pointer, and Escape stops; when the run
+ * ends it rests a beat before Send returns.
  */
 export function AgentComposer({
   label = "Message the agent",
@@ -229,6 +234,26 @@ export function AgentComposer({
   const list = React.useRef<HTMLDivElement>(null);
   // Where the caret goes after an edit the composer makes itself. A new object each time, so it lands even when the text didn't change.
   const [jump, setJump] = React.useState<{ at: number } | null>(null);
+  // The message held for the beat between Send and the run, and what it looked like as it left the box.
+  const [pending, setPending] = React.useState<AgentComposerMessage | null>(null);
+  const [leaving, setLeaving] = React.useState<{ at: number; text: string } | null>(null);
+  const leaves = React.useRef(0);
+  const held = React.useRef<{ timer: ReturnType<typeof setTimeout>; message: AgentComposerMessage; skill?: AgentSkill } | null>(null);
+  const sendRef = React.useRef(onSend);
+  React.useEffect(() => {
+    sendRef.current = onSend;
+  });
+  // A composer that goes away mid-beat still sends what it was holding.
+  React.useEffect(
+    () => () => {
+      const h = held.current;
+      if (!h) return;
+      clearTimeout(h.timer);
+      sendRef.current(h.message);
+    },
+    [],
+  );
+  const run = useBeat(busy);
 
   const { byLabel, tokenRe } = React.useMemo(() => {
     const map = new Map<string, AgentRecord>();
@@ -257,7 +282,9 @@ export function AgentComposer({
   const active = pick < options.length ? pick : 0;
   const optionId = (i: number) => `${id}-option-${i}`;
 
-  const canSend = !busy && (text.trim().length > 0 || !!skill);
+  const canSend = !busy && !pending && (text.trim().length > 0 || !!skill);
+  // The ‖ stands in Send's place from the beat after sending, through the run, to the beat after it ends.
+  const mark = !!pending || busy || (run === "beat" && !canSend);
 
   // Grow to fit, up to maxHeight; keep the token layer scrolled with the text.
   const fit = React.useCallback(() => {
@@ -350,11 +377,37 @@ export function AgentComposer({
     if (!canSend) return;
     const mentions: AgentRecord[] = [];
     for (const s of segments) if (s.record && !mentions.includes(s.record)) mentions.push(s.record);
-    onSend({ files, mentions, skill, text: text.trim() });
+    const message: AgentComposerMessage = { files, mentions, skill, text: text.trim() };
     lastSent.current = { skill, text: text.trim() };
+    // The prompt leaves, the ‖ holds the pause, then the run starts.
+    leaves.current += 1;
+    setLeaving({ at: leaves.current, text });
+    setPending(message);
+    const timer = setTimeout(() => {
+      held.current = null;
+      setPending(null);
+      onSend(message);
+    }, caesura.beatMs);
+    held.current = { message, skill, timer };
     edit("", 0);
     setSkill(undefined);
     setFiles([]);
+  };
+
+  // Escape or the ‖ during the beat takes the message back into the box, untouched.
+  const takeBack = () => {
+    const h = held.current;
+    if (!h) return;
+    clearTimeout(h.timer);
+    held.current = null;
+    setPending(null);
+    setLeaving(null);
+    setSkill(h.skill);
+    setFiles((now) => [...h.message.files, ...now]);
+    // Anything typed during the beat stays, after the prompt that came back.
+    const back = text ? `${h.message.text} ${text}` : h.message.text;
+    edit(back, back.length);
+    area.current?.focus();
   };
 
   const addFiles = (picked: File[]) => {
@@ -391,11 +444,12 @@ export function AgentComposer({
       className={cn("relative flex w-full flex-col gap-2", className)}
       data-slot="agent-composer"
       onKeyDown={(event) => {
-        if (event.key !== "Escape" || !busy || event.defaultPrevented) return;
+        if (event.key !== "Escape" || (!busy && !pending) || event.defaultPrevented) return;
         // Escape from a menu that portals out of here, like the model picker, isn't ours.
         if (!(event.target instanceof Node) || !root.current?.contains(event.target)) return;
         event.preventDefault();
-        onStop?.();
+        if (pending) takeBack();
+        else onStop?.();
       }}
       ref={root}
     >
@@ -456,8 +510,8 @@ export function AgentComposer({
             {({ dragging, rejected: badDrag }) => (
               <form
                 className={cn(
-                  "relative flex flex-col rounded-2xl border bg-card shadow-xs transition-[border-color,box-shadow] duration-(--duration-fast) focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25",
-                  dragging && (badDrag ? "border-destructive/60" : "border-ring ring-2 ring-ring/25"),
+                  "relative flex flex-col rounded-2xl border bg-card transition-[border-color] duration-(--duration-fast) focus-within:border-border-strong",
+                  dragging && (badDrag ? "border-destructive/60" : "border-ring"),
                 )}
                 onSubmit={(event) => {
                   event.preventDefault();
@@ -490,7 +544,7 @@ export function AgentComposer({
                       <ul aria-label="Attached" className="scrollbar-none flex max-h-24 flex-wrap gap-1.5 overflow-y-auto px-2.5 pt-2.5">
                         <AnimatePresence initial={false} mode="popLayout">
                           {skill && (
-                            <motion.li {...chipMotion} className="flex h-6.5 max-w-full items-center gap-1.5 rounded-lg border bg-sunken ps-2 pe-0.5 text-xs" key={`skill:${skill.id}`} layout={!reduce}>
+                            <motion.li {...chipMotion} className="flex h-6.5 max-w-full items-center gap-1.5 rounded-lg bg-muted ps-2 pe-0.5 text-xs" key={`skill:${skill.id}`} layout={!reduce}>
                               <SparklesIcon className="size-3.5 shrink-0 text-muted-foreground" />
                               <span className="min-w-0 truncate font-medium" title={skill.name}>
                                 {skill.name}
@@ -505,7 +559,7 @@ export function AgentComposer({
                             </motion.li>
                           )}
                           {files.map((f) => (
-                            <motion.li {...chipMotion} className="flex h-6.5 max-w-full items-center gap-1.5 rounded-lg border bg-background ps-1.5 pe-0.5 text-xs" key={fileKey(f)} layout={!reduce}>
+                            <motion.li {...chipMotion} className="flex h-6.5 max-w-full items-center gap-1.5 rounded-lg bg-muted ps-1.5 pe-0.5 text-xs" key={fileKey(f)} layout={!reduce}>
                               <FileIcon name={f.name} />
                               <span className="min-w-0 truncate" title={f.name}>
                                 {shortName(f.name)}
@@ -541,7 +595,7 @@ export function AgentComposer({
                     {segments.map((s, i) =>
                       s.record ? (
                         // oxlint-disable-next-line react/no-array-index-key
-                        <mark className="box-decoration-clone rounded-[0.3rem] bg-primary/10 text-transparent ring-1 ring-primary/20" key={i}>
+                        <mark className="box-decoration-clone rounded-[0.3rem] bg-muted text-transparent" key={i}>
                           {s.text}
                         </mark>
                       ) : (
@@ -551,7 +605,22 @@ export function AgentComposer({
                     )}
                     {"\u200b"}
                   </div>
-                  {!text && (
+                  <AnimatePresence>
+                    {leaving && (
+                      <motion.div
+                        animate={reduce ? { opacity: 0 } : { opacity: 0, y: -10 }}
+                        aria-hidden
+                        className={cn(fieldText, "pointer-events-none absolute inset-x-0 top-0 max-h-full overflow-hidden")}
+                        initial={{ opacity: 1, y: 0 }}
+                        key={leaving.at}
+                        onAnimationComplete={() => setLeaving((l) => (l?.at === leaving.at ? null : l))}
+                        transition={{ duration: duration.base, ease: ease.out }}
+                      >
+                        {leaving.text}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                  {!text && !leaving && (
                     <div aria-hidden className={cn(fieldText, "pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 text-muted-foreground")}>
                       <span className="min-w-0 truncate">{example ?? placeholder}</span>
                       {example && <Kbd className="shrink-0">Tab</Kbd>}
@@ -660,34 +729,54 @@ export function AgentComposer({
                     <TooltipTrigger
                       render={
                         <Button
-                          aria-label={busy ? "Stop" : "Send"}
-                          className="ms-auto"
-                          disabled={busy ? !onStop : !canSend}
-                          onClick={busy ? onStop : send}
+                          aria-label={pending ? "Take back" : busy ? "Stop" : "Send"}
+                          className="group/send ms-auto"
+                          disabled={pending ? false : busy ? !onStop : !canSend}
+                          onClick={pending ? takeBack : busy ? onStop : send}
                           size="icon"
                           type="button"
                           // Violet only when there is something to send, so it never competes with the view's own primary.
-                          variant={!busy && canSend ? "default" : "secondary"}
+                          variant={!mark && canSend ? "default" : mark ? "secondary" : "ghost"}
                         />
                       }
                     >
                       <AnimatePresence initial={false} mode="popLayout">
                         <motion.span
                           animate={{ filter: "blur(0px)", opacity: 1, scale: 1 }}
-                          className="flex items-center justify-center"
+                          className="relative flex items-center justify-center"
                           exit={reduce ? { opacity: 0 } : { filter: "blur(2px)", opacity: 0, scale: 0.8 }}
                           initial={reduce ? { opacity: 0 } : { filter: "blur(2px)", opacity: 0, scale: 0.8 }}
-                          key={busy ? "stop" : "send"}
+                          // The ‖ stays one element from the beat through the run, so it never swaps for itself.
+                          key={mark ? "mark" : "send"}
                           transition={{ duration: duration.fast, ease: ease.out }}
                         >
-                          {busy ? <SquareIcon className="size-3" variant="fill" /> : <ArrowUpIcon variant="stroke" />}
+                          {mark ? (
+                            <>
+                              <BreathingMark
+                                breathing={busy}
+                                className={cn("transition-opacity duration-(--duration-fast)", busy && "[@media(hover:hover)]:group-hover/send:opacity-0")}
+                              />
+                              {/* Under the pointer the breathing ‖ shows what a press does. */}
+                              {busy && (
+                                <SquareIcon
+                                  className="absolute size-3 opacity-0 transition-opacity duration-(--duration-fast) [@media(hover:hover)]:group-hover/send:opacity-100"
+                                  variant="fill"
+                                />
+                              )}
+                            </>
+                          ) : (
+                            <ArrowUpIcon variant="stroke" />
+                          )}
                         </motion.span>
                       </AnimatePresence>
                     </TooltipTrigger>
                     <TooltipContent>
-                      {busy ? "Stop" : "Send"} <TooltipShortcut>{busy ? "Esc" : "Enter"}</TooltipShortcut>
+                      {pending ? "Take back" : busy ? "Stop" : "Send"} <TooltipShortcut>{pending || busy ? "Esc" : "Enter"}</TooltipShortcut>
                     </TooltipContent>
                   </Tooltip>
+                  <span aria-live="polite" className="sr-only">
+                    {pending ? "Sending. Escape takes it back." : ""}
+                  </span>
                 </div>
               </form>
             )}
@@ -700,7 +789,7 @@ export function AgentComposer({
           {suggestions.map((s) => (
             <li className="min-w-0 max-w-72 shrink-0" key={s.id}>
               <button
-                className="focus-ring flex h-7 max-w-full items-center gap-1.5 rounded-full border bg-card px-3 text-muted-foreground text-xs transition-colors duration-(--duration-fast) hover:bg-accent hover:text-foreground"
+                className="focus-ring flex h-7 max-w-full items-center gap-1.5 rounded-full bg-muted px-3 text-muted-foreground text-xs transition-colors duration-(--duration-fast) hover:bg-accent hover:text-foreground"
                 onClick={() => applySuggestion(s)}
                 title={s.label}
                 type="button"

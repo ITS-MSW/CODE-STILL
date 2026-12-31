@@ -291,6 +291,12 @@
   --duration-slow: 300ms;
   --duration-panel: 400ms;
 
+  /* The Caesura, the brand's deliberate pause, as two shared measures.
+     --cut: half the gap that marks "you are here" in a track or a line.
+     --duration-beat: how long a finished state holds before it settles. */
+  --cut: 2px;
+  --duration-beat: 480ms;
+
   /* Brand: MSW playbook. Everything below derives from these four. */
   --brand-ink: oklch(0.187 0.012 300.4); /* #141218 */
   --brand-ivory: oklch(0.962 0.009 84.6); /* #F5F2EC */

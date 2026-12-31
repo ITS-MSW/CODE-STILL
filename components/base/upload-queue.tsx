@@ -123,11 +123,11 @@ export function UploadQueue({ items, onReorder, onAdd, onRetry, onRemove, accept
 
       {waiting.length > 0 && (
         <div className="flex flex-col gap-0.5">
-          <p className="px-2 text-2xs text-muted-foreground uppercase tracking-wide">Up next · drag to change the order</p>
+          <p className="px-2 text-2xs text-muted-foreground uppercase tracking-wide">Up next</p>
           <Reorder.Group as="ul" axis="y" className="flex flex-col" onReorder={(next: UploadItem[]) => onReorder(next.map((i) => i.id))} values={waiting}>
             {waiting.map((item) => (
               <Reorder.Item
-                className="rounded-md bg-card data-[dragging]:shadow-md"
+                className="cursor-grab rounded-md bg-card active:cursor-grabbing data-[dragging]:shadow-md"
                 dragTransition={{ bounceDamping: 30, bounceStiffness: 500 }}
                 key={item.id}
                 value={item}

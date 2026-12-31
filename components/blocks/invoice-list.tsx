@@ -525,7 +525,7 @@ export function InvoiceList({
             <span className="flex items-center gap-1.5">
               <StatusPill tone={STATUS[s].tone}>{STATUS[s].label}</StatusPill>
               {(i.reminders ?? 0) > 0 && s !== "paid" && (
-                <span className="text-2xs text-muted-foreground tabular-nums" title={`${i.reminders} reminders sent`}>
+                <span className="text-2xs text-muted-foreground tabular-nums" title={`${i.reminders} ${i.reminders === 1 ? "reminder" : "reminders"} sent`}>
                   ×{i.reminders}
                 </span>
               )}
@@ -653,16 +653,18 @@ export function InvoiceList({
           <motion.div
             animate={{ opacity: 1, y: 0 }}
             className={cn("absolute left-3 z-40 flex", picking ? "bottom-28" : "bottom-12", "max-w-[calc(100%-1.5rem)] items-center gap-3 rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md")}
-            exit={{ opacity: 0, transition: { duration: duration.fast }, y: 6 }}
+            exit={{ opacity: 0, transition: { duration: duration.fast }, y: reduce ? 0 : 6 }}
             initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6 }}
             key={toast.id}
             role="status"
             transition={{ duration: duration.base, ease: ease.out }}
           >
-            <span className="max-w-72 truncate">{toast.text}</span>
+            <span className="min-w-0 max-w-72 truncate" title={toast.text}>
+              {toast.text}
+            </span>
             {toast.undo && (
               <button
-                className="focus-ring flex shrink-0 items-center gap-1.5 rounded font-medium text-primary hover:underline"
+                className="focus-ring flex h-6 shrink-0 items-center gap-1.5 rounded font-medium text-primary hover:underline"
                 onClick={() => {
                   toast.undo?.();
                   setToast(null);
@@ -672,7 +674,7 @@ export function InvoiceList({
                 Undo <Kbd className="max-sm:hidden">⌘Z</Kbd>
               </button>
             )}
-            <button aria-label="Dismiss" className="focus-ring shrink-0 rounded text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
+            <button aria-label="Dismiss" className="focus-ring -mr-1.5 grid size-6 shrink-0 place-items-center rounded text-muted-foreground transition-colors duration-(--duration-fast) hover:text-foreground" onClick={() => setToast(null)} type="button">
               <XIcon className="size-3" variant="stroke" />
             </button>
           </motion.div>

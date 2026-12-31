@@ -37,13 +37,13 @@ export function Toaster({ className, ...props }: Omit<React.ComponentProps<typeo
         >
           {state.type && state.type in typeIcon ? typeIcon[state.type as keyof typeof typeIcon] : null}
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <ToastTitle className="font-medium" />
-            <ToastDescription className="text-muted-foreground text-xs" />
+            <ToastTitle className="break-words font-medium" />
+            <ToastDescription className="break-words text-pretty text-muted-foreground text-xs" />
           </div>
           <ToastActionPrimitive className="focus-ring h-6 shrink-0 cursor-pointer rounded-md border bg-background px-2 font-medium text-xs shadow-xs transition-colors duration-(--duration-fast) hover:bg-accent empty:hidden" />
           <ToastClose
             aria-label="Dismiss"
-            className="focus-ring flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors duration-(--duration-fast) hover:text-foreground"
+            className="focus-ring -my-0.5 -me-1 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors duration-(--duration-fast) hover:bg-accent hover:text-foreground"
           >
             <XIcon className="size-3.5!" variant="stroke" />
           </ToastClose>

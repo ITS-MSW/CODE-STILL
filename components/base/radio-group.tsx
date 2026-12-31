@@ -20,7 +20,7 @@ export function Radio({ className, ...props }: React.ComponentProps<typeof Radio
       )}
       {...props}
     >
-      <RadioIndicator className="size-2 rounded-full bg-primary transition-[opacity,scale] duration-(--duration-fast) ease-out data-ending-style:scale-50 data-starting-style:scale-50 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none" />
+      <RadioIndicator className="size-2 rounded-full bg-primary transition-[opacity,scale] duration-(--duration-fast) ease-out data-ending-style:scale-75 data-starting-style:scale-75 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:data-ending-style:scale-100 motion-reduce:data-starting-style:scale-100" />
     </RadioPrimitive>
   );
 }

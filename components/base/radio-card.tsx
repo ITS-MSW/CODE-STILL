@@ -6,7 +6,8 @@ import { Radio } from "./radio-group";
 
 /**
  * A selectable card for plan pickers and option lists. Place inside
- * <RadioGroup>; the whole card is the hit area and the checked card lifts.
+ * <RadioGroup>; the whole card is the hit area. The checked card reads by
+ * its darker edge and dot, not a shadow.
  */
 export function RadioCard({
   className,
@@ -19,8 +20,8 @@ export function RadioCard({
     <label
       className={cn(
         "relative flex cursor-pointer items-center gap-3 rounded-lg border border-border bg-background px-3.5 py-3 text-sm",
-        "transition-[border-color,box-shadow] duration-(--duration-fast) ease-out",
-        "hover:border-border-strong has-data-checked:border-foreground/70 has-data-checked:shadow-sm",
+        "transition-[border-color] duration-(--duration-fast) ease-out",
+        "hover:border-border-strong has-data-checked:border-foreground/70",
         "has-focus-visible:ring-2 has-focus-visible:ring-ring has-data-disabled:cursor-not-allowed has-data-disabled:opacity-60",
         className,
       )}

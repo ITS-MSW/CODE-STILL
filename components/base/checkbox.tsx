@@ -7,7 +7,7 @@ import type * as React from "react";
 import { CheckIcon, MinusIcon } from "@/components/base/icons";
 import { cn } from "@/lib/utils";
 
-/** On or off, or mixed when it's the parent of a group. */
+/** On or off, or mixed when it's the parent of a group. The mark fades in calmly, no pop. */
 export function Checkbox({ className, ...props }: React.ComponentProps<typeof CheckboxPrimitive>) {
   return (
     <CheckboxPrimitive
@@ -23,7 +23,7 @@ export function Checkbox({ className, ...props }: React.ComponentProps<typeof Ch
       )}
       {...props}
     >
-      <CheckboxIndicator className="flex transition-[opacity,scale] duration-(--duration-fast) ease-out data-ending-style:scale-75 data-starting-style:scale-75 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none">
+      <CheckboxIndicator className="flex transition-[opacity,scale] duration-(--duration-fast) ease-out data-ending-style:scale-90 data-starting-style:scale-90 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:data-ending-style:scale-100 motion-reduce:data-starting-style:scale-100">
         <CheckIcon className="size-3 in-data-indeterminate:hidden" strokeWidth={3} variant="stroke" />
         <MinusIcon className="hidden size-3 in-data-indeterminate:block" strokeWidth={3} variant="stroke" />
       </CheckboxIndicator>

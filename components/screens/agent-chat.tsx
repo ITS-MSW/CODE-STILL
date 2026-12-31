@@ -2,19 +2,20 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
+import { BreathingMark } from "@/components/base/breathing-mark";
 import { Button } from "@/components/base/button";
 import { ContentSwap } from "@/components/base/content-swap";
 import { ArrowDownIcon, CheckIcon, ChevronDownIcon, FileTextIcon, PanelRightIcon, PlusIcon, ShieldCheckIcon, SparklesIcon } from "@/components/base/icons";
 import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuTrigger } from "@/components/base/menu";
 import { type ModelEffort, type ModelOption, ModelPicker } from "@/components/base/model-picker";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
-import { Spinner } from "@/components/base/spinner";
 import { AgentApproval } from "@/components/blocks/agent-approval";
 import { AgentComposer, type AgentComposerMessage, type AgentRecord, type AgentSkill, type AgentSuggestion } from "@/components/blocks/agent-composer";
 import { type AgentFeedback, AgentMessage, AgentRef, type AgentRefToken, AgentUserMessage } from "@/components/blocks/agent-message";
 import { AgentThinking } from "@/components/blocks/agent-thinking";
 import { AgentToolCalls, groupAgentParts } from "@/components/blocks/agent-tool-calls";
 import { type AgentEvent, type AgentRun, type AgentScriptStep, type AgentTextPart, emptyRun, playAgentScript, reduceAgentRun } from "@/lib/agent";
+import { useBeat } from "@/lib/caesura";
 import { duration, ease, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -176,6 +177,8 @@ export function AgentChat({ agents, history, you, models, efforts = NO_EFFORTS, 
   const liveTurn = live ? chats.find((c) => c.id === live.chat)?.turns.find((t): t is AgentTurn => t.id === live.turn && t.who === "agent") : undefined;
   const waiting = liveTurn?.run.stop === "waiting";
   const working = !!live && !waiting;
+  // The header's ‖ rests for a beat when the run ends, then fades.
+  const workPhase = useBeat(working);
 
   React.useEffect(() => () => cancel.current?.(), []);
   // Keep the newest turn in view while you're at the bottom: follow the log as it grows.
@@ -380,9 +383,15 @@ export function AgentChat({ agents, history, you, models, efforts = NO_EFFORTS, 
             </MenuContent>
           </Menu>
           <AnimatePresence>
-            {working && (
-              <motion.span animate={{ opacity: 1 }} className="flex shrink-0 items-center gap-1.5 text-muted-foreground text-xs" exit={{ opacity: 0 }} initial={reduce ? false : { opacity: 0 }}>
-                <Spinner className="size-3" /> working
+            {(workPhase === "active" || workPhase === "beat") && (
+              <motion.span
+                animate={{ opacity: 1 }}
+                className="flex shrink-0 items-center text-muted-foreground"
+                exit={{ opacity: 0 }}
+                initial={reduce ? false : { opacity: 0 }}
+                transition={{ duration: duration.base, ease: ease.out }}
+              >
+                <BreathingMark breathing={workPhase === "active"} label={workPhase === "active" ? "Working" : undefined} />
               </motion.span>
             )}
           </AnimatePresence>
@@ -547,7 +556,7 @@ export function AgentChat({ agents, history, you, models, efforts = NO_EFFORTS, 
 function Enter({ children }: { children: React.ReactNode }) {
   const reduce = useReducedMotion();
   return (
-    <motion.div animate={{ opacity: 1, y: 0 }} className="min-w-0" initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6 }} transition={spring.snappy}>
+    <motion.div animate={{ opacity: 1, y: 0 }} className="min-w-0" initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6 }} transition={{ duration: duration.slow, ease: ease.out }}>
       {children}
     </motion.div>
   );
@@ -582,7 +591,7 @@ function AgentTurnView({
       {live && run.parts.length === 0 && (
         <Enter>
           <span className="flex h-7 items-center">
-            <Spinner className="size-3.5 text-muted-foreground" label="Starting" />
+            <BreathingMark className="text-muted-foreground" label="Starting" />
           </span>
         </Enter>
       )}

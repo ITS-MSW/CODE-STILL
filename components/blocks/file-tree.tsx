@@ -135,7 +135,7 @@ export function FileTree({ nodes, defaultOpen = NONE, onSelect, className }: Fil
         </span>
       </div>
       <ul aria-label="Files" className="flex max-h-80 flex-col overflow-y-auto p-1.5" ref={treeRef} role="tree">
-        {rows.length === 0 && <li className="px-2 py-6 text-center text-muted-foreground text-sm">No files match “{query}”</li>}
+        {rows.length === 0 && <li className="px-2 py-6 text-center text-muted-foreground text-sm [overflow-wrap:anywhere]">No files match “{query.trim()}”</li>}
         {rows.map((row, i) => {
           const folder = !!row.node.children;
           const opened = isOpen(row);
@@ -181,8 +181,10 @@ export function FileTree({ nodes, defaultOpen = NONE, onSelect, className }: Fil
         })}
       </ul>
       <div className="flex items-center justify-between gap-3 border-t px-3 py-1.5 font-mono text-2xs text-muted-foreground">
-        <span className="truncate">{selected ?? "No file open"}</span>
-        <span className="shrink-0">{total} changed</span>
+        <span className="min-w-0 truncate" title={selected ?? undefined}>
+          {selected ?? "No file open"}
+        </span>
+        <span className="shrink-0 tabular-nums">{total} changed</span>
       </div>
     </div>
   );

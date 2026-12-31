@@ -487,7 +487,7 @@ export function ClientWizard({
                       onClick={() => set("plan", p.name === suggested ? "" : p.name)}
                       type="button"
                     >
-                      {p.name === suggested && <span aria-label="Suggested" className="size-1.5 rounded-full bg-primary" />}
+                      {p.name === suggested && <span aria-label="Suggested" className="size-1.5 shrink-0 rounded-full bg-primary" role="img" />}
                       {p.name}
                       <span className="text-muted-foreground tabular-nums">{money.format(p.perSeat)}</span>
                     </button>

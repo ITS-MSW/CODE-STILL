@@ -1,7 +1,11 @@
 "use client";
 
+import { animate, useReducedMotion } from "motion/react";
 import * as React from "react";
+import { ClearanceMask, clearance, DRAW_S, settleCss } from "@/components/charts/caesura-shapes";
 import { useControllableState } from "@/hooks/use-controllable-state";
+import { useBeat } from "@/lib/caesura";
+import { ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export interface CapacityGaugeProps {
@@ -19,6 +23,7 @@ export interface CapacityGaugeProps {
 }
 
 const R = 70;
+const TRACK = 12;
 const count = (n: number) => n.toLocaleString("en-GB");
 const START = -210;
 const SWEEP = 240;
@@ -30,17 +35,52 @@ const arcPath = (from: number, to: number) => {
   return `M${x1} ${y1} A${R} ${R} 0 ${to - from > 180 ? 1 : 0} 1 ${x2} ${y2}`;
 };
 
+/** The arc's angle for a count, clamped to the dial. */
+const angleOf = (n: number, capacity: number) => START + (capacity > 0 ? Math.min(capacity, Math.max(0, n)) / capacity : 0) * SWEEP;
+/** The value arc up to an angle, never shorter than a dot. */
+const valuePath = (deg: number) => arcPath(START, Math.max(START + 0.5, deg));
+
 /**
  * How full a place is, with a warning line you set yourself. Drag the
  * notch on the dial, or focus it and use the arrows, to choose where
  * "getting busy" starts. Past that line the arc turns amber, and the
- * readout says how much room is left before it.
+ * readout says how much room is left before it. A reading draws in,
+ * holds one beat, then the track is cut away around it, so the value
+ * reads as a pause in the dial.
  */
 export function CapacityGauge({ value, capacity, limit, defaultLimit, onLimitChange, noun, className }: CapacityGaugeProps) {
   const [mark, setMark] = useControllableState({ defaultValue: defaultLimit ?? Math.round(capacity * 0.85), onChange: onLimitChange, value: limit });
   const svgRef = React.useRef<SVGSVGElement>(null);
+  const valueRef = React.useRef<SVGPathElement>(null);
+  const cutId = `capacity-cut-${React.useId().replace(/:/g, "")}`;
   const dragging = React.useRef(false);
-  const angle = (n: number) => START + (capacity > 0 ? Math.min(capacity, Math.max(0, n)) / capacity : 0) * SWEEP;
+  const reduce = useReducedMotion();
+  const angle = (n: number) => angleOf(n, capacity);
+
+  // The reading: it draws from where it stood (from empty on load), holds
+  // a beat, then the cut opens around it. The arc's path is written here,
+  // not rendered, so a drag of the notch never interrupts the draw.
+  const drawnFrom = React.useRef(0);
+  const [drawn, setDrawn] = React.useState<number | null>(null);
+  const drawing = !reduce && drawn !== value;
+  const phase = useBeat(drawing);
+  const cutOpen = phase === "settled" || phase === "idle";
+  React.useLayoutEffect(() => {
+    const el = valueRef.current;
+    if (!el) return;
+    const write = (v: number) => {
+      drawnFrom.current = v;
+      el.setAttribute("d", valuePath(angleOf(v, capacity)));
+    };
+    if (reduce) {
+      write(value);
+      return;
+    }
+    const control = animate(drawnFrom.current, value, { duration: DRAW_S, ease: ease.inOut, onComplete: () => setDrawn(value), onUpdate: write });
+    return () => control.stop();
+  }, [capacity, reduce, value]);
+  // The cut stays on the last reading that held, so it never jumps while it closes.
+  const cutAt = reduce ? value : (drawn ?? value);
 
   const fromPointer = (event: React.PointerEvent) => {
     const box = svgRef.current?.getBoundingClientRect();
@@ -72,14 +112,25 @@ export function CapacityGauge({ value, capacity, limit, defaultLimit, onLimitCha
         ref={svgRef}
         viewBox="-90 -90 180 150"
       >
-        {/* Ink track, violet value; amber once it is past the busy line. */}
-        <path className="fill-none" d={arcPath(START, START + SWEEP)} stroke="var(--chart-ink-3)" strokeLinecap="round" strokeWidth={12} />
+        <defs>
+          <ClearanceMask box={{ height: 150, width: 180, x: -90, y: -90 }} id={cutId}>
+            <path
+              d={valuePath(angle(cutAt))}
+              fill="none"
+              strokeWidth={clearance(TRACK)}
+              // Closes quickly when a new reading starts; opens with the settle.
+              style={{ opacity: cutOpen ? 1 : 0, transition: cutOpen ? settleCss("opacity") : "opacity var(--duration-fast) var(--ease-out)" }}
+            />
+          </ClearanceMask>
+        </defs>
+        {/* Ink track, cut away around the value; violet value, amber once it is past the busy line. */}
+        <path className="fill-none" d={arcPath(START, START + SWEEP)} mask={`url(#${cutId})`} stroke="var(--chart-ink-3)" strokeLinecap="round" strokeWidth={TRACK} />
         <path
           className={cn("fill-none transition-[stroke] duration-(--duration-slow)", over && "stroke-warning")}
-          d={arcPath(START, Math.max(START + 0.5, angle(value)))}
+          ref={valueRef}
           stroke={over ? undefined : "var(--chart-focus)"}
           strokeLinecap="round"
-          strokeWidth={12}
+          strokeWidth={TRACK}
         />
         {/* The limit notch: the dial itself is the drag target. */}
         <g

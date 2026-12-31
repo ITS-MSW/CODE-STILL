@@ -29,6 +29,7 @@ import { Textarea } from "@/components/base/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/base/tooltip";
 import { useControllableState } from "@/hooks/use-controllable-state";
 import type { AgentTextPart } from "@/lib/agent";
+import { useBeat } from "@/lib/caesura";
 import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -233,6 +234,9 @@ export function AgentRef({ kind, id, label, onSelect, href, className }: AgentRe
 /* Rendering                                                           */
 /* ------------------------------------------------------------------ */
 
+/** A word that arrives fades in where it lands, without moving; the words before it stay put. */
+const ARRIVE = "transition-opacity duration-(--duration-slow) starting:opacity-0";
+
 /** Each word that arrives fades in where it lands; the words before it stay put. */
 function Words({ text, at }: { text: string; at: number }) {
   let offset = at;
@@ -241,7 +245,7 @@ function Words({ text, at }: { text: string; at: number }) {
     offset += piece.length;
     if (!piece || /^\s+$/.test(piece)) return piece;
     return (
-      <span className="animate-enter" key={key}>
+      <span className={ARRIVE} key={key}>
         {piece}
       </span>
     );
@@ -253,14 +257,14 @@ function Runs({ segs: raw, live, renderRef }: { segs: Seg[]; live: boolean; rend
     if (s.t === "text") return <React.Fragment key={s.at}>{live ? <Words at={s.at} text={s.text} /> : s.text}</React.Fragment>;
     if (s.t === "code")
       return (
-        <code className={cn("wrap-anywhere rounded-sm bg-muted px-1 py-px font-mono text-[0.92em]", live && "animate-enter")} key={s.at}>
+        <code className={cn("wrap-anywhere rounded-sm bg-muted px-1 py-px font-mono text-[0.92em]", live && ARRIVE)} key={s.at}>
           {s.text}
         </code>
       );
     // Punctuation right after a record stays on its line, never starting the next one.
     const next = glued.get(s.at);
     return (
-      <span className={cn("whitespace-nowrap", live && "animate-enter")} key={s.at}>
+      <span className={cn("whitespace-nowrap", live && ARRIVE)} key={s.at}>
         {renderRef ? renderRef(s.ref) : <AgentRef {...s.ref} />}
         {next}
       </span>
@@ -298,13 +302,14 @@ function Runs({ segs: raw, live, renderRef }: { segs: Seg[]; live: boolean; rend
 }
 
 /**
- * The live end of the answer. It takes no width, so it never pushes a word
- * onto the next line, and leaving takes nothing with it.
+ * The live end of the answer: one still stroke, since the words arriving
+ * already move. It takes no width, so it never pushes a word onto the next
+ * line, and leaving takes nothing with it.
  */
 function Caret() {
   return (
     <span aria-hidden className="relative inline-block h-[1lh] w-0 align-top">
-      <span className="absolute top-[calc((1lh-1.05em)/2)] left-0.5 h-[1.05em] w-0.5 animate-pulse-dot rounded-full bg-foreground/45" />
+      <span className="absolute top-[calc((1lh-1.05em)/2)] left-0.5 h-[1.05em] w-0.5 rounded-full bg-foreground/35" />
     </span>
   );
 }
@@ -377,9 +382,10 @@ export interface AgentMessageProps {
 
 /**
  * An agent's answer as it streams: paragraphs, bold, inline code, lists and
- * record chips. New words fade in where they land and a quiet caret marks
+ * record chips. New words fade in where they land and a still caret marks
  * the live end, taking no room, so nothing shifts while it writes. Once it
- * finishes, copy, feedback and retry show in a row that was held for them.
+ * finishes and a beat has passed, copy, feedback and retry fade into a row
+ * that was held for them.
  */
 export function AgentMessage({ part, renderRef, stopped, actions = "always", onCopy, onRetry, onFeedback, feedback, defaultFeedback = null, className }: AgentMessageProps) {
   const parts = Array.isArray(part) ? part : [part];
@@ -390,7 +396,9 @@ export function AgentMessage({ part, renderRef, stopped, actions = "always", onC
   const lastBlock = blocks.at(-1);
 
   const caretAt = (b: Block, i: number, count: number) => streaming && b === lastBlock && i === count - 1 ? <Caret /> : null;
-  const done = !streaming;
+  // The row waits out the beat after the last word, so the answer lands before anything else asks for attention.
+  const phase = useBeat(streaming);
+  const done = phase === "idle" || phase === "settled";
 
   return (
     <div aria-busy={streaming} className={cn("group/msg flex min-w-0 flex-col gap-1", className)}>

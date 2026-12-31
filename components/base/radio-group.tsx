@@ -14,6 +14,7 @@ export function Radio({ className, ...props }: React.ComponentProps<typeof Radio
         "focus-ring peer relative inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-input bg-background shadow-xs",
         "transition-[border-color,box-shadow] duration-(--duration-fast)",
         "data-checked:border-primary data-disabled:cursor-not-allowed data-disabled:opacity-50",
+        "hover:not-data-checked:not-data-disabled:border-muted-foreground/60",
         "pointer-coarse:after:absolute pointer-coarse:after:size-11",
         className,
       )}

@@ -666,6 +666,8 @@ export function AgentComposer({
                           onClick={busy ? onStop : send}
                           size="icon"
                           type="button"
+                          // Violet only when there is something to send, so it never competes with the view's own primary.
+                          variant={!busy && canSend ? "default" : "secondary"}
                         />
                       }
                     >

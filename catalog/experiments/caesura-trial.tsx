@@ -25,7 +25,7 @@ const ROWS = [
 /** The six pieces as they are, beside the Caesura trial: the cut and the beat. */
 export function CaesuraTrial() {
   return (
-    <div className="mx-auto flex w-full max-w-[90rem] flex-col gap-12 px-4 py-10 sm:px-6">
+    <div className="mx-auto flex w-full max-w-[90rem] flex-col gap-12 px-3 py-10 sm:px-6">
       <h1 className="font-semibold text-xl tracking-tight">Caesura trial</h1>
       {ROWS.map((row) => (
         <section aria-labelledby={`${row.id}-title`} className="flex flex-col gap-3" id={row.id} key={row.id}>
@@ -46,7 +46,7 @@ function Pane({ label, children }: { label: string; children: React.ReactNode })
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <span className="text-muted-foreground text-xs">{label}</span>
-      <div className="flex min-h-56 min-w-0 items-center justify-center rounded-2xl border bg-card p-6 [&>*]:w-full">{children}</div>
+      <div className="flex min-h-56 min-w-0 items-center justify-center rounded-2xl border bg-card p-3 sm:p-6 [&>*]:w-full">{children}</div>
     </div>
   );
 }

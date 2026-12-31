@@ -358,7 +358,7 @@ function Inbox({
                 value={query}
               />
               {query ? (
-                <button aria-label="Clear search" className="text-muted-foreground hover:text-foreground" onClick={() => setQuery("")} type="button">
+                <button aria-label="Clear search" className="focus-ring -mr-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground" onClick={() => setQuery("")} type="button">
                   <XIcon className="size-3.5" variant="stroke" />
                 </button>
               ) : (
@@ -683,7 +683,7 @@ function Inbox({
                     .filter((m) => m.company === open.company && m.id !== open.id)
                     .map((m) => (
                       <button
-                        className="flex items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs hover:bg-background/70"
+                        className="focus-ring flex items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs transition-colors hover:bg-background/70"
                         key={m.id}
                         onClick={() => {
                           setFolder(m.folder);
@@ -718,7 +718,7 @@ function Inbox({
             <span className="min-w-0 truncate">{pill.text}</span>
             {pill.undo && (
               <button
-                className="shrink-0 font-medium text-primary hover:underline"
+                className="focus-ring shrink-0 font-medium text-primary hover:underline"
                 onClick={() => {
                   pill.undo?.();
                   setPill(null);
@@ -728,7 +728,7 @@ function Inbox({
                 Undo
               </button>
             )}
-            <button aria-label="Dismiss" className="shrink-0 text-muted-foreground hover:text-foreground" onClick={() => setPill(null)} type="button">
+            <button aria-label="Dismiss" className="focus-ring -m-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground" onClick={() => setPill(null)} type="button">
               <XIcon className="size-3" variant="stroke" />
             </button>
           </motion.div>

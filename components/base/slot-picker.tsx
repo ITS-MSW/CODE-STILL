@@ -36,6 +36,8 @@ const length = (minutes: number) => {
  * the free time to pick a slot; it stops at the edge of the next booking
  * instead of running over it, and the strip nudges to say so. The
  * keyboard moves the slot with the arrows and resizes it with Shift.
+ * The slot is a violet tint held between two slim marks, no outline,
+ * and it moves and grows by transform alone.
  */
 export function SlotPicker({
   value,
@@ -152,11 +154,26 @@ export function SlotPicker({
           </span>
         ))}
         {slot && (
-          <span
-            aria-hidden
-            className="absolute inset-y-1 rounded-sm bg-primary/14 ring-1 ring-primary ring-inset transition-[left,width] duration-(--duration-fast) ease-out motion-reduce:transition-none"
-            style={{ left: `${pct(slot.start)}%`, width: `${pct(slot.end) - pct(slot.start)}%` }}
-          />
+          // Drawn across the whole strip and moved by transform, so the slot never resizes a box:
+          // the tint scales from the start, and each end is a slim mark standing at its edge.
+          <span aria-hidden className="pointer-events-none absolute inset-0">
+            <span
+              className="absolute inset-y-1 left-0 w-full origin-left bg-primary/14 transition-transform duration-(--duration-fast) ease-out motion-reduce:transition-none"
+              style={{ transform: `translateX(${pct(slot.start)}%) scaleX(${(slot.end - slot.start) / span})` }}
+            />
+            <span
+              className="absolute inset-y-1 left-0 w-full transition-transform duration-(--duration-fast) ease-out motion-reduce:transition-none"
+              style={{ transform: `translateX(${pct(slot.start)}%)` }}
+            >
+              <span className="absolute inset-y-0 left-0 w-0.5 rounded-full bg-primary" />
+            </span>
+            <span
+              className="absolute inset-y-1 left-0 w-full transition-transform duration-(--duration-fast) ease-out motion-reduce:transition-none"
+              style={{ transform: `translateX(${pct(slot.end)}%)` }}
+            >
+              <span className="absolute inset-y-0 left-0 w-0.5 -translate-x-full rounded-full bg-primary" />
+            </span>
+          </span>
         )}
       </div>
       <div aria-hidden className="relative h-3.5 text-2xs text-muted-foreground tabular-nums">

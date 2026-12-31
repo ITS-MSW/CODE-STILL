@@ -498,7 +498,7 @@ export function RoomBoard({
                       <MinusIcon variant="stroke" />
                     </Button>
                     <span aria-live="polite" className="w-16 text-center text-sm tabular-nums">
-                      {people} people
+                      {people} {people === 1 ? "person" : "people"}
                     </span>
                     <Button aria-label="More people" onClick={() => setPeople((p) => p + 1)} size="icon-sm" type="button" variant="outline">
                       <PlusIcon variant="stroke" />
@@ -690,7 +690,7 @@ export function RoomBoard({
             {toast.text}
             {toast.undo && (
               <button
-                className="font-medium text-primary hover:underline"
+                className="focus-ring rounded-sm font-medium text-primary hover:underline"
                 onClick={() => {
                   const back = toast.undo;
                   if (back) undo(back);
@@ -701,7 +701,7 @@ export function RoomBoard({
                 Undo
               </button>
             )}
-            <button aria-label="Dismiss" className="text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
+            <button aria-label="Dismiss" className="focus-ring -m-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground" onClick={() => setToast(null)} type="button">
               <XIcon className="size-3" variant="stroke" />
             </button>
           </motion.div>

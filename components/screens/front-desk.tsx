@@ -194,7 +194,7 @@ export function FrontDesk({ location, date, now, opens, capacity, hourly, rooms,
       </header>
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <Tile hint={`${capacity - people} desks free`} title="In the building" value={people}>
+        <Tile hint={`${capacity - people} ${capacity - people === 1 ? "desk" : "desks"} free`} title="In the building" value={people}>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
             <div
               className={cn("h-full rounded-full transition-[width,background-color] duration-(--duration-base) ease-out", people / capacity > 0.85 ? "bg-warning" : "bg-chart-1")}
@@ -225,7 +225,7 @@ export function FrontDesk({ location, date, now, opens, capacity, hourly, rooms,
             {([null, "tour", "guest", "delivery", "event"] as const).map((k) => (
               <button
                 aria-checked={filter === k}
-                className={cn("flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs transition-colors", filter === k ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")}
+                className={cn("focus-ring flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs transition-colors", filter === k ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")}
                 key={k ?? "all"}
                 onClick={() => setFilter(k)}
                 role="radio"
@@ -326,7 +326,7 @@ export function FrontDesk({ location, date, now, opens, capacity, hourly, rooms,
             value={query}
           />
           {query ? (
-            <button aria-label="Clear" className="text-muted-foreground hover:text-foreground" onClick={() => setQuery("")} type="button">
+            <button aria-label="Clear" className="focus-ring -mr-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground" onClick={() => setQuery("")} type="button">
               <XIcon className="size-3" variant="stroke" />
             </button>
           ) : (
@@ -447,7 +447,7 @@ export function FrontDesk({ location, date, now, opens, capacity, hourly, rooms,
             <span className="truncate">{notice.text}</span>
             {notice.undo && (
               <button
-                className="shrink-0 font-medium text-primary hover:underline"
+                className="focus-ring shrink-0 rounded-sm font-medium text-primary hover:underline"
                 onClick={() => {
                   notice.undo?.();
                   setNotice(null);

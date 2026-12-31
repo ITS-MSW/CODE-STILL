@@ -7,6 +7,7 @@ import { AreaChart } from "@/components/charts/bklit/area-chart";
 import { useChartConfig } from "@/components/charts/bklit/chart-config-context";
 import { selectTooltipData, useChartHoverSelector, useChartStable, useYScale } from "@/components/charts/bklit/chart-context";
 import { Grid } from "@/components/charts/bklit/grid";
+import { LineChart } from "@/components/charts/bklit/line-chart";
 import { ChartTooltip } from "@/components/charts/bklit/tooltip/chart-tooltip";
 import { XAxis } from "@/components/charts/bklit/x-axis";
 import { chartBeat, CutSheet, isSettled, useDrawBeat, useSettle } from "@/components/charts/caesura-layer";
@@ -159,6 +160,37 @@ export function CaesuraAreaChart({ data, keys, focus: focusProp, defaultFocus, o
           </ChartTooltip>
         )}
       </AreaChart>
+    </div>
+  );
+}
+
+/**
+ * The line chart in the Caesura language: the area chart's draw, beat and
+ * cut, with lines only. The series in focus is violet and a touch heavier;
+ * click near another line to move it.
+ */
+export function CaesuraLineChart({ data, keys, focus: focusProp, defaultFocus, onFocusChange, events = NO_EVENTS, className }: CaesuraSeriesChartProps) {
+  const [focus, pick] = useFocus(keys, focusProp, defaultFocus, onFocusChange);
+  const { drawn, settled, stage } = useDrawBeat();
+  const mask = `caesura-cut-${React.useId().replace(/:/g, "")}`;
+  const tone = focusTones(keys, focus);
+  return (
+    <div className={className} data-focus={focus} data-stage={stage}>
+      <LineChart animationDuration={0} data={data}>
+        <Grid horizontal numTicksRows={3} />
+        <CutMask id={mask} onDrawn={drawn} stage={stage} />
+        {keys.map((k) => (
+          <CutSeries dataKey={k} key={k} mask={mask} stage={stage} stroke={tone[k] ?? "var(--chart-ink-1)"} strokeWidth={k === focus ? 2 : 1.5} />
+        ))}
+        <XAxis numTicks={3} />
+        <EventMarks events={events} />
+        {settled && <FocusPicker onFocus={pick} />}
+        {settled && (
+          <ChartTooltip {...calmTooltip} showCrosshair={false} showDots={false}>
+            <EventNote events={events} />
+          </ChartTooltip>
+        )}
+      </LineChart>
     </div>
   );
 }

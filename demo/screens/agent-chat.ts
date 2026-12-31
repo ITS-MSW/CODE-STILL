@@ -24,8 +24,13 @@ export const agentChat: Omit<AgentChatProps, "className"> = {
               action: "Send a reminder to karin@fjordrobotics.no",
               kind: "approve",
               preview: "Hi Karin,\n\nTwo invoices are still open: MW-2201 (€4,420) and MW-2377 (€5,760). Could you let me know when they'll be paid? We can split them if that helps.\n\nInès",
+              targets: [
+                { id: "karin@fjordrobotics.no", kind: "contact", label: "Karin Solberg" },
+                { id: "MW-2201", kind: "invoice" },
+                { id: "MW-2377", kind: "invoice" },
+              ],
             },
-            { kind: "text", text: "Sent. I'll look for a reply on Monday and flag the account to Salma if nothing comes back by Dec 31." },
+            { kind: "text", text: "Sent to [[contact:Karin Solberg]]. I'll look for a reply on Monday and flag [[member:Fjord Robotics]] to Salma if nothing comes back by Dec 31." },
           ],
         },
         {
@@ -36,7 +41,7 @@ export const agentChat: Omit<AgentChatProps, "className"> = {
             { input: "4 accounts", kind: "tool", name: "Score renewal risk", result: "Lotus Commerce at risk, the others look safe" },
             {
               kind: "text",
-              text: "Four members renew in January: Bosphorus Systems, Lotus Commerce, Synergy Tech and Vistula Software. Lotus Commerce is the one to watch: badge use is down 40% since October and their last invoice was late.",
+              text: "Four members renew in January, **€38,400 a month** in all:\n\n- [[member:Bosphorus Systems]]\n- [[member:Lotus Commerce]], the one to watch: badge use is down 40% since October and their last invoice was late\n- [[member:Synergy Tech]]\n- [[member:Vistula Software]]",
             },
           ],
         },
@@ -58,8 +63,16 @@ export const agentChat: Omit<AgentChatProps, "className"> = {
           steps: [
             { input: "room: 3.2, last 24h", kind: "tool", name: "Read sensors", result: "16°C since 06:10, the valve reports closed" },
             { input: "OPS-479", kind: "tool", name: "Open the issue", result: "Reported by Lotus Commerce at 08:40" },
-            { action: "Book Nordic Heating for today 14:00", kind: "approve", preview: "Visit: Riverside, office 3.2\nProblem: radiator valve stuck closed since 06:10\nAccess: front desk badge, ask for Karim" },
-            { kind: "text", text: "Booked for 14:00. I told Lotus Commerce, and moved their 13:00 meeting to Room 2B, which is warm." },
+            {
+              action: "Book Nordic Heating for today 14:00",
+              kind: "approve",
+              preview: "Visit: Riverside, office 3.2\nProblem: radiator valve stuck closed since 06:10\nAccess: front desk badge, ask for Karim",
+              targets: [
+                { id: "nordic-heating", kind: "company", label: "Nordic Heating" },
+                { id: "OPS-479", kind: "issue" },
+              ],
+            },
+            { kind: "text", text: "Booked for 14:00. I told [[member:Lotus Commerce]], and moved their 13:00 meeting to [[room:Room 2B]], which is warm." },
           ],
         },
       ],

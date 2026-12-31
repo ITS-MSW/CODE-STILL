@@ -1,7 +1,8 @@
 "use client";
 
-import { useReducedMotion } from "motion/react";
 import * as React from "react";
+import { DRAW_S, settleCss, useArrival } from "@/components/charts/caesura-shapes";
+import { caesura } from "@/lib/caesura";
 import { cn } from "@/lib/utils";
 
 export interface JourneyFlowProps {
@@ -20,28 +21,42 @@ const TOP = 34;
 const TALL = 130;
 const BAR = 12;
 const DROP = 218;
-/** How far everything steps away from the step or loss under the pointer. */
-const PART = 6;
+/** How far everything steps away from the step or loss under the pointer: one gap, the cut. */
+const PART = caesura.cut * 2;
+/** How much of the draw one stage takes to come in; the rest is the stagger. */
+const RISE = 0.5;
 const n = (v: number) => v.toLocaleString("en-GB");
-const MOVE = "transition-[opacity,transform] duration-(--duration-fast) ease-out";
+const MOVE = "transition-[opacity,transform] duration-(--duration-fast) ease-out motion-reduce:transition-none";
 
 /**
  * Where people go between a first tour and a signed membership, and where
  * they leave. The main stream runs left to right; each loss peels off
  * downward with its reason. Point at, or tab to, a step to trace the path
  * that reached it, or at a loss to see how many left there and why; the
- * rest of the flow parts around it. Click it, or press Enter, to give it
- * the violet.
+ * rest of the flow parts around it, a cut that is also the keyboard's focus
+ * mark. Click it, or press Enter, to give it the violet. On load the
+ * stages draw in ink, left to right, hold a beat, then the violet settles in.
  */
 export function JourneyFlow({ stages, lost, noun = "people", className }: JourneyFlowProps) {
   const [focus, setFocus] = React.useState<Focus>(null);
   const [picked, setPicked] = React.useState<NonNullable<Focus>>({ index: Math.max(0, stages.length - 1), kind: "stage" });
-  const reduced = useReducedMotion();
-  const isPicked = (kind: "stage" | "lost", i: number) => picked.kind === kind && picked.index === i;
+  const { begun, reduce, settled } = useArrival();
+  // The violet arrives with the settle.
+  const isPicked = (kind: "stage" | "lost", i: number) => settled && picked.kind === kind && picked.index === i;
+  /** The draw for the piece at step `at` along the stream (stage i at i). */
+  const draw = (at: number, grow = false): React.CSSProperties => {
+    const delay = reduce ? 0 : (at / Math.max(1, stages.length - 1)) * DRAW_S * (1 - RISE);
+    const length = DRAW_S * RISE;
+    return {
+      opacity: begun ? 1 : 0,
+      transition: `opacity ${length}s var(--ease-out) ${delay.toFixed(3)}s${grow ? `, transform ${length}s var(--ease-out) ${delay.toFixed(3)}s` : ""}`,
+      ...(grow ? { transform: begun || reduce ? "none" : "scaleY(0.2)", transformBox: "fill-box" as const, transformOrigin: "top" } : {}),
+    };
+  };
   // Along the stream: stage i sits at 2i, the loss after it at 2i + 0.5,
   // the flow after it at 2i + 1. Whatever is before the hovered piece steps
   // left, whatever is after it steps right, and the piece itself holds.
-  const pivot = !focus || reduced ? null : focus.kind === "stage" ? 2 * focus.index : 2 * (lost[focus.index]?.from ?? 0) + 0.5;
+  const pivot = !focus ? null : focus.kind === "stage" ? 2 * focus.index : 2 * (lost[focus.index]?.from ?? 0) + 0.5;
   const part = (at: number, self: boolean) => {
     if (pivot === null || self) return undefined;
     return { transform: `translateX(${(at < pivot ? -1 : 1) * PART}px)` };
@@ -107,9 +122,9 @@ export function JourneyFlow({ stages, lost, noun = "people", className }: Journe
 
   const target = (next: NonNullable<Focus>, label: string) => ({
     "aria-label": label,
-    "aria-pressed": isPicked(next.kind, next.index),
-    className:
-      "cursor-pointer outline-none transition-transform duration-(--duration-fast) ease-out [&:focus-visible>path]:stroke-2 [&:focus-visible>path]:stroke-ring [&:focus-visible>rect:last-of-type]:stroke-2 [&:focus-visible>rect:last-of-type]:stroke-ring",
+    "aria-pressed": picked.kind === next.kind && picked.index === next.index,
+    // No focus ring: the flow parting around the focused piece is the mark.
+    className: "cursor-pointer outline-none transition-transform duration-(--duration-fast) ease-out motion-reduce:transition-none",
     onBlur: () => setFocus(null),
     onClick: () => setPicked(next),
     onFocus: () => setFocus(next),
@@ -130,7 +145,9 @@ export function JourneyFlow({ stages, lost, noun = "people", className }: Journe
       </p>
       <svg className="w-full overflow-visible" onPointerLeave={() => setFocus(null)} viewBox={`0 0 ${W} 250`}>
         {stages.slice(0, -1).map((s, i) => (
-          <path className={cn("pointer-events-none", MOVE, dim("flow", i))} d={flow(i)} key={s.label} style={{ fill: "var(--chart-ink-3)", ...part(2 * i + 1, false) }} />
+          <g key={s.label} style={draw(i + 0.5)}>
+            <path className={cn("pointer-events-none", MOVE, dim("flow", i))} d={flow(i)} style={{ fill: "var(--chart-ink-3)", ...part(2 * i + 1, false) }} />
+          </g>
         ))}
         {lost.map((l, i) => (
           <g
@@ -138,22 +155,27 @@ export function JourneyFlow({ stages, lost, noun = "people", className }: Journe
             {...target({ index: i, kind: "lost" }, `${l.value} stopped after ${stages[l.from].label}: ${l.reason}`)}
             style={part(2 * l.from + 0.5, focus?.kind === "lost" && focus.index === i)}
           >
-            <path
-              className={cn("transition-[opacity,fill,fill-opacity] duration-(--duration-fast) ease-out", dim("lost", i))}
-              d={drop(l)}
-              style={isPicked("lost", i) ? { fill: "var(--chart-focus)", fillOpacity: 0.45 } : { fill: "var(--chart-ink-2)" }}
-            />
-            <text
-              className={cn("fill-muted-foreground text-[10px] transition-opacity duration-(--duration-fast)", dim("lost", i))}
-              textAnchor="middle"
-              x={x(l.from) + BAR + gap * 0.45 - h(l.value) / 2}
-              y={DROP + 2}
-            >
-              {l.reason}
-            </text>
-            <text className="fill-foreground font-medium text-[10px] tabular-nums" textAnchor="middle" x={x(l.from) + BAR + gap * 0.45 - h(l.value) / 2} y={DROP + 15}>
-              −{n(l.value)}
-            </text>
+            <g style={draw(l.from + 0.5)}>
+              <path
+                className={cn("transition-opacity duration-(--duration-fast) ease-out", dim("lost", i))}
+                d={drop(l)}
+                style={{
+                  ...(isPicked("lost", i) ? { fill: "var(--chart-focus)", fillOpacity: 0.45 } : { fill: "var(--chart-ink-2)" }),
+                  transition: `opacity var(--duration-fast) var(--ease-out), ${settleCss("fill")}, ${settleCss("fill-opacity")}`,
+                }}
+              />
+              <text
+                className={cn("fill-muted-foreground text-[10px] transition-opacity duration-(--duration-fast)", dim("lost", i))}
+                textAnchor="middle"
+                x={x(l.from) + BAR + gap * 0.45 - h(l.value) / 2}
+                y={DROP + 2}
+              >
+                {l.reason}
+              </text>
+              <text className="fill-foreground font-medium text-[10px] tabular-nums" textAnchor="middle" x={x(l.from) + BAR + gap * 0.45 - h(l.value) / 2} y={DROP + 15}>
+                −{n(l.value)}
+              </text>
+            </g>
           </g>
         ))}
         {stages.map((s, i) => (
@@ -161,21 +183,25 @@ export function JourneyFlow({ stages, lost, noun = "people", className }: Journe
             {/* A wider, invisible target than the thin bar: its labels and a margin. */}
             <rect className="fill-transparent" height={TOP} width={96} x={i === stages.length - 1 ? x(i) + BAR - 96 : x(i)} y={0} />
             <rect className="fill-transparent" height={h(s.value)} width={BAR + 16} x={x(i) - 8} y={TOP} />
-            <rect
-              className={cn("transition-[opacity,fill] duration-(--duration-fast) ease-out", dim("stage", i))}
-              height={h(s.value)}
-              style={{ fill: isPicked("stage", i) ? "var(--chart-focus)" : "var(--chart-ink-1)" }}
-              rx={3}
-              width={BAR}
-              x={x(i)}
-              y={TOP}
-            />
-            <text className="fill-foreground font-medium text-[11px] tabular-nums" textAnchor={i === stages.length - 1 ? "end" : "start"} x={i === stages.length - 1 ? x(i) + BAR : x(i)} y={TOP - 18}>
-              {n(s.value)}
-            </text>
-            <text className="fill-muted-foreground text-[10px]" textAnchor={i === stages.length - 1 ? "end" : "start"} x={i === stages.length - 1 ? x(i) + BAR : x(i)} y={TOP - 6}>
-              {s.label}
-            </text>
+            <g style={draw(i, true)}>
+              <rect
+                className={cn("transition-opacity duration-(--duration-fast) ease-out", dim("stage", i))}
+                height={h(s.value)}
+                style={{ fill: isPicked("stage", i) ? "var(--chart-focus)" : "var(--chart-ink-1)", transition: `opacity var(--duration-fast) var(--ease-out), ${settleCss("fill")}` }}
+                rx={3}
+                width={BAR}
+                x={x(i)}
+                y={TOP}
+              />
+            </g>
+            <g style={draw(i)}>
+              <text className="fill-foreground font-medium text-[11px] tabular-nums" textAnchor={i === stages.length - 1 ? "end" : "start"} x={i === stages.length - 1 ? x(i) + BAR : x(i)} y={TOP - 18}>
+                {n(s.value)}
+              </text>
+              <text className="fill-muted-foreground text-[10px]" textAnchor={i === stages.length - 1 ? "end" : "start"} x={i === stages.length - 1 ? x(i) + BAR : x(i)} y={TOP - 6}>
+                {s.label}
+              </text>
+            </g>
           </g>
         ))}
       </svg>

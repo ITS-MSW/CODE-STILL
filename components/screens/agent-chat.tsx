@@ -6,11 +6,13 @@ import { Button } from "@/components/base/button";
 import { ContentSwap } from "@/components/base/content-swap";
 import { ArrowDownIcon, CheckIcon, ChevronDownIcon, FileTextIcon, PanelRightIcon, PlusIcon, ShieldCheckIcon, SparklesIcon } from "@/components/base/icons";
 import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuTrigger } from "@/components/base/menu";
+import { type ModelEffort, type ModelOption, ModelPicker } from "@/components/base/model-picker";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import { Spinner } from "@/components/base/spinner";
 import { AgentApproval } from "@/components/blocks/agent-approval";
-import { AgentComposer, type AgentComposerMessage, type AgentSkill, type AgentSuggestion } from "@/components/blocks/agent-composer";
-import { type AgentFeedback, AgentMessage, type AgentRefToken, AgentUserMessage } from "@/components/blocks/agent-message";
+import { AgentComposer, type AgentComposerMessage, type AgentRecord, type AgentSkill, type AgentSuggestion } from "@/components/blocks/agent-composer";
+import { type AgentFeedback, AgentMessage, AgentRef, type AgentRefToken, AgentUserMessage } from "@/components/blocks/agent-message";
+import { AgentThinking } from "@/components/blocks/agent-thinking";
 import { AgentToolCalls, groupAgentParts } from "@/components/blocks/agent-tool-calls";
 import { type AgentEvent, type AgentRun, type AgentScriptStep, type AgentTextPart, emptyRun, playAgentScript, reduceAgentRun } from "@/lib/agent";
 import { duration, ease, spring } from "@/lib/motion";
@@ -26,7 +28,9 @@ export type AgentStep =
       targets?: AgentRefToken[];
     }
   /** An answer. `[[kind:id]]` names a record as a chip. */
-  | { kind: "text"; text: string };
+  | { kind: "text"; text: string }
+  /** What the agent turns over before it acts. */
+  | { kind: "think"; text: string };
 
 export interface AgentPrompt {
   label: string;
@@ -51,6 +55,16 @@ export interface AgentChatProps {
   /** Earlier chats, newest first; each replays one of its agent's prompts. */
   history: { id: string; agent: string; prompt: string; when: string }[];
   you: string;
+  /** Models the agents can run on; shows a picker in the composer. */
+  models?: ModelOption[];
+  /** Effort levels for the picked model, lowest first. */
+  efforts?: ModelEffort[];
+  defaultModel?: string;
+  onModelChange?: (id: string) => void;
+  /** What @ can point the agent at. */
+  records?: AgentRecord[];
+  /** Makes record chips open the record. */
+  onOpenRecord?: (ref: AgentRefToken) => void;
   className?: string;
 }
 
@@ -70,6 +84,7 @@ type Chat = { id: string; agent: string; title: string; when: string; turns: Tur
 type Live = { chat: string; turn: string; rest: AgentStep[] };
 
 const MODE_LABEL: Record<AccessMode, string> = { ask: "Asks", auto: "Allowed", off: "Off" };
+const NO_EFFORTS: ModelEffort[] = [];
 const DECLINED: AgentStep[] = [{ kind: "text", text: "Understood, nothing went out. Tell me what to change and I'll try again." }];
 
 /**
@@ -83,6 +98,8 @@ function toScript(steps: AgentStep[], next: () => string, targets: Record<string
     const id = next();
     if (step.kind === "tool") {
       script.push({ event: { id, input: step.input, tool: step.name, type: "tool.start" }, wait: 220 }, { event: { id, result: step.result, type: "tool.end" }, wait: 800 });
+    } else if (step.kind === "think") {
+      script.push({ event: { id, text: step.text, type: "thinking.delta" }, wait: 300 }, { event: { id, type: "thinking.end" }, wait: 250 });
     } else if (step.kind === "text") {
       script.push({ event: { id, text: step.text, type: "text.delta" }, wait: 200 }, { event: { id, type: "text.end" }, wait: 80 });
     } else {
@@ -116,14 +133,14 @@ function playedRun(steps: AgentStep[], prefix: string) {
 }
 
 /**
- * Talk to an agent and watch it work. Its tool calls fold into
+ * Talk to an agent and watch it work. It thinks, its tool calls fold into
  * one line, and its answer streams with record chips. Anything that leaves
  * the building waits for you, with the draft editable before you approve.
- * Stop it any time (Esc). Switch agents, go back to earlier chats, copy,
- * rate or rerun an answer, and see what each agent may touch in the side
- * panel.
+ * Stop it any time (Esc). Switch agents and models, go back to earlier
+ * chats, copy, rate or rerun an answer, edit your last question, and see
+ * what each agent may touch in the side panel.
  */
-export function AgentChat({ agents, history, you, className }: AgentChatProps) {
+export function AgentChat({ agents, history, you, models, efforts = NO_EFFORTS, defaultModel, onModelChange, records, onOpenRecord, className }: AgentChatProps) {
   const reduce = useReducedMotion();
   const [chats, setChats] = React.useState<Chat[]>(() => [
     { agent: agents[0]?.id ?? "", id: "new", sources: [], title: "New chat", turns: [], when: "Now" },
@@ -143,6 +160,7 @@ export function AgentChat({ agents, history, you, className }: AgentChatProps) {
   const [chatId, setChatId] = React.useState("new");
   const [live, setLive] = React.useState<Live | null>(null);
   const [panel, setPanel] = React.useState(true);
+  const [model, setModel] = React.useState(defaultModel ?? models?.find((m) => !m.disabled)?.id);
   const [access, setAccess] = React.useState(() => Object.fromEntries(agents.map((a) => [a.id, a.access])) as Record<string, ChatAgent["access"]>);
   const [atBottom, setAtBottom] = React.useState(true);
   const ids = React.useRef(0);
@@ -181,7 +199,7 @@ export function AgentChat({ agents, history, you, className }: AgentChatProps) {
     const targets: Record<string, AgentRefToken[]> = {};
     const { script, rest, paused } = toScript(steps, () => `p${ids.current++}`, targets);
     if (Object.keys(targets).length) patchTurn(target, turn, (t) => ({ ...t, targets: { ...t.targets, ...targets } }));
-    const full: AgentScriptStep[] = start ? [{ event: { type: "run.start" }, wait: 350 }, ...script] : script;
+    const full: AgentScriptStep[] = start ? [{ event: { model, type: "run.start" }, wait: 350 }, ...script] : script;
     cancel.current?.();
     setLive({ chat: target, rest, turn });
     cancel.current = playAgentScript(full, emitTo(target, turn), {
@@ -257,6 +275,13 @@ export function AgentChat({ agents, history, you, className }: AgentChatProps) {
     );
   };
 
+  /** Your last question, changed: what came after it goes, and the agent answers the new one. */
+  const editLast = (turn: YouTurn, text: string) => {
+    const target = chatId;
+    setChats((all) => all.map((c) => (c.id === target ? { ...c, turns: c.turns.slice(0, c.turns.findIndex((t) => t.id === turn.id)) } : c)));
+    ask(text, turn.files, undefined, target);
+  };
+
   const openChat = (id: string) => {
     if (live) stop();
     setChatId(id);
@@ -270,9 +295,11 @@ export function AgentChat({ agents, history, you, className }: AgentChatProps) {
     setChatId("new");
   };
 
+  const lastYou = turns.findLast((t) => t.who === "you")?.id;
   const lastAgent = turns.findLast((t) => t.who === "agent")?.id;
   const skills: AgentSkill[] = (agent?.prompts ?? []).map((p) => ({ id: p.label, name: p.label }));
   const suggestions: AgentSuggestion[] = turns.length === 0 ? (agent?.prompts ?? []).map((p) => ({ id: p.label, label: p.label })) : [];
+  const renderRef = onOpenRecord ? (ref: AgentRefToken) => <AgentRef {...ref} onSelect={onOpenRecord} /> : undefined;
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Esc stops the agent anywhere inside
@@ -387,7 +414,7 @@ export function AgentChat({ agents, history, you, className }: AgentChatProps) {
                 {turns.map((turn) =>
                   turn.who === "you" ? (
                     <Enter key={turn.id}>
-                      <AgentUserMessage author={you} files={turn.files} text={turn.text} />
+                      <AgentUserMessage author={you} files={turn.files} onEdit={turn.id === lastYou && !live ? (text) => editLast(turn, text) : undefined} text={turn.text} />
                     </Enter>
                   ) : (
                     <AgentTurnView
@@ -398,6 +425,7 @@ export function AgentChat({ agents, history, you, className }: AgentChatProps) {
                       onDraft={(partId, text) => patchTurn(chatId, turn.id, (t) => ({ ...t, drafts: { ...t.drafts, [partId]: text } }))}
                       onFeedback={(partId, value) => patchTurn(chatId, turn.id, (t) => ({ ...t, feedback: { ...t.feedback, [partId]: value } }))}
                       onRetry={live ? undefined : (part) => rerun(turn.id, part)}
+                      renderRef={renderRef}
                       turn={turn}
                     />
                   ),
@@ -433,9 +461,24 @@ export function AgentChat({ agents, history, you, className }: AgentChatProps) {
             busy={working}
             inputRef={input}
             label={`Message ${agent?.name ?? "the agent"}`}
+            modelSlot={
+              models && models.length > 0 ? (
+                <ModelPicker
+                  efforts={efforts}
+                  models={models}
+                  onValueChange={(id) => {
+                    setModel(id);
+                    onModelChange?.(id);
+                  }}
+                  side="top"
+                  value={model}
+                />
+              ) : undefined
+            }
             onSend={send}
             onStop={stop}
             placeholder={waiting ? `${agent?.name} is waiting for you` : `Ask ${agent?.name}, / for what it can do`}
+            records={records}
             skills={skills}
             suggestions={suggestions}
           />
@@ -515,6 +558,7 @@ function AgentTurnView({
   turn,
   live,
   latest,
+  renderRef,
   onDecide,
   onDraft,
   onFeedback,
@@ -523,6 +567,7 @@ function AgentTurnView({
   turn: AgentTurn;
   live: boolean;
   latest: boolean;
+  renderRef?: (ref: AgentRefToken) => React.ReactNode;
   onDecide: (partId: string, approved: boolean) => void;
   onDraft: (partId: string, text: string) => void;
   onFeedback: (partId: string, value: AgentFeedback | null) => void;
@@ -546,6 +591,8 @@ function AgentTurnView({
         <Enter key={group.id}>
           {group.kind === "tools" ? (
             <AgentToolCalls tools={group.tools} />
+          ) : group.kind === "thinking" ? (
+            <AgentThinking part={group} />
           ) : group.kind === "approval" ? (
             <AgentApproval
               draft={turn.drafts[group.id]}
@@ -553,6 +600,7 @@ function AgentTurnView({
               onDecline={() => onDecide(group.id, false)}
               onDraftChange={(text) => onDraft(group.id, text)}
               part={group}
+              renderRef={renderRef}
               // A wait that no run holds any more was cut short.
               stopped={stopped || (!live && group.state === "waiting")}
               targets={turn.targets[group.id]}
@@ -564,6 +612,7 @@ function AgentTurnView({
               onFeedback={(value) => onFeedback(group.id, value)}
               onRetry={onRetry && group.id === lastText ? () => onRetry(group) : undefined}
               part={group}
+              renderRef={renderRef}
               stopped={stopped && group.id === lastText}
             />
           ) : null}

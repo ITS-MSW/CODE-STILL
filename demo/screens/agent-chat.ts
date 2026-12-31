@@ -1,4 +1,5 @@
 import type { AgentChatProps } from "@/components/screens/agent-chat";
+import { agentEfforts, agentModels, agentRecords } from "@/demo/agent-composer";
 
 /** Meridian's agents, as Inès sees them. */
 export const agentChat: Omit<AgentChatProps, "className"> = {
@@ -17,6 +18,10 @@ export const agentChat: Omit<AgentChatProps, "className"> = {
           label: "Chase what Fjord Robotics owes",
           sources: ["MW-2201", "MW-2377", "Fjord Robotics"],
           steps: [
+            {
+              kind: "think",
+              text: "Fjord has two invoices open and has been reminded twice with no reply. A third reminder should go to Karin directly and offer a split, since the total is large for a 15-seat member.",
+            },
             { input: "customer: Fjord Robotics, status: overdue", kind: "tool", name: "Search invoices", result: "2 invoices, €10,180, oldest 118 days" },
             { input: "Fjord Robotics", kind: "tool", name: "Read the account", result: "Billing contact Karin Solberg, 15 seats at Canal Studio" },
             { input: "last 90 days", kind: "tool", name: "Check past reminders", result: "Reminded Nov 18 and Dec 3, no reply" },
@@ -83,5 +88,8 @@ export const agentChat: Omit<AgentChatProps, "className"> = {
     { agent: "ledger", id: "h1", prompt: "Which members renew in January?", when: "Yesterday" },
     { agent: "keeper", id: "h2", prompt: "Why is it cold in office 3.2?", when: "Dec 21" },
   ],
+  efforts: agentEfforts,
+  models: agentModels,
+  records: agentRecords,
   you: "Inès Laurent",
 };

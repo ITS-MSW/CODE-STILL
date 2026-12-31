@@ -8,7 +8,7 @@ import {
 } from "@ui-sdk/react/tabs";
 import { type MotionStyle, type MotionValue, motion, useTransform } from "motion/react";
 import * as React from "react";
-import { useGlidePill } from "@/components/base/glide-pill";
+import { GlidePill, useGlidePill } from "@/components/base/glide-pill";
 import { useControllableState } from "@/hooks/use-controllable-state";
 import { cutMask } from "@/lib/caesura";
 import type { WithChildren } from "@/lib/types";
@@ -49,9 +49,6 @@ export function Tabs({
 
 type Pill = ReturnType<typeof useGlidePill>["pill"];
 
-/** The pill's rounded ends are this wide; only the straight middle is ever stretched. */
-const CAP = 6;
-
 /**
  * `underline` sits on a page's edge; `pill` sits inside a card or toolbar.
  * The picked tab can be dragged across, and the mark reaches toward the
@@ -84,7 +81,7 @@ export function TabsList({
       {...track}
       {...props}
     >
-      {variant === "underline" ? <CutLine pill={pill} /> : <SlicedPill pill={pill} />}
+      {variant === "underline" ? <CutLine pill={pill} /> : <GlidePill pill={pill} />}
       {children}
     </TabsListPrimitive>
   );
@@ -148,39 +145,6 @@ function CutLine({ pill }: { pill: Pill }) {
         style={vertical ? { scaleY: size, y: lo } : { scaleX: size, x: lo }}
       />
     </>
-  );
-}
-
-/** Two fixed rounded ends and a straight middle that scales between them. */
-function SlicedPill({ pill }: { pill: Pill }) {
-  const { lo, hi, press, shown, vertical } = pill;
-  const edges = [lo, hi] as MotionValue<number>[];
-  // Half a pixel of overlap at each seam, so no hairline shows between slices.
-  const start = useTransform(lo, (a) => a + CAP - 0.5);
-  const span = useTransform(edges, ([a, b]: number[]) => Math.max(0, b - a - 2 * CAP + 1));
-  const end = useTransform(hi, (b) => b - CAP);
-  const slice = "absolute bg-card dark:bg-popover";
-  return (
-    <motion.span
-      aria-hidden
-      className={cn("pointer-events-none absolute", vertical ? "inset-x-0.5 inset-y-0" : "inset-x-0 inset-y-0.5", !shown && "opacity-0")}
-      data-slot="glide-pill"
-      style={vertical ? { scaleX: press } : { scaleY: press }}
-    >
-      {vertical ? (
-        <>
-          <motion.span className={cn(slice, "inset-x-0 top-0 h-1.5 rounded-t-md")} style={{ y: lo }} />
-          <motion.span className={cn(slice, "inset-x-0 top-0 h-px origin-top")} style={{ scaleY: span, y: start }} />
-          <motion.span className={cn(slice, "inset-x-0 top-0 h-1.5 rounded-b-md")} style={{ y: end }} />
-        </>
-      ) : (
-        <>
-          <motion.span className={cn(slice, "inset-y-0 left-0 w-1.5 rounded-l-md")} style={{ x: lo }} />
-          <motion.span className={cn(slice, "inset-y-0 left-0 w-px origin-left")} style={{ scaleX: span, x: start }} />
-          <motion.span className={cn(slice, "inset-y-0 left-0 w-1.5 rounded-r-md")} style={{ x: end }} />
-        </>
-      )}
-    </motion.span>
   );
 }
 

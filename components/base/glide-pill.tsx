@@ -225,18 +225,42 @@ export function useGlidePill<T extends HTMLElement>({
   };
 }
 
-/** The moving shape. Style it with `className`; position and press come from the hook. */
+/** The pill's rounded ends are this wide (w-1.5, matching rounded-md); only the straight middle is ever stretched. */
+const CAP = 6;
+
+/**
+ * The moving shape, drawn in three slices: two fixed rounded ends and a
+ * straight middle that scales between them, so the pill moves and grows
+ * by transform alone and its corners never smear. `className` styles the
+ * slices' surface (a card by default); position and press come from the hook.
+ */
 export function GlidePill({ pill, className }: { pill: ReturnType<typeof useGlidePill>["pill"]; className?: string }) {
-  const size = useTransform([pill.lo, pill.hi] as MotionValue<number>[], ([a, b]: number[]) => Math.max(0, b - a));
-  const style = pill.vertical
-    ? { height: size, scaleX: pill.press, y: pill.lo }
-    : { scaleY: pill.press, width: size, x: pill.lo };
+  const { lo, hi, press, shown, vertical } = pill;
+  // Half a pixel of overlap at each seam, so no hairline shows between slices.
+  const start = useTransform(lo, (a) => a + CAP - 0.5);
+  const span = useTransform([lo, hi] as MotionValue<number>[], ([a, b]: number[]) => Math.max(0, b - a - 2 * CAP + 1));
+  const end = useTransform(hi, (b) => b - CAP);
+  const slice = cn("absolute bg-card dark:bg-popover", className);
   return (
     <motion.span
       aria-hidden
-      className={cn("pointer-events-none absolute", !pill.shown && "opacity-0", className)}
+      className={cn("pointer-events-none absolute", vertical ? "inset-x-0.5 inset-y-0" : "inset-x-0 inset-y-0.5", !shown && "opacity-0")}
       data-slot="glide-pill"
-      style={style}
-    />
+      style={vertical ? { scaleX: press } : { scaleY: press }}
+    >
+      {vertical ? (
+        <>
+          <motion.span className={cn(slice, "inset-x-0 top-0 h-1.5 rounded-t-md")} style={{ y: lo }} />
+          <motion.span className={cn(slice, "inset-x-0 top-0 h-px origin-top")} style={{ scaleY: span, y: start }} />
+          <motion.span className={cn(slice, "inset-x-0 top-0 h-1.5 rounded-b-md")} style={{ y: end }} />
+        </>
+      ) : (
+        <>
+          <motion.span className={cn(slice, "inset-y-0 left-0 w-1.5 rounded-l-md")} style={{ x: lo }} />
+          <motion.span className={cn(slice, "inset-y-0 left-0 w-px origin-left")} style={{ scaleX: span, x: start }} />
+          <motion.span className={cn(slice, "inset-y-0 left-0 w-1.5 rounded-r-md")} style={{ x: end }} />
+        </>
+      )}
+    </motion.span>
   );
 }

@@ -36,7 +36,8 @@ type SegmentedControlProps = Omit<
 /**
  * A compact row of choices with one picked. Click, use the arrow keys, or
  * grab the pill and drag it across: it clicks into each choice like a
- * notch and lands with a small press. For page sections, use Tabs.
+ * notch and lands with a small press. The pill is flat, with no shadow,
+ * and moves by transform alone. For page sections, use Tabs.
  */
 export function SegmentedControl({
   className,
@@ -62,13 +63,7 @@ export function SegmentedControl({
       {...track}
       {...props}
     >
-      <GlidePill
-        className={cn(
-          "rounded-md bg-card shadow-sm dark:bg-popover",
-          vertical ? "inset-x-0.5 top-0" : "inset-y-0.5 left-0",
-        )}
-        pill={pill}
-      />
+      <GlidePill pill={pill} />
       {children}
     </SegmentedControlPrimitive>
   );

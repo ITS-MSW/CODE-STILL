@@ -437,7 +437,7 @@ export function IssueTracker({
             value={query}
           />
           {query ? (
-            <button aria-label="Clear search" className="text-muted-foreground hover:text-foreground" onClick={() => setQuery("")} type="button">
+            <button aria-label="Clear search" className="focus-ring -mr-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground" onClick={() => setQuery("")} type="button">
               <XIcon className="size-3.5" variant="stroke" />
             </button>
           ) : (
@@ -545,7 +545,7 @@ export function IssueTracker({
               <section key={g.id}>
                 <button
                   aria-expanded={!isFolded}
-                  className="sticky top-0 z-10 flex h-8 w-full items-center gap-2 border-b bg-sunken px-4 text-left font-medium text-xs transition-colors hover:bg-muted"
+                  className="focus-ring sticky top-0 z-10 flex h-8 w-full items-center gap-2 border-b bg-sunken px-4 text-left font-medium text-xs transition-colors hover:bg-muted"
                   onClick={() => setFolded((f) => (isFolded ? f.filter((x) => x !== g.id) : [...f, g.id]))}
                   type="button"
                 >
@@ -725,7 +725,7 @@ export function IssueTracker({
             >
               <span className="max-w-72 truncate">{notice.text}</span>
               {notice.undoable && (
-                <button className="flex items-center gap-1.5 font-medium text-primary hover:underline" onClick={undo} type="button">
+                <button className="focus-ring flex items-center gap-1.5 rounded-sm font-medium text-primary hover:underline" onClick={undo} type="button">
                   Undo <Kbd>⌘Z</Kbd>
                 </button>
               )}

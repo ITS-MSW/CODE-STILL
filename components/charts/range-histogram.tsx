@@ -207,7 +207,7 @@ export function RangeHistogram({
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
       <div
         aria-label={`${label}. Press Enter to pick a range, then adjust its edges with the arrow keys.`}
-        className="relative h-32 cursor-crosshair touch-none select-none rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background"
+        className="relative h-32 cursor-crosshair touch-none select-none overflow-x-clip rounded-md outline-none [overflow-clip-margin:0.5rem] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background"
         onKeyDown={(event) => {
           if (event.target !== event.currentTarget) return;
           if (event.key === "Enter" && !range) setRange(toRange(0, count - 1));

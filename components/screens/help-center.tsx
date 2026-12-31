@@ -469,7 +469,7 @@ export function HelpCenter({
             {toast.text}
             {toast.undo && (
               <button
-                className="font-medium text-primary hover:underline"
+                className="focus-ring rounded-sm font-medium text-primary hover:underline"
                 onClick={() => {
                   const back = toast.undo;
                   if (back) {
@@ -487,7 +487,7 @@ export function HelpCenter({
                 Undo
               </button>
             )}
-            <button aria-label="Dismiss" className="text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
+            <button aria-label="Dismiss" className="focus-ring -m-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground" onClick={() => setToast(null)} type="button">
               <XIcon className="size-3" variant="stroke" />
             </button>
           </motion.div>
@@ -687,10 +687,10 @@ function Editor({ article: a, collections, onChange }: { article: HelpArticle; c
               transition={spring.snappy}
             >
               <div className="absolute top-1 left-0 flex flex-col opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
-                <button aria-label="Move up" className="rounded p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-30" disabled={i === 0} onClick={() => moveBlock(i, i - 1)} type="button">
+                <button aria-label="Move up" className="focus-ring rounded p-0.5 text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-30" disabled={i === 0} onClick={() => moveBlock(i, i - 1)} type="button">
                   <ArrowUpIcon className="size-3" />
                 </button>
-                <button aria-label="Move down" className="rounded p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-30" disabled={i === a.blocks.length - 1} onClick={() => moveBlock(i, i + 1)} type="button">
+                <button aria-label="Move down" className="focus-ring rounded p-0.5 text-muted-foreground transition-colors hover:text-foreground disabled:pointer-events-none disabled:opacity-30" disabled={i === a.blocks.length - 1} onClick={() => moveBlock(i, i + 1)} type="button">
                   <ArrowDownIcon className="size-3" />
                 </button>
               </div>

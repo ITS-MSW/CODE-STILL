@@ -502,7 +502,7 @@ export function Payments({
             {toast.text}
             {toast.undo && (
               <button
-                className="font-medium text-primary hover:underline"
+                className="focus-ring rounded font-medium text-primary hover:underline"
                 onClick={() => {
                   toast.undo?.();
                   setToast(null);
@@ -512,7 +512,7 @@ export function Payments({
                 Undo
               </button>
             )}
-            <button aria-label="Dismiss" className="text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
+            <button aria-label="Dismiss" className="focus-ring -m-1 rounded-full p-1 text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
               <XIcon className="size-3" variant="stroke" />
             </button>
           </motion.div>
@@ -764,7 +764,7 @@ function Detail({ payment: p, currency, money, now, refundSignal, onRefund, onRe
                   <motion.div animate={{ opacity: 1, y: 0 }} className="flex flex-col gap-3" initial={reduce ? false : { opacity: 0, y: 4 }} transition={spring.snappy}>
                     <div className="flex items-center justify-between">
                       <p className="font-medium text-sm">Refund</p>
-                      <button aria-label="Close refund" className="rounded p-0.5 text-muted-foreground hover:text-foreground" onClick={() => setRefunding(false)} type="button">
+                      <button aria-label="Close refund" className="focus-ring rounded p-1 text-muted-foreground hover:text-foreground" onClick={() => setRefunding(false)} type="button">
                         <XIcon className="size-3.5" variant="stroke" />
                       </button>
                     </div>

@@ -68,7 +68,7 @@ export function DiffViewer({ files, className }: { files: DiffFile[]; className?
     <div className={cn("grid w-full gap-3", className)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-muted-foreground text-sm">
-          {files.length} files changed <span className="font-mono text-status-green tabular-nums">+{totals.add}</span>{" "}
+          {files.length} {files.length === 1 ? "file" : "files"} changed <span className="font-mono text-status-green tabular-nums">+{totals.add}</span>{" "}
           <span className="font-mono text-status-red tabular-nums">−{totals.del}</span>
         </p>
         <SegmentedControl aria-label="Layout" onValueChange={(value) => value && setLayout(value as typeof layout)} value={layout}>

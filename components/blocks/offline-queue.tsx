@@ -119,7 +119,7 @@ export function OfflineQueue({ online: given, queued, send, onDrained, onRetry, 
         </div>
         {!online && (
           <button
-            aria-label={`Check the connection now. Next check in ${left} seconds`}
+            aria-label={`Check the connection now. Next check in ${left} ${left === 1 ? "second" : "seconds"}`}
             className="relative flex size-9 shrink-0 items-center justify-center rounded-full text-2xs tabular-nums transition-colors hover:bg-muted"
             onClick={() => {
               setLeft(STEPS[attempt]);

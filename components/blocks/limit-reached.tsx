@@ -94,7 +94,7 @@ export function LimitReached({ what, used, limit, unit, resetsOn, daysLeft, pric
               <span className="font-medium text-sm">Wait for {resetsOn}</span>
               <span className="text-muted-foreground text-xs">Your {limit} {unit[1]} come back at no cost. Bookings you already have stay.</span>
             </div>
-            <div className="flex gap-0.5" aria-label={`${daysLeft} days to go`} role="img">
+            <div className="flex gap-0.5" aria-label={`${daysLeft} ${daysLeft === 1 ? "day" : "days"} to go`} role="img">
               {Array.from({ length: Math.min(daysLeft, 14) }, (_, i) => (
                 // Day ticks are positional.
                 // oxlint-disable-next-line react/no-array-index-key

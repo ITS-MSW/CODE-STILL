@@ -86,9 +86,11 @@ export function InviteAccept({ inviter, company, place, jobTitle, people, you, e
         </h2>
         <p className="text-muted-foreground text-sm">
           {joined ? (
-            <>You and {people.length} others now share {place}.</>
+            <>
+              You and {people.length} {people.length === 1 ? "other" : "others"} now share {place}.
+            </>
           ) : state === "declined" ? (
-            <>We've let {inviter} know. The invite stays open for {expiresIn} days if you change your mind.</>
+            <>We've let {inviter} know. The invite stays open for {expiresIn} {expiresIn === 1 ? "day" : "days"} if you change your mind.</>
           ) : (
             <>
               {inviter} invited you as <span className="text-foreground">{jobTitle}</span>. {people.length} people from {company} are already here.
@@ -124,7 +126,7 @@ export function InviteAccept({ inviter, company, place, jobTitle, people, you, e
           >
             Decline
           </Button>
-          <p className="text-2xs text-muted-foreground">This invite runs out in {expiresIn} days</p>
+          <p className="text-2xs text-muted-foreground">This invite runs out in {expiresIn} {expiresIn === 1 ? "day" : "days"}</p>
         </div>
       ) : null}
     </div>

@@ -51,7 +51,7 @@ export function StatusPage({ company, places, services, className }: StatusPageP
           <p className="font-semibold tracking-tight">
             {place ?? company}: {worst === "up" ? "everything is working" : `${trouble.map((s) => s.name.toLowerCase()).join(" and ")} ${trouble.length === 1 ? "is" : "are"} ${word[worst].toLowerCase()}`}
           </p>
-          <p className="text-muted-foreground text-sm">{place ? `${relevant.length} services matter here.` : "Pick your location to see only what affects you."}</p>
+          <p className="text-muted-foreground text-sm">{place ? `${relevant.length} ${relevant.length === 1 ? "service matters" : "services matter"} here.` : "Pick your location to see only what affects you."}</p>
         </div>
       </div>
 

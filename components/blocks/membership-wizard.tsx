@@ -157,7 +157,7 @@ export function MembershipWizard({ company, plans }: { company: string; plans: W
         <div className="grid gap-1">
           <p className="font-medium text-sm">{plan.name}</p>
           <p className="text-muted-foreground text-xs tabular-nums">
-            {seats} seats × {usd.format(plan.price)}
+            {seats} {seats === 1 ? "seat" : "seats"} × {usd.format(plan.price)}
             {billing === "yearly" && ` − ${YEARLY_DISCOUNT * 100}%`}
           </p>
         </div>

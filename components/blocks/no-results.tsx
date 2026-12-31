@@ -80,7 +80,7 @@ export function NoResults({ query, filters, onRemove, onClearQuery, withoutFilte
       </ul>
       {onClearQuery && withoutFilters > 0 && (
         <button className="text-muted-foreground text-xs transition-colors hover:text-foreground" onClick={onClearQuery} type="button">
-          Or clear every filter: {withoutFilters} results for “{query}”
+          Or clear every filter: {withoutFilters} {withoutFilters === 1 ? "result" : "results"} for “{query}”
         </button>
       )}
     </div>

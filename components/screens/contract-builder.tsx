@@ -2,13 +2,13 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
+import { BreathingMark } from "@/components/base/breathing-mark";
 import { Button } from "@/components/base/button";
 import { CaesuraButton } from "@/components/base/caesura-button";
 import { ContentSwap } from "@/components/base/content-swap";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
 import { CheckIcon, CircleAlertIcon, ClockIcon, EyeIcon, MinusIcon, PlusIcon, SendIcon, ShieldCheckIcon, XIcon } from "@/components/base/icons";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
-import { Spinner } from "@/components/base/spinner";
 import { Switch } from "@/components/base/switch";
 import { duration, ease, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -566,7 +566,7 @@ export function ContractBuilder(props: ContractBuilderProps) {
                     <Button disabled={approval === "asked"} onClick={ask} size="sm" variant="outline">
                       {approval === "asked" ? (
                         <>
-                          <Spinner className="size-3.5" /> Waiting for {approver.split(" ")[0]}
+                          <BreathingMark /> Waiting for {approver.split(" ")[0]}
                         </>
                       ) : (
                         `Ask ${approver.split(" ")[0]}`

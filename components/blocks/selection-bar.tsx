@@ -31,7 +31,7 @@ export function SelectionBar({ count, noun, plural, summary, onClear, children, 
   React.useEffect(() => {
     if (count === 0) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !(event.target as HTMLElement).closest("input, textarea, [role=dialog], [role=menu], [role=listbox]")) onClear();
+      if (event.key === "Escape" && !event.defaultPrevented && !(event.target as HTMLElement).closest("input, textarea, [role=dialog], [role=menu], [role=listbox]")) onClear();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -44,7 +44,7 @@ export function SelectionBar({ count, noun, plural, summary, onClear, children, 
           animate={{ opacity: 1, y: 0 }}
           className={cn("sticky bottom-3 z-20 flex flex-wrap items-center gap-3 rounded-xl border bg-popover px-4 py-2.5 shadow-lg", className)}
           data-slot="selection-bar"
-          exit={{ opacity: 0, y: 8 }}
+          exit={reduce ? { opacity: 0 } : { opacity: 0, y: 8 }}
           initial={reduce ? false : { opacity: 0, y: 8 }}
           transition={spring.snappy}
         >
@@ -55,7 +55,7 @@ export function SelectionBar({ count, noun, plural, summary, onClear, children, 
             {summary && <span className="text-muted-foreground tabular-nums"> · {summary}</span>}
           </p>
           <div className="ml-auto flex items-center gap-2">
-            <button className="focus-ring flex items-center gap-1.5 rounded-md px-2 py-1 text-muted-foreground text-sm hover:text-foreground" onClick={onClear} type="button">
+            <button className="focus-ring flex h-7 items-center gap-1.5 rounded-md px-2 text-muted-foreground text-sm transition-colors duration-(--duration-fast) hover:text-foreground" onClick={onClear} type="button">
               Clear <Kbd className="max-sm:hidden">Esc</Kbd>
             </button>
             {children}

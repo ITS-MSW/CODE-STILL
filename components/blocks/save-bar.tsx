@@ -66,7 +66,7 @@ export function SaveBar({ changes, onSave, onDiscard, className }: SaveBarProps)
           animate={{ opacity: 1, y: 0 }}
           className={cn("absolute inset-x-4 bottom-4 z-20 flex h-12 items-center gap-3 rounded-xl border bg-popover px-4 shadow-lg", className)}
           data-slot="save-bar"
-          exit={{ opacity: 0, y: 16 }}
+          exit={reduce ? { opacity: 0 } : { opacity: 0, y: 16 }}
           initial={reduce ? false : { opacity: 0, y: 16 }}
           role="status"
           transition={spring.snappy}
@@ -87,8 +87,12 @@ export function SaveBar({ changes, onSave, onDiscard, className }: SaveBarProps)
               <Button disabled={state === "saving"} onClick={onDiscard} size="sm" variant="ghost">
                 Discard
               </Button>
-              <Button disabled={state === "saving"} onClick={() => void save()} size="sm">
-                {state === "saving" && <Spinner className="size-3.5" />} Save <Kbd className="max-sm:hidden">⌘S</Kbd>
+              <Button className="relative" disabled={state === "saving"} onClick={() => void save()} size="sm">
+                {/* The label keeps its room while the spinner shows, so the button never changes width. */}
+                <span className={cn("flex items-center gap-1.5", state === "saving" && "invisible")}>
+                  Save <Kbd className="max-sm:hidden">⌘S</Kbd>
+                </span>
+                {state === "saving" && <Spinner className="absolute inset-0 m-auto size-3.5" />}
               </Button>
             </span>
           )}

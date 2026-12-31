@@ -163,7 +163,7 @@ export function SignInFlow({
         <Header line="Members, staff and partners sign in here" title="Sign in to Meridian" />
         <Field>
           <FieldLabel>Work email</FieldLabel>
-          <Input autoComplete="email" inputMode="email" onChange={(event) => setEmail(event.target.value.trim())} placeholder="you@company.com" value={email} />
+          <Input autoCapitalize="none" autoComplete="email" inputMode="email" onChange={(event) => setEmail(event.target.value.trim())} placeholder="you@company.com" spellCheck={false} value={email} />
         </Field>
         <AnimatePresence initial={false}>
           {(org || suggestion) && (

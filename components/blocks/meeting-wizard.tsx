@@ -470,7 +470,7 @@ export function MeetingWizard({
     <React.Fragment key="who">
       <InputGroup>
         <SearchIcon />
-        <Input aria-label="Find people" data-step-focus="" onChange={(e) => setWho(e.target.value)} placeholder="Find people" value={who} />
+        <Input aria-label="Find people" autoComplete="off" data-step-focus="" onChange={(e) => setWho(e.target.value)} placeholder="Find people" value={who} />
       </InputGroup>
       {groups.map((g) => (
         <div aria-label={g.label} className="flex flex-col gap-0.5" key={g.label} role="group">

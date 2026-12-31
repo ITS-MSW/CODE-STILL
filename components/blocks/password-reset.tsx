@@ -83,7 +83,7 @@ export function PasswordReset({ onRequest, onSave, inboxes = INBOXES, className 
               </div>
               <Field>
                 <FieldLabel>Email</FieldLabel>
-                <Input autoComplete="email" onChange={(event) => setEmail(event.target.value.trim())} placeholder="you@company.com" type="email" value={email} />
+                <Input autoCapitalize="none" autoComplete="email" onChange={(event) => setEmail(event.target.value.trim())} placeholder="you@company.com" spellCheck={false} type="email" value={email} />
               </Field>
               <Button disabled={!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email) || busy} type="submit">
                 {busy ? "Sending…" : "Send the link"}

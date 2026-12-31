@@ -1,7 +1,8 @@
 "use client";
 
 import { type MotionValue, m, useTransform } from "motion/react";
-import { memo, useCallback } from "react";
+import { memo, useCallback, useId } from "react";
+import { ClearanceMask, cutFade, settleCss } from "@/components/charts/caesura-shapes";
 import { duration, ease } from "@/lib/motion";
 import { arcPath } from "./arc-path";
 import {
@@ -35,6 +36,12 @@ export interface RingProps {
   fadedOpacity?: number;
   /** Called when the ring is clicked. */
   onSelect?: (index: number) => void;
+  /**
+   * The Caesura cut: while hovered, the ring's track is cut away around its
+   * value, so the reading stands apart from what is left. The ring holds
+   * still (no growth, no glow) and a new colour settles in. Default: false
+   */
+  hoverCut?: boolean;
 }
 
 /** A ring's scale for the Caesura gap: hovered holds, neighbours step aside. */
@@ -119,15 +126,19 @@ function RingRestingProgress({
   morph,
   progressPath,
   fill,
+  settle = false,
 }: {
   morph: ReturnType<typeof useRingProgressMorph>;
   progressPath: string;
   fill: string;
+  /** Let a new fill settle in rather than snap. */
+  settle?: boolean;
 }) {
+  const style = settle ? { transition: settleCss("fill") } : undefined;
   if (morph.morphing) {
-    return <m.path d={morph.path} fill={fill} />;
+    return <m.path d={morph.path} fill={fill} style={style} />;
   }
-  return progressPath ? <path d={progressPath} fill={fill} /> : null;
+  return progressPath ? <path d={progressPath} fill={fill} style={style} /> : null;
 }
 
 export const Ring = memo(function Ring({
@@ -140,6 +151,7 @@ export const Ring = memo(function Ring({
   hoverGap = 0,
   fadedOpacity = 0.35,
   onSelect,
+  hoverCut = false,
 }: RingProps) {
   const {
     data,
@@ -156,6 +168,7 @@ export const Ring = memo(function Ring({
   } = useRingStable();
   const { hoveredIndex, setHoveredIndex } = useRingHover();
   const reducedMotion = useHydratedReducedMotion();
+  const cutId = `ring-cut-${useId().replace(/:/g, "")}`;
 
   const expandDelay = index * 0.08 * enterStaggerScale;
   const expandProgress = useMountProgress(
@@ -251,8 +264,8 @@ export const Ring = memo(function Ring({
         );
 
   const gapOn = hoverGap > 0;
-  let hoverScale = ringHoverScale(isHovered, isPushedOut);
-  if (gapOn) {
+  let hoverScale = hoverCut ? 1 : ringHoverScale(isHovered, isPushedOut);
+  if (gapOn && !hoverCut) {
     hoverScale = reducedMotion
       ? 1
       : ringGapScale(
@@ -273,7 +286,10 @@ export const Ring = memo(function Ring({
     transformOrigin: "0px 0px",
     // Scale about the chart's center so a ring steps straight in or out.
     ...(gapOn ? { transformBox: "view-box" as const } : {}),
-    filter: showGlow && isHovered ? `drop-shadow(0 0 12px ${color})` : "none",
+    filter:
+      showGlow && isHovered && !hoverCut
+        ? `drop-shadow(0 0 12px ${color})`
+        : "none",
   };
 
   // Static hit band (does not scale with hover) so the pointer can't fall
@@ -317,11 +333,29 @@ export const Ring = memo(function Ring({
             opacity: { duration: 0.15 },
           }}
         >
-          <path d={bgPath} fill={ringCssVars.ringBackground} />
+          {hoverCut && progressPath ? (
+            <ClearanceMask
+              box={{
+                x: -outerRadius - 8,
+                y: -outerRadius - 8,
+                width: outerRadius * 2 + 16,
+                height: outerRadius * 2 + 16,
+              }}
+              id={cutId}
+            >
+              <path d={progressPath} style={cutFade(isHovered)} />
+            </ClearanceMask>
+          ) : null}
+          <path
+            d={bgPath}
+            fill={ringCssVars.ringBackground}
+            mask={hoverCut && progressPath ? `url(#${cutId})` : undefined}
+          />
           <RingRestingProgress
             fill={progressFill}
             morph={morph}
             progressPath={progressPath}
+            settle={hoverCut}
           />
         </m.g>
       </g>

@@ -60,7 +60,7 @@ export function NotFound({ path, pages, homeHref = "/", className }: NotFoundPro
       </div>
 
       <nav aria-label="The address you opened" className="flex max-w-full flex-wrap items-center justify-center gap-1 font-mono text-sm">
-        <a className="rounded px-1 text-muted-foreground transition-colors hover:text-foreground" href={homeHref}>
+        <a className="focus-ring rounded px-1 text-muted-foreground transition-colors hover:text-foreground" href={homeHref}>
           meridian.works
         </a>
         {parts.map((part, i) => {
@@ -70,7 +70,7 @@ export function NotFound({ path, pages, homeHref = "/", className }: NotFoundPro
             <span className="flex items-center gap-1" key={href}>
               <span className="text-muted-foreground/50">/</span>
               {state === "ok" ? (
-                <a className="rounded px-1 underline decoration-border underline-offset-4 transition-colors hover:decoration-foreground" href={href}>
+                <a className="focus-ring rounded px-1 underline decoration-border underline-offset-4 transition-colors hover:decoration-foreground" href={href}>
                   {part}
                 </a>
               ) : (
@@ -92,13 +92,17 @@ export function NotFound({ path, pages, homeHref = "/", className }: NotFoundPro
         <p className="px-1 text-muted-foreground text-xs">Closest pages</p>
         {closest.map((p) => (
           <a
-            className="group flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm transition-colors hover:bg-muted"
+            className="group focus-ring flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm transition-colors hover:bg-muted"
             href={p.path}
             key={p.path}
           >
             <span className="flex min-w-0 flex-col">
-              <span className="truncate">{p.title}</span>
-              <span className="truncate font-mono text-2xs text-muted-foreground">{p.path}</span>
+              <span className="truncate" title={p.title}>
+                {p.title}
+              </span>
+              <span className="truncate font-mono text-2xs text-muted-foreground" title={p.path}>
+                {p.path}
+              </span>
             </span>
             <ArrowRightIcon className="size-4 shrink-0 text-muted-foreground transition-transform duration-(--duration-fast) group-hover:translate-x-0.5" variant="stroke" />
           </a>

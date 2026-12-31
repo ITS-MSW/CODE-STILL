@@ -733,7 +733,7 @@ export function LeadWizard({
           <GradientAvatar aria-label={name || "New lead"} name={name || "New lead"} shape={company ? "square" : "circle"} size="lg" />
           <div className="min-w-0 flex-1">
             <p className="truncate font-medium text-sm">{name || "New lead"}</p>
-            <p className="truncate text-muted-foreground text-xs">{[company ? contact : "", teamSize ? `${teamSize} people` : ""].filter(Boolean).join(" · ") || email}</p>
+            <p className="truncate text-muted-foreground text-xs">{[company ? contact : "", teamSize ? `${teamSize} ${teamSize === 1 ? "person" : "people"}` : ""].filter(Boolean).join(" · ") || email}</p>
           </div>
           {value > 0 && <span className="shrink-0 font-medium text-sm tabular-nums">{money.format(value)}</span>}
         </div>

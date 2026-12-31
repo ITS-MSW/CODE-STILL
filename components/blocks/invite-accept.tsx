@@ -93,7 +93,7 @@ export function InviteAccept({ inviter, company, place, jobTitle, people, you, e
             <>We've let {inviter} know. The invite stays open for {expiresIn} {expiresIn === 1 ? "day" : "days"} if you change your mind.</>
           ) : (
             <>
-              {inviter} invited you as <span className="text-foreground">{jobTitle}</span>. {people.length} people from {company} are already here.
+              {inviter} invited you as <span className="text-foreground">{jobTitle}</span>. {people.length} {people.length === 1 ? "person" : "people"} from {company} {people.length === 1 ? "is" : "are"} already here.
             </>
           )}
         </p>

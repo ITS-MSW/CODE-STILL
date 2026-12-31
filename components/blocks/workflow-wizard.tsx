@@ -248,7 +248,7 @@ const MAX_STEPS = 12;
 const PREVIEW_STEPS = 8;
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 const newId = () => `s-${crypto.randomUUID().slice(0, 6)}`;
-const waitLabel = (m = 15) => WAITS.find((w) => w.value === String(m))?.label ?? (m >= 1440 ? `${Math.round(m / 1440)} days` : m >= 60 ? `${Math.round(m / 60)} h` : `${m} min`);
+const waitLabel = (m = 15) => WAITS.find((w) => w.value === String(m))?.label ?? (m >= 1440 ? `${Math.round(m / 1440)} ${Math.round(m / 1440) === 1 ? "day" : "days"}` : m >= 60 ? `${Math.round(m / 60)} h` : `${m} min`);
 const blankTitle = (kind: WorkflowStepKind, minutes?: number) => (kind === "wait" ? `Wait ${waitLabel(minutes)}` : "");
 
 /** The steps as canvas nodes: the main line straight down, a check's No step one column over. */

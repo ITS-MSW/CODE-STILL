@@ -55,7 +55,7 @@ export function MembershipWizard({ company, plans }: { company: string; plans: W
     <div className="grid w-full overflow-hidden rounded-xl border bg-card md:grid-cols-[1fr_16rem]">
       <div className="flex min-h-[26rem] flex-col gap-5 p-5">
         <div className="grid gap-3">
-          <SegmentedProgress current={step + 1} steps={STEPS.length} />
+          <SegmentedProgress complete={done} current={step + 1} steps={STEPS.length} />
           <div>
             <p className="text-muted-foreground text-xs">New membership for {company}</p>
             <h3 className="font-semibold text-base">{STEPS[step]}</h3>

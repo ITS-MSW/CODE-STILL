@@ -116,6 +116,76 @@
     },
     {
       "categories": [
+        "lib"
+      ],
+      "files": [
+        {
+          "path": "lib/agent.ts",
+          "type": "registry:lib"
+        }
+      ],
+      "name": "agent",
+      "registryDependencies": [
+        "@code-still/theme"
+      ],
+      "title": "Agent",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/agent-approval.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/agent-approval.tsx"
+        }
+      ],
+      "name": "agent-approval-block",
+      "registryDependencies": [
+        "@code-still/agent",
+        "@code-still/agent-message-block",
+        "@code-still/button",
+        "@code-still/caesura-button",
+        "@code-still/icons",
+        "@code-still/kbd",
+        "@code-still/motion",
+        "@code-still/status-pill",
+        "@code-still/textarea",
+        "@code-still/theme",
+        "@code-still/use-controllable-state",
+        "@code-still/utils"
+      ],
+      "title": "Agent approval",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/agent-approval.ts",
+          "type": "registry:lib",
+          "target": "demo/agent-approval.ts"
+        }
+      ],
+      "name": "agent-approval-demo",
+      "registryDependencies": [
+        "@code-still/agent",
+        "@code-still/agent-message-block",
+        "@code-still/theme",
+        "@code-still/worst-demo"
+      ],
+      "title": "Agent approval",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
         "demo"
       ],
       "files": [
@@ -181,6 +251,7 @@
       "name": "agent-chat-demo",
       "registryDependencies": [
         "@code-still/agent-chat-screen",
+        "@code-still/agent-composer-demo",
         "@code-still/theme"
       ],
       "title": "Agent chat",
@@ -202,13 +273,17 @@
       ],
       "name": "agent-chat-screen",
       "registryDependencies": [
+        "@code-still/agent",
+        "@code-still/agent-approval-block",
+        "@code-still/agent-composer-block",
+        "@code-still/agent-message-block",
+        "@code-still/agent-thinking-block",
+        "@code-still/agent-tool-calls-block",
         "@code-still/button",
         "@code-still/content-swap",
-        "@code-still/file-trigger",
-        "@code-still/gradient-avatar",
         "@code-still/icons",
-        "@code-still/kbd",
         "@code-still/menu",
+        "@code-still/model-picker",
         "@code-still/motion",
         "@code-still/segmented-control",
         "@code-still/spinner",
@@ -217,6 +292,57 @@
       ],
       "title": "Agent chat",
       "type": "registry:block"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/agent-composer.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/agent-composer.tsx"
+        }
+      ],
+      "name": "agent-composer-block",
+      "registryDependencies": [
+        "@code-still/button",
+        "@code-still/file-icon",
+        "@code-still/file-trigger",
+        "@code-still/icons",
+        "@code-still/kbd",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/tooltip",
+        "@code-still/use-controllable-state",
+        "@code-still/utils"
+      ],
+      "title": "Agent composer",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/agent-composer.ts",
+          "type": "registry:lib",
+          "target": "demo/agent-composer.ts"
+        }
+      ],
+      "name": "agent-composer-demo",
+      "registryDependencies": [
+        "@code-still/agent-composer-block",
+        "@code-still/model-picker",
+        "@code-still/theme",
+        "@code-still/worst-demo"
+      ],
+      "title": "Agent composer",
+      "type": "registry:lib"
     },
     {
       "categories": [
@@ -263,6 +389,105 @@
         "@code-still/utils"
       ],
       "title": "Agent crew",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/agent-message.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/agent-message.tsx"
+        }
+      ],
+      "name": "agent-message-block",
+      "registryDependencies": [
+        "@code-still/agent",
+        "@code-still/button",
+        "@code-still/file-icon",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/textarea",
+        "@code-still/theme",
+        "@code-still/tooltip",
+        "@code-still/use-controllable-state",
+        "@code-still/utils"
+      ],
+      "title": "Agent message",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/agent-plan.ts",
+          "type": "registry:lib",
+          "target": "demo/agent-plan.ts"
+        }
+      ],
+      "name": "agent-plan-demo",
+      "registryDependencies": [
+        "@code-still/agent",
+        "@code-still/theme",
+        "@code-still/worst-demo"
+      ],
+      "title": "Agent plan",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/agent-run.ts",
+          "type": "registry:lib",
+          "target": "demo/agent-run.ts"
+        }
+      ],
+      "name": "agent-run-demo",
+      "registryDependencies": [
+        "@code-still/agent",
+        "@code-still/theme",
+        "@code-still/worst-demo"
+      ],
+      "title": "Agent run",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/agent-run-stats.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/agent-run-stats.tsx"
+        }
+      ],
+      "name": "agent-run-stats-block",
+      "registryDependencies": [
+        "@code-still/agent",
+        "@code-still/content-swap",
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/use-controllable-state",
+        "@code-still/use-elapsed",
+        "@code-still/utils"
+      ],
+      "title": "Agent run stats",
       "type": "registry:block"
     },
     {
@@ -370,6 +595,94 @@
         "@code-still/utils"
       ],
       "title": "Agent setup",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/agent-task-list.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/agent-task-list.tsx"
+        }
+      ],
+      "name": "agent-task-list-block",
+      "registryDependencies": [
+        "@code-still/agent",
+        "@code-still/content-swap",
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/progress",
+        "@code-still/spinner",
+        "@code-still/theme",
+        "@code-still/use-controllable-state",
+        "@code-still/utils"
+      ],
+      "title": "Agent task list",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/agent-thinking.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/agent-thinking.tsx"
+        }
+      ],
+      "name": "agent-thinking-block",
+      "registryDependencies": [
+        "@code-still/agent",
+        "@code-still/content-swap",
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/use-controllable-state",
+        "@code-still/use-elapsed",
+        "@code-still/utils"
+      ],
+      "title": "Agent thinking",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/agent-tool-calls.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/agent-tool-calls.tsx"
+        }
+      ],
+      "name": "agent-tool-calls-block",
+      "registryDependencies": [
+        "@code-still/agent",
+        "@code-still/button",
+        "@code-still/content-swap",
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/spinner",
+        "@code-still/theme",
+        "@code-still/tooltip",
+        "@code-still/use-controllable-state",
+        "@code-still/use-elapsed",
+        "@code-still/utils"
+      ],
+      "title": "Agent tool calls",
       "type": "registry:block"
     },
     {
@@ -4735,6 +5048,31 @@
       "categories": [
         "components"
       ],
+      "files": [
+        {
+          "path": "components/base/model-picker.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "model-picker",
+      "registryDependencies": [
+        "@code-still/badge",
+        "@code-still/button",
+        "@code-still/icons",
+        "@code-still/menu",
+        "@code-still/signal-bars",
+        "@code-still/theme",
+        "@code-still/tooltip",
+        "@code-still/use-controllable-state",
+        "@code-still/utils"
+      ],
+      "title": "Model picker",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
       "dependencies": [
         "motion@^15.0.3"
       ],
@@ -7295,6 +7633,23 @@
         "@code-still/theme"
       ],
       "title": "Use controllable state",
+      "type": "registry:hook"
+    },
+    {
+      "categories": [
+        "hooks"
+      ],
+      "files": [
+        {
+          "path": "hooks/use-elapsed.ts",
+          "type": "registry:hook"
+        }
+      ],
+      "name": "use-elapsed",
+      "registryDependencies": [
+        "@code-still/theme"
+      ],
+      "title": "Use elapsed",
       "type": "registry:hook"
     },
     {

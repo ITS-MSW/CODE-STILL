@@ -90,7 +90,7 @@ export function TabsTab({ className, value, ...props }: React.ComponentProps<typ
     <TabsTabPrimitive
       className={cn(
         "focus-ring relative z-10 inline-flex h-7 cursor-pointer select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2 font-medium text-muted-foreground text-sm",
-        "transition-colors duration-(--duration-fast) hover:text-foreground data-selected:text-foreground",
+        "transition-colors duration-(--duration-fast) hover:not-data-disabled:text-foreground data-selected:text-foreground",
         "in-data-gliding:data-selected:text-muted-foreground in-data-gliding:data-glide-over:text-foreground in-data-gliding:cursor-grabbing",
         "group-data-[variant=underline]/tabs-list:mb-1.5 data-disabled:cursor-not-allowed data-disabled:opacity-50",
         "[&_svg:not([class*='size-'])]:size-4 [&_svg]:shrink-0",

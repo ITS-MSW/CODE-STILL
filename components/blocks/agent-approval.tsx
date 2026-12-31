@@ -11,7 +11,8 @@ import { Textarea } from "@/components/base/textarea";
 import { AgentRef, type AgentRefToken } from "@/components/blocks/agent-message";
 import { useControllableState } from "@/hooks/use-controllable-state";
 import type { AgentApprovalPart } from "@/lib/agent";
-import { duration, ease, spring } from "@/lib/motion";
+import { caesura } from "@/lib/caesura";
+import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 /** Where the card stands: the part's own state, or stopped when the run ended before anyone decided. */
@@ -59,7 +60,8 @@ const PILL: Record<AgentApprovalState, { tone: "amber" | "green" | "gray"; label
  * draft that will go, editable in place. Approve breathes before it acts
  * (press again or Escape to stop), Decline sends nothing. Mod+Enter
  * approves from the draft, Escape leaves the draft for the buttons. Once
- * decided the buttons fold away and the card settles into what went.
+ * decided the buttons fold away and the card settles, without a bounce,
+ * into what went.
  */
 export function AgentApproval({
   part,
@@ -113,8 +115,7 @@ export function AgentApproval({
     <article
       aria-labelledby={titleId}
       className={cn(
-        "flex w-full min-w-0 flex-col rounded-xl border bg-card text-card-foreground shadow-xs outline-none transition-[border-color] duration-(--duration-base)",
-        waiting && "border-warning/40",
+        "flex w-full min-w-0 flex-col rounded-xl border bg-card text-card-foreground outline-none",
         className,
       )}
       data-slot="agent-approval"
@@ -133,10 +134,10 @@ export function AgentApproval({
             <motion.span
               animate={{ opacity: 1, scale: 1 }}
               className="flex"
-              exit={{ opacity: 0, scale: reduce ? 1 : 0.8 }}
-              initial={{ opacity: 0, scale: reduce ? 1 : 0.8 }}
+              exit={{ opacity: 0, scale: reduce ? 1 : 0.9, transition: { duration: duration.fast * 0.7 } }}
+              initial={{ opacity: 0, scale: reduce ? 1 : 0.9 }}
               key={state}
-              transition={reduce ? { duration: 0 } : spring.snappy}
+              transition={reduce ? { duration: duration.fast } : caesura.settle}
             >
               <TileIcon aria-hidden className={state === "stopped" ? "size-3" : "size-4"} variant={state === "stopped" ? "fill" : undefined} />
             </motion.span>
@@ -146,7 +147,8 @@ export function AgentApproval({
           {part.action}
         </h3>
         <span className="flex shrink-0 items-center gap-1 pt-1" role="status">
-          {edited && state !== "declined" && (
+          {/* While it waits, Reset already says the draft was changed; once decided the record keeps it. */}
+          {edited && !waiting && state !== "declined" && (
             <StatusPill className="max-sm:hidden" variant="outline">
               Edited
             </StatusPill>
@@ -214,7 +216,7 @@ export function AgentApproval({
             key="actions"
             transition={{ duration: duration.base, ease: ease.out }}
           >
-            <div className="flex items-center gap-1.5 border-t px-3 py-2.5">
+            <div className="flex items-center gap-1.5 px-3 pb-3">
               <AnimatePresence initial={false}>
                 {edited && editable && (
                   <motion.span

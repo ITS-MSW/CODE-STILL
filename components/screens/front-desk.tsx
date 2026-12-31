@@ -198,8 +198,8 @@ export function FrontDesk({ location, date, now, opens, capacity, hourly, rooms,
         <Tile hint={`${capacity - people} ${capacity - people === 1 ? "desk" : "desks"} free`} title="In the building" value={people}>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
             <div
-              className={cn("h-full rounded-full transition-[width,background-color] duration-(--duration-base) ease-out", people / capacity > 0.85 ? "bg-warning" : "bg-chart-1")}
-              style={{ width: `${(people / capacity) * 100}%` }}
+              className={cn("h-full rounded-full transition-[transform,background-color] duration-(--duration-base) ease-out motion-reduce:transition-none", people / capacity > 0.85 ? "bg-warning" : "bg-chart-1")}
+              style={{ transform: `translateX(${(Math.min(1, Math.max(0, people / (capacity || 1))) - 1) * 100}%)` }}
             />
           </div>
         </Tile>
@@ -241,7 +241,7 @@ export function FrontDesk({ location, date, now, opens, capacity, hourly, rooms,
         {/* Drag anywhere on the day to move the whole screen in time; the marker is the keyboard path. */}
         {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions */}
         <div
-          className="relative h-28 cursor-ew-resize touch-none select-none"
+          className="@container relative h-28 cursor-ew-resize touch-none select-none"
           onLostPointerCapture={() => {
             dragging.current = false;
           }}
@@ -291,7 +291,7 @@ export function FrontDesk({ location, date, now, opens, capacity, hourly, rooms,
             aria-valuemin={opens}
             aria-valuenow={at}
             aria-valuetext={clock(at)}
-            className="absolute top-7 bottom-4 w-px -translate-x-1/2 bg-foreground outline-none transition-[left] duration-75 ease-out before:absolute before:-top-1 before:left-1/2 before:size-2.5 before:-translate-x-1/2 before:rounded-full before:bg-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            className="absolute top-7 bottom-4 left-0 w-px bg-foreground outline-none transition-transform duration-75 ease-out motion-reduce:transition-none before:absolute before:-top-1 before:left-1/2 before:size-2.5 before:-translate-x-1/2 before:rounded-full before:bg-foreground focus-visible:ring-2 focus-visible:ring-ring"
             onKeyDown={(event) => {
               const step = event.shiftKey ? 60 : 15;
               const d = event.key === "ArrowRight" ? step : event.key === "ArrowLeft" ? -step : 0;
@@ -302,7 +302,8 @@ export function FrontDesk({ location, date, now, opens, capacity, hourly, rooms,
               setAt(Math.max(opens, Math.min(closes, at + d)));
             }}
             role="slider"
-            style={{ left: pct(at) }}
+            // Moved by transform along the strip (cqw is the strip's width), so dragging never relays out.
+            style={{ transform: `translateX(calc(${((at - opens) / span) * 100}cqw - 50%))` }}
             tabIndex={0}
           />
           {!live && <div aria-hidden className="absolute top-7 bottom-4 w-px border-success/70 border-l border-dashed" style={{ left: pct(now) }} />}

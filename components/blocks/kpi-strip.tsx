@@ -49,7 +49,7 @@ export function KpiStrip({ items, className }: { items: Kpi[]; className?: strin
               </div>
               {item.trend && (
                 <div className="w-20 shrink-0 @max-[12rem]:hidden">
-                  <AreaSparkline data={item.trend.map((value, index) => ({ index, value }))} dataKey="value" height={32} />
+                  <AreaSparkline crosshair="cut" data={item.trend.map((value, index) => ({ index, value }))} dataKey="value" enter="beat" height={32} />
                 </div>
               )}
             </div>

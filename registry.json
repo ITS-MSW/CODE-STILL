@@ -2427,6 +2427,23 @@
     },
     {
       "categories": [
+        "lib"
+      ],
+      "files": [
+        {
+          "path": "lib/caesura.ts",
+          "type": "registry:lib"
+        }
+      ],
+      "name": "caesura",
+      "registryDependencies": [
+        "@code-still/theme"
+      ],
+      "title": "Caesura",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
         "components"
       ],
       "dependencies": [

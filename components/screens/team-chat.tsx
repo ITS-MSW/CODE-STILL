@@ -286,7 +286,7 @@ export function TeamChat({
 
       <section className="relative flex min-h-0 min-w-0 flex-col">
         <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
-          <button className="-ml-1.5 flex items-center gap-2 rounded-md px-1.5 py-1 md:pointer-events-none" onClick={() => setSwitcher(true)} type="button">
+          <button className="focus-ring -ml-1.5 flex items-center gap-2 rounded-md px-1.5 py-1 md:pointer-events-none" onClick={() => setSwitcher(true)} type="button">
             {current?.kind === "channel" ? <HashIcon className="size-4 text-muted-foreground" variant="stroke" /> : <GradientAvatar name={current?.name ?? ""} size="xs" />}
             <span className="font-semibold text-sm">{current?.name}</span>
             <ChevronDownIcon className="size-3 text-muted-foreground md:hidden" variant="stroke" />
@@ -301,7 +301,7 @@ export function TeamChat({
                 <p className="font-medium text-xs">Pinned</p>
                 {pins.map((m) => (
                   <button
-                    className="flex gap-2 rounded-md p-1.5 text-left hover:bg-accent"
+                    className="focus-ring flex gap-2 rounded-md p-1.5 text-left hover:bg-accent"
                     key={m.id}
                     onClick={() => log.current?.querySelector<HTMLElement>(`[data-mid="${m.id}"]`)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" })}
                     type="button"
@@ -391,7 +391,7 @@ export function TeamChat({
               >
                 <span aria-hidden className="flex gap-0.5">
                   {[0, 1, 2].map((d) => (
-                    <span className="size-1 animate-pulse rounded-full bg-muted-foreground" key={d} style={{ animationDelay: `${d * 150}ms` }} />
+                    <span className="size-1 rounded-full bg-muted-foreground motion-safe:animate-pulse" key={d} style={{ animationDelay: `${d * 150}ms` }} />
                   ))}
                 </span>
                 {typing?.who.split(" ")[0]} is typing
@@ -452,7 +452,7 @@ export function TeamChat({
             {notice.text}
             {notice.undo && (
               <button
-                className="font-medium text-primary hover:underline"
+                className="focus-ring font-medium text-primary hover:underline"
                 onClick={() => {
                   notice.undo?.();
                   setNotice(null);
@@ -604,7 +604,7 @@ function Message({
                 aria-label={`${emoji} ${who.length}, from ${who.join(", ")}`}
                 aria-pressed={who.includes(me)}
                 className={cn(
-                  "flex h-6 items-center gap-1 rounded-full border px-2 text-xs tabular-nums transition-[background-color,border-color,scale] duration-100 active:scale-95",
+                  "focus-ring flex h-6 items-center gap-1 rounded-full border px-2 text-xs tabular-nums transition-[background-color,border-color,scale] duration-100 active:scale-95",
                   who.includes(me) ? "border-primary/50 bg-primary/10 text-primary" : "bg-card hover:border-border-strong",
                 )}
                 key={emoji}
@@ -616,7 +616,7 @@ function Message({
               </button>
             ))}
             {m.replies?.length ? (
-              <button className="flex h-6 items-center gap-1.5 rounded-md px-1.5 text-primary text-xs hover:bg-primary/10" onClick={onThread} type="button">
+              <button className="focus-ring flex h-6 items-center gap-1.5 rounded-md px-1.5 text-primary text-xs hover:bg-primary/10" onClick={onThread} type="button">
                 <span className="-space-x-1 flex">
                   {[...new Set(m.replies.map((r) => r.author))].slice(0, 3).map((a) => (
                     <GradientAvatar className="ring-1 ring-background" key={a} name={a} size="xs" />
@@ -637,7 +637,7 @@ function Message({
           )}
         >
           {EMOJI.slice(0, 3).map((e) => (
-            <button aria-label={`React ${e}`} className="flex size-7 items-center justify-center rounded-md text-sm transition-transform hover:bg-accent active:scale-90" key={e} onClick={() => onReact(e)} type="button">
+            <button aria-label={`React ${e}`} className="focus-ring flex size-7 items-center justify-center rounded-md text-sm transition-transform hover:bg-accent active:scale-90" key={e} onClick={() => onReact(e)} type="button">
               {e}
             </button>
           ))}
@@ -649,7 +649,7 @@ function Message({
               {EMOJI.map((e) => (
                 <button
                   aria-label={`React ${e}`}
-                  className="flex size-8 items-center justify-center rounded-md text-base transition-transform hover:bg-accent active:scale-90"
+                  className="focus-ring flex size-8 items-center justify-center rounded-md text-base transition-transform hover:bg-accent active:scale-90"
                   key={e}
                   onClick={() => {
                     onReact(e);
@@ -691,7 +691,7 @@ function ToolButton({ label, onClick, danger, children }: { label: string; onCli
   return (
     <button
       aria-label={label}
-      className={cn("flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground [&_svg]:size-3.5", danger && "hover:bg-destructive/10 hover:text-destructive-foreground")}
+      className={cn("focus-ring flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground [&_svg]:size-3.5", danger && "hover:bg-destructive/10 hover:text-destructive-foreground")}
       onClick={onClick}
       title={label}
       type="button"

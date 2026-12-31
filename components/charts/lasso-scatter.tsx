@@ -1,8 +1,9 @@
 "use client";
 
 import { scaleLinear } from "d3-scale";
-import { useReducedMotion } from "motion/react";
 import * as React from "react";
+import { ClearanceMask, DRAW_S, settleCss, useArrival } from "@/components/charts/caesura-shapes";
+import { caesura } from "@/lib/caesura";
 import { cn } from "@/lib/utils";
 
 export interface ScatterPoint {
@@ -31,11 +32,13 @@ const W = 480;
 const H = 280;
 const M = { bottom: 28, left: 40, right: 12, top: 12 };
 const plain = (n: number) => String(n);
-const SETTLE = "opacity var(--duration-fast) var(--ease-out), fill var(--duration-base) var(--ease-out), r var(--duration-base) var(--ease-out), transform var(--duration-fast) var(--ease-out)";
+const SETTLE = "opacity var(--duration-fast) var(--ease-out), fill var(--duration-base) var(--ease-out), transform var(--duration-fast) var(--ease-out)";
 const DOT = 4.5;
 const PICKED = 6;
-/** The ring sits this far off the dot, and crowding dots part by at least as much. */
-const PART = 4;
+/** The cut around the dot you're on, and the least the crowd parts by: one gap. */
+const PART = caesura.cut * 2;
+/** How flat the dots sit, toward their mean, while they draw and hold the beat. */
+const DRAWN = 0.3;
 /** No dot steps further aside than this. */
 const MAX_PART = 8;
 /** Spreads dots that sit on the exact same spot in different directions. */
@@ -58,9 +61,10 @@ function inside([x, y]: Pt, loop: Pt[]) {
  * A scatter you select from by drawing around the points you mean, the
  * way you'd circle them on paper. Hold Shift to add another loop, click a
  * point to toggle it, click empty space or press Escape to clear. The
- * dots crowding the one under the pointer step aside so it reads alone.
- * From the keyboard, the arrows walk the points left to right and Space
- * picks.
+ * dot you're on sits in a cut, a gap cleared around it, and the dots
+ * crowding it step aside so it reads alone. From the keyboard, the arrows
+ * walk the points left to right and Space picks. On load the dots draw in
+ * flat, left to right, hold a beat, then settle to their values.
  */
 export function LassoScatter<P extends ScatterPoint>({
   points,
@@ -84,7 +88,8 @@ export function LassoScatter<P extends ScatterPoint>({
   const [fine, setFine] = React.useState(false);
   const [cursor, setCursor] = React.useState(-1);
   const additive = React.useRef(false);
-  const reduced = useReducedMotion();
+  const cutId = `lasso-cut-${React.useId().replace(/:/g, "")}`;
+  const { begun, landed, reduce: reduced, settled } = useArrival();
 
   const x = scaleLinear().domain(xDomain).range([M.left, W - M.right]).nice();
   const y = scaleLinear().domain(yDomain).range([H - M.bottom, M.top]).nice();
@@ -148,7 +153,10 @@ export function LassoScatter<P extends ScatterPoint>({
 
   const path = (pts: Pt[]) => `M${pts.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join("L")}Z`;
   const picked = points.filter((p) => selected.has(p.id));
-  const focus = hover ? points.find((p) => p.id === hover) : cursor >= 0 ? byX[cursor] : undefined;
+  // Values are read once they have settled.
+  const focus = !settled ? undefined : hover ? points.find((p) => p.id === hover) : cursor >= 0 ? byX[cursor] : undefined;
+  const meanY = points.length ? points.reduce((n, p) => n + y(p.y), 0) / points.length : 0;
+  const [x0, x1] = x.range();
   const ring = (focus && selected.has(focus.id) ? PICKED : DOT) + PART;
   // Pointer hover only: the arrow keys move the ring without moving dots,
   // and nothing parts while a loop is being drawn.
@@ -202,7 +210,7 @@ export function LassoScatter<P extends ScatterPoint>({
         tabIndex={0}
         viewBox={`0 0 ${W} ${H}`}
       >
-        {y.ticks(4).map((t) => (
+        {y.ticks(3).map((t) => (
           <g key={t}>
             <line className="stroke-border" strokeDasharray="2 4" x1={M.left} x2={W - M.right} y1={y(t)} y2={y(t)} />
             <text className="fill-muted-foreground font-mono text-[10px]" dominantBaseline="middle" textAnchor="end" x={M.left - 6} y={y(t)}>
@@ -210,7 +218,7 @@ export function LassoScatter<P extends ScatterPoint>({
             </text>
           </g>
         ))}
-        {x.ticks(5).map((t) => (
+        {x.ticks(3).map((t) => (
           <text className="fill-muted-foreground font-mono text-[10px]" key={t} textAnchor="middle" x={x(t)} y={H - 10}>
             {formatX(t)}
           </text>
@@ -233,49 +241,65 @@ export function LassoScatter<P extends ScatterPoint>({
         )}
         {loop && <path className="pointer-events-none" d={path(loop)} strokeDasharray="4 3" strokeWidth={1.25} style={{ fill: "var(--chart-focus-wash)", stroke: "var(--chart-focus)" }} />}
 
-        {points.map((p, i) => {
-          const on = selected.has(p.id);
-          const away = crowd(p, i);
-          // Outside the selection dots fade a little; under reduced motion the crowd fades instead of moving.
-          const dim = (selected.size > 0 && !on && p.id !== focus?.id) || (reduced && away !== null);
-          return (
-            // Each dot is a pointer target; the keyboard path is the group's arrows.
-            // oxlint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events
-            <circle
-              className={cn("origin-center cursor-pointer [transform-box:fill-box]", dim && "opacity-75")}
-              cx={x(p.x)}
-              cy={y(p.y)}
-              data-point
-              key={p.id}
-              onClick={() => toggle(p.id)}
-              onPointerEnter={(event) => {
-                setHover(p.id);
-                setFine(event.pointerType !== "touch");
-              }}
-              onPointerLeave={() => setHover(null)}
-              r={on ? PICKED : DOT}
-              style={{
-                fill: on ? "var(--chart-focus)" : "var(--chart-ink-1)",
-                transform: away && !reduced ? `translate(${away[0].toFixed(2)}px, ${away[1].toFixed(2)}px)` : undefined,
-                transition: SETTLE,
-              }}
-            />
-          );
-        })}
+        {focus && (
+          <defs>
+            {/* The cut: a gap cleared around the dot you're on, through any dot that crowds it. */}
+            <ClearanceMask box={{ height: H, width: W, x: 0, y: 0 }} id={cutId}>
+              <g transform={`translate(${x(focus.x)},${y(focus.y)})`}>
+                <circle r={selected.has(focus.id) ? PICKED : DOT} />
+                <circle fill="white" r={selected.has(focus.id) ? PICKED : DOT} stroke="none" />
+              </g>
+            </ClearanceMask>
+          </defs>
+        )}
+        <g mask={focus ? `url(#${cutId})` : undefined}>
+          {points.map((p, i) => {
+            const on = selected.has(p.id);
+            const away = crowd(p, i);
+            // Outside the selection dots fade a little; under reduced motion the crowd fades instead of moving.
+            const dim = (selected.size > 0 && !on && p.id !== focus?.id) || (reduced && away !== null);
+            // While drawing and through the beat, each dot sits flattened toward the mean.
+            const flat = settled || reduced ? 0 : (meanY - y(p.y)) * (1 - DRAWN);
+            const along = x1 > x0 ? (x(p.x) - x0) / (x1 - x0) : 0;
+            const dx = away && !reduced ? away[0] : 0;
+            const dy = (away && !reduced ? away[1] : 0) + flat;
+            return (
+              // Each dot is a pointer target; the keyboard path is the group's arrows.
+              // oxlint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events
+              <circle
+                className={cn("origin-center cursor-pointer [transform-box:fill-box]", dim && "opacity-75", !begun && "opacity-0")}
+                cx={x(p.x)}
+                cy={y(p.y)}
+                data-point
+                key={p.id}
+                onClick={() => toggle(p.id)}
+                onPointerEnter={(event) => {
+                  setHover(p.id);
+                  setFine(event.pointerType !== "touch");
+                }}
+                onPointerLeave={() => setHover(null)}
+                r={DOT}
+                style={{
+                  fill: on ? "var(--chart-focus)" : "var(--chart-ink-1)",
+                  transform: `translate(${dx.toFixed(2)}px, ${dy.toFixed(2)}px) scale(${on ? PICKED / DOT : 1})`,
+                  // The draw fades dots in left to right; the settle opens them to their values.
+                  transition: landed ? SETTLE : `opacity var(--duration-slow) var(--ease-out) ${reduced ? 0 : (along * DRAW_S * 0.6).toFixed(3)}s, ${settleCss("transform")}`,
+                }}
+              />
+            );
+          })}
+        </g>
 
         {focus && (
-          <g className="pointer-events-none" transform={`translate(${x(focus.x)},${y(focus.y)})`}>
-            <circle className="fill-none stroke-foreground" r={ring} strokeWidth={1.5} />
-            <text
-              className="fill-foreground font-medium text-[11px] tabular-nums [paint-order:stroke] [stroke-width:3px] stroke-card"
-              dominantBaseline={y(focus.y) < M.top + 24 ? "hanging" : "auto"}
-              textAnchor={x(focus.x) > W / 2 ? "end" : "start"}
-              x={x(focus.x) > W / 2 ? -(ring + 4) : ring + 4}
-              y={y(focus.y) < M.top + 24 ? ring + 2 : -(ring + 2)}
-            >
-              {focus.label} · {formatX(focus.x)}, {formatY(focus.y)}
-            </text>
-          </g>
+          <text
+            className="pointer-events-none fill-foreground font-medium text-[11px] tabular-nums [paint-order:stroke] [stroke-width:3px] stroke-card"
+            dominantBaseline={y(focus.y) < M.top + 24 ? "hanging" : "auto"}
+            textAnchor={x(focus.x) > W / 2 ? "end" : "start"}
+            x={x(focus.x) + (x(focus.x) > W / 2 ? -(ring + 4) : ring + 4)}
+            y={y(focus.y) + (y(focus.y) < M.top + 24 ? ring + 2 : -(ring + 2))}
+          >
+            {focus.label} · {formatX(focus.x)}, {formatY(focus.y)}
+          </text>
         )}
       </svg>
     </div>

@@ -128,6 +128,8 @@ export interface Arrival {
   stage: BeatPhase;
   /** True once the beat has passed: values are read, colour comes in. */
   settled: boolean;
+  /** True once the settle itself has run, so later moves can use their own, quicker timing. */
+  landed: boolean;
   /** True while the chart draws (never under reduced motion). */
   drawing: boolean;
   reduce: boolean;
@@ -158,6 +160,14 @@ export function useArrival(drawMs: number = DRAW_S * 1000, replay?: unknown): Ar
     };
   }, [drawMs, reduce, replay]);
   const stage = useBeat(drawing);
-  return { begun, drawing: drawing && !reduce, enter: reduce ? NO_DRAW : drawTransition, reduce, settled: stage === "settled", stage };
+  const settled = stage === "settled";
+  const [landedAt, setLandedAt] = React.useState<BeatPhase | null>(null);
+  React.useEffect(() => {
+    if (!settled) return;
+    const t = setTimeout(() => setLandedAt("settled"), caesura.settle.duration * 1000);
+    return () => clearTimeout(t);
+  }, [settled]);
+  const landed = settled && landedAt === "settled";
+  return { begun, drawing: drawing && !reduce, enter: reduce ? NO_DRAW : drawTransition, landed, reduce, settled, stage };
 }
 

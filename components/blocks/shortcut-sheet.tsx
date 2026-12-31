@@ -5,7 +5,6 @@ import { Button } from "@/components/base/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/base/dialog";
 import { SearchIcon } from "@/components/base/icons";
 import { Kbd } from "@/components/base/kbd";
-import { cn } from "@/lib/utils";
 
 export interface ShortcutGroup {
   name: string;
@@ -76,10 +75,10 @@ export function ShortcutSheet({ groups, open: openProp, onOpenChange, trigger = 
         <DialogContent className="flex max-h-[min(36rem,85vh)] w-[min(40rem,92vw)] flex-col gap-0 p-0">
           <DialogTitle className="sr-only">Keyboard shortcuts</DialogTitle>
           <label className="flex items-center gap-2 border-b px-4">
-            <SearchIcon className="size-4 text-muted-foreground" variant="stroke" />
+            <SearchIcon className="size-4 shrink-0 text-muted-foreground" variant="stroke" />
             <input
               aria-label="Find a shortcut"
-              className="h-12 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+              className="h-12 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Find a shortcut"
               value={query}
@@ -90,18 +89,20 @@ export function ShortcutSheet({ groups, open: openProp, onOpenChange, trigger = 
               <section className="flex flex-col gap-1" key={g.name}>
                 <h3 className="mb-1 text-muted-foreground text-xs">{g.name}</h3>
                 {g.items.map((i) => (
-                  <p className={cn("flex items-center justify-between gap-3 py-0.5 text-sm")} key={i.label}>
-                    {i.label}
+                  <p className="flex items-center justify-between gap-3 py-0.5 text-sm" key={i.label}>
+                    <span className="min-w-0 text-pretty">{i.label}</span>
                     <span className="flex shrink-0 gap-1">
-                      {i.keys.map((k) => (
-                        <Kbd key={k}>{k}</Kbd>
-                      ))}
+                      {i.keys.map((k, index) => {
+                        // A key can repeat in one shortcut (G then G), so its place keys it.
+                        // oxlint-disable-next-line react/no-array-index-key
+                        return <Kbd key={`${index}-${k}`}>{k}</Kbd>;
+                      })}
                     </span>
                   </p>
                 ))}
               </section>
             ))}
-            {shown.length === 0 && <p className="col-span-full py-6 text-center text-muted-foreground text-sm">No shortcut for “{query}”</p>}
+            {shown.length === 0 && <p className="col-span-full py-6 text-center text-muted-foreground text-sm [overflow-wrap:anywhere]">No shortcut for “{query.trim()}”</p>}
           </div>
         </DialogContent>
       </Dialog>

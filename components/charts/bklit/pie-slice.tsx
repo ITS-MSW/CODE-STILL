@@ -1,7 +1,8 @@
 "use client";
 
 import { m, useReducedMotion, useSpring, useTransform } from "motion/react";
-import { memo, useEffect } from "react";
+import { memo, useEffect, useId } from "react";
+import { ClearanceMask, cutFade, settleCss } from "@/components/charts/caesura-shapes";
 import { arcPath } from "./arc-path";
 import { usePieHover, usePieStable } from "./pie-context";
 import { useEnterComplete } from "./use-enter-complete";
@@ -63,6 +64,13 @@ export interface PieSliceProps {
   fadedOpacity?: number;
   /** Called when the slice is clicked. */
   onSelect?: (index: number) => void;
+  /**
+   * The Caesura cut: the hovered slice holds still and the gaps either side
+   * of it open, cut out of its neighbours, so it stands apart in a pause.
+   * No pop-out, no glow; a new fill settles in instead of snapping.
+   * Default: false
+   */
+  hoverCut?: boolean;
 }
 
 interface AnimatedSliceTranslateProps {
@@ -81,6 +89,8 @@ interface AnimatedSliceTranslateProps {
   animationKey: number;
   showGlow: boolean;
   hoverOffset: number;
+  /** Let a new fill settle in rather than snap. */
+  settleFill?: boolean;
 }
 
 function AnimatedSliceTranslate({
@@ -99,6 +109,7 @@ function AnimatedSliceTranslate({
   showGlow,
   hoverOffset,
   fadedOpacity,
+  settleFill = false,
 }: AnimatedSliceTranslateProps) {
   const {
     enterTransition,
@@ -179,6 +190,7 @@ function AnimatedSliceTranslate({
             showGlow && isHovered
               ? `drop-shadow(0 0 12px ${glowColor})`
               : "none",
+          ...(settleFill ? { transition: settleCss("fill") } : {}),
         }}
         transition={{
           opacity: { duration: 0.15 },
@@ -204,6 +216,7 @@ function AnimatedSliceTranslate({
       style={{
         filter:
           showGlow && isHovered ? `drop-shadow(0 0 12px ${glowColor})` : "none",
+        ...(settleFill ? { transition: settleCss("fill") } : {}),
       }}
       transition={{
         opacity: { duration: 0.15 },
@@ -358,6 +371,7 @@ export const PieSlice = memo(function PieSlice({
   hoverGap = 0,
   fadedOpacity = 0.4,
   onSelect,
+  hoverCut = false,
 }: PieSliceProps) {
   const {
     arcs,
@@ -373,10 +387,12 @@ export const PieSlice = memo(function PieSlice({
   } = usePieStable();
   const { hoveredIndex, setHoveredIndex } = usePieHover();
   const reducedMotion = useReducedMotion();
+  const cutId = `pie-cut-${useId().replace(/:/g, "")}`;
 
-  // Use prop if provided, otherwise use context value. With a Caesura gap the
-  // hovered slice holds still and the others step back instead.
-  const hoverOffset = hoverGap > 0 ? 0 : (hoverOffsetProp ?? contextHoverOffset);
+  // Use prop if provided, otherwise use context value. With a Caesura gap or
+  // cut the hovered slice holds still and the others give way instead.
+  const hoverOffset =
+    hoverGap > 0 || hoverCut ? 0 : (hoverOffsetProp ?? contextHoverOffset);
 
   const arcData = arcs[index];
   if (!arcData) {
@@ -464,7 +480,8 @@ export const PieSlice = memo(function PieSlice({
         isHovered={isHovered}
         outerRadius={outerRadius}
         padAngle={arcData.padAngle}
-        showGlow={showGlow}
+        settleFill={hoverCut}
+        showGlow={showGlow && !hoverCut}
         startAngle={arcData.startAngle}
         fadedOpacity={fadedOpacity}
       />
@@ -538,7 +555,41 @@ export const PieSlice = memo(function PieSlice({
       />
 
       {/* Visible slice - animates based on hover effect, no pointer events */}
-      {hoverGap > 0 ? (
+      {hoverCut ? (
+        <>
+          {/* The cut: every other slice's outline, cut out of this one with
+            a gap's clearance, shown only while that slice is hovered. */}
+          <ClearanceMask
+            box={{
+              x: -outerRadius - 8,
+              y: -outerRadius - 8,
+              width: outerRadius * 2 + 16,
+              height: outerRadius * 2 + 16,
+            }}
+            id={cutId}
+          >
+            {arcs.map((a, j) =>
+              j === index ? null : (
+                <path
+                  d={arcPath(
+                    innerRadius,
+                    outerRadius,
+                    a.startAngle,
+                    a.endAngle,
+                    cornerRadius,
+                    a.padAngle
+                  )}
+                  key={a.data.label}
+                  style={cutFade(hoveredIndex === j)}
+                />
+              )
+            )}
+          </ClearanceMask>
+          <g mask={`url(#${cutId})`}>
+            {animate ? renderAnimatedSlice() : renderStaticSlice()}
+          </g>
+        </>
+      ) : hoverGap > 0 ? (
         <g
           style={{
             // Scale about the pie's center, so the slice pulls straight in.

@@ -2,7 +2,9 @@
 
 import { motion, useReducedMotion } from "motion/react";
 import * as React from "react";
-import { spring } from "@/lib/motion";
+import { rise, riseTotal } from "@/components/charts/caesura-layer";
+import { caesura } from "@/lib/caesura";
+import { duration } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export interface BridgeStep<T extends string = string> {
@@ -28,16 +30,20 @@ export interface BridgeChartProps<T extends string = string> {
 /** How far the neighbours of the hovered column step aside, in px. */
 const GAP = 6;
 
+/** A bar or a figure moving to its new place: the settle, on translate alone. */
+const MOVE = `translate ${caesura.settle.duration}s cubic-bezier(${caesura.settle.ease.join(", ")})`;
+
 /** A little room under the lowest figure and over the highest, either side of zero. */
 const pad = (v: number, by: number) => (v >= 0 ? v * (1 - by) : v * (1 + by));
 
 /**
  * How one figure became another, step by step: each change floats between
  * the totals before and after it. Everything is ink but the one figure in
- * focus, which is violet: the picked step, or the end total. Rises are
- * solid and falls are hollow. Hovering a column opens a small gap around
- * it instead of lighting it. When the data changes the bars move to their
- * new places rather than redraw.
+ * focus, which is violet: the picked step, or the end total. Rises are a
+ * step darker than falls. Hovering or tabbing to a column opens a small
+ * gap around it (the Caesura cut) instead of lighting it. On load the bars
+ * rise flat, hold a beat and settle, then the figures come in; when the
+ * data changes the bars slide to their new places rather than redraw.
  */
 export function BridgeChart<T extends string>({ start, steps, endLabel, format, selected, onSelect, className }: BridgeChartProps<T>) {
   const reduce = useReducedMotion();
@@ -60,14 +66,19 @@ export function BridgeChart<T extends string>({ start, steps, endLabel, format, 
   const hi = pad(Math.max(...bars.map((b) => b.top)), -0.01);
   const span = hi - lo || 1;
   const y = (v: number) => ((Math.max(v, lo) - lo) / span) * 100;
-  const t = reduce ? { duration: 0 } : spring.smooth;
+  const move = reduce ? "none" : MOVE;
+  const rises = React.useMemo(() => Array.from({ length: bars.length }, (_, i) => rise(i, bars.length, reduce)), [bars.length, reduce]);
+  // The figures wait for the bars to settle, then come in.
+  const figures = React.useMemo(
+    () => ({ animate: { opacity: 1 }, initial: { opacity: 0 }, transition: { delay: reduce ? 0 : riseTotal() - caesura.settle.duration, duration: reduce ? duration.base : caesura.settle.duration } }),
+    [reduce],
+  );
   const focus = selected && bars.some((b) => b.id === selected) ? selected : "__end";
   const columns = { gridTemplateColumns: `repeat(${bars.length}, minmax(0, 1fr))` };
   // Neighbours step away from the hovered column; it stays where it is.
   const aside = (i: number): React.CSSProperties => ({
-    opacity: hover !== null && hover !== i ? 0.75 : 1,
     transform: hover !== null && !reduce ? `translateX(${Math.sign(i - hover) * GAP}px)` : undefined,
-    transition: keyed ? "none" : "transform var(--duration-fast) var(--ease-out), opacity var(--duration-fast) var(--ease-out)",
+    transition: keyed ? "none" : "transform var(--duration-fast) var(--ease-out)",
   });
 
   return (
@@ -103,22 +114,29 @@ export function BridgeChart<T extends string>({ start, steps, endLabel, format, 
               style={aside(i)}
               type={pickable ? "button" : undefined}
             >
-              <motion.span
-                animate={{ bottom: `${y(b.base)}%`, height: `${Math.max(1.5, y(b.top) - y(b.base))}%` }}
-                className={cn(
-                  "absolute inset-x-0 rounded-md transition-[background-color,box-shadow] duration-(--duration-base) ease-out group-focus-visible:ring-2 group-focus-visible:ring-ring",
-                  on ? "bg-(--chart-focus)" : !step ? "bg-(--chart-ink-1)" : b.value === 0 ? "bg-(--chart-ink-3)" : b.value > 0 ? "bg-(--chart-ink-2)" : "bg-(--chart-ink-3) ring-1 ring-(--chart-ink-2) ring-inset",
-                )}
-                initial={false}
-                transition={t}
-              />
-              <motion.span
-                animate={{ bottom: `calc(${y(b.top)}% + 4px)` }}
-                className={cn("absolute left-1/2 -translate-x-1/2 whitespace-nowrap font-mono text-2xs tabular-nums transition-colors duration-(--duration-base)", on ? "text-foreground" : "text-muted-foreground")}
-                initial={false}
-                transition={t}
-              >
-                {step ? (b.value === 0 ? "–" : `${b.value > 0 ? "+" : "−"}${format(Math.abs(b.value))}`) : format(b.value)}
+              {/* The bar is two layers that only translate: one clips at the base and rounds its foot, the other slides up to the top and rounds its head. */}
+              <motion.span aria-hidden className="absolute inset-0 origin-bottom" {...rises[i]}>
+                <span className="absolute inset-0 overflow-hidden rounded-md" style={{ transition: move, translate: `0 ${-y(b.base)}%` }}>
+                  <span
+                    className={cn(
+                      "absolute inset-0 rounded-md transition-colors duration-(--duration-base) ease-out",
+                      on ? "bg-(--chart-focus)" : !step ? "bg-(--chart-ink-1)" : b.value > 0 ? "bg-(--chart-ink-2)" : "bg-(--chart-ink-3)",
+                    )}
+                    style={{ transition: reduce ? undefined : `${MOVE}, background-color var(--duration-base) var(--ease-out)`, translate: `0 ${100 - Math.max(1.5, y(b.top) - y(b.base))}%` }}
+                  />
+                </span>
+              </motion.span>
+              <motion.span aria-hidden className="pointer-events-none absolute inset-0" {...figures}>
+                <span className="absolute inset-0" style={{ transition: move, translate: `0 calc(${-y(b.top)}% - 4px)` }}>
+                  <span
+                    className={cn(
+                      "absolute bottom-0 left-1/2 -translate-x-1/2 whitespace-nowrap font-mono text-2xs tabular-nums transition-colors duration-(--duration-base)",
+                      on || hover === i ? "text-foreground" : "text-muted-foreground",
+                    )}
+                  >
+                    {step ? (b.value === 0 ? "–" : `${b.value > 0 ? "+" : "−"}${format(Math.abs(b.value))}`) : format(b.value)}
+                  </span>
+                </span>
               </motion.span>
             </Tag>
           );

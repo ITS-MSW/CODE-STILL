@@ -43,8 +43,8 @@ export function MembersTable({ rows, pageSize = 8 }: { rows: MemberRow[]; /** Ro
   const someChecked = !allChecked && visible.some((row) => selected.has(row.id));
 
   const toggle = (id: string, on: boolean) =>
-    setSelected((current) => {
-      const next = new Set(current);
+    setSelected((picked) => {
+      const next = new Set(picked);
       if (on) next.add(id);
       else next.delete(id);
       return next;

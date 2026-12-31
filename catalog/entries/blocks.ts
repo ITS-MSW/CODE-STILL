@@ -41,6 +41,10 @@ import LeadWizardPreview from "../previews/blocks/lead-wizard";
 import MeetingWizardPreview from "../previews/blocks/meeting-wizard";
 import WorkflowWizardPreview from "../previews/blocks/workflow-wizard";
 import SidebarEditorPreview from "../previews/blocks/sidebar-editor";
+import AgentComposerPreview from "../previews/blocks/agent-composer";
+import AgentMessagePreview from "../previews/blocks/agent-message";
+import AgentThinkingPreview from "../previews/blocks/agent-thinking";
+import AgentToolCallsPreview from "../previews/blocks/agent-tool-calls";
 import type { Entry } from "../types";
 
 const block = (...names: string[]) => names.map((n) => `components/blocks/${n}.tsx`);
@@ -95,4 +99,8 @@ export const blocks: Entry[] = [
   { Preview: MeetingWizardPreview, aka: ["schedule meeting", "new event", "invite", "book a room", "availability"], category: "Work", dependencies: ["@ui-sdk/react", "motion"], description: "Schedule a meeting in four steps with a day view of who's busy, the next free slot, rooms that fit and a live invite.", files: block("meeting-wizard"), name: "Meeting Wizard", noWorstCase: true, section: "blocks", size: "md", slug: "meeting-wizard" },
   { Preview: WorkflowWizardPreview, aka: ["new workflow", "automation", "trigger", "rule builder", "steps"], category: "Work", dependencies: ["@ui-sdk/react", "motion"], description: "Set up a workflow in four steps: a trigger, steps dragged into order with yes/no checks, where and whose, and a live flow.", files: block("workflow-wizard"), name: "Workflow Wizard", noWorstCase: true, section: "blocks", size: "md", slug: "workflow-wizard" },
   { Preview: SidebarEditorPreview, aka: ["navigation editor", "customise sidebar", "menu order"], category: "Forms", dependencies: ["motion"], description: "Reorder, hide and rename the app's sidebar with a live preview, then save.", files: block("sidebar-editor"), name: "Sidebar Editor", section: "blocks", size: "full", slug: "sidebar-editor" },
+  { Preview: AgentComposerPreview, aka: ["prompt box", "chat input", "agent input", "mentions", "slash commands", "attachments"], category: "Agents", dependencies: ["@ui-sdk/react", "motion"], description: "The agent's prompt box: @ for records, / for skills, files, a model slot, Stop while it works.", files: block("agent-composer"), height: 460, name: "Agent Composer", section: "blocks", size: "md", slug: "agent-composer" },
+  { Preview: AgentMessagePreview, aka: ["chat message", "streaming", "assistant reply", "markdown", "citations"], category: "Agents", dependencies: ["@ui-sdk/react", "motion"], description: "An agent's answer as it streams, with record chips, then copy, feedback and retry.", files: block("agent-message"), name: "Agent Message", section: "blocks", size: "md", slug: "agent-message" },
+  { Preview: AgentThinkingPreview, aka: ["reasoning", "chain of thought", "thinking", "loading state"], category: "Agents", dependencies: ["motion"], description: "Thinking with a live count and the newest thought, folding to Thought for 4.2s.", files: block("agent-thinking"), name: "Agent Thinking", section: "blocks", size: "md", slug: "agent-thinking" },
+  { Preview: AgentToolCallsPreview, aka: ["tool calls", "function calls", "tool use", "steps", "trace"], category: "Agents", dependencies: ["@ui-sdk/react", "motion"], description: "Back-to-back tool calls as one line that opens to each call's time, input and result.", files: block("agent-tool-calls"), name: "Agent Tool Calls", section: "blocks", size: "md", slug: "agent-tool-calls" },
 ];

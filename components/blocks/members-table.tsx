@@ -95,7 +95,17 @@ export function MembersTable({ rows }: { rows: MemberRow[] }) {
               <Checkbox
                 aria-label="Select all"
                 checked={someChecked ? "indeterminate" : allChecked}
-                onCheckedChange={(on) => setSelected(on === true ? new Set(visible.map((row) => row.id)) : new Set())}
+                onCheckedChange={(on) =>
+                  // Only the rows in view change: picks hidden by the search stay picked.
+                  setSelected((current) => {
+                    const next = new Set(current);
+                    for (const row of visible) {
+                      if (on === true) next.add(row.id);
+                      else next.delete(row.id);
+                    }
+                    return next;
+                  })
+                }
               />
             </TableHead>
             <TableHead>Member</TableHead>

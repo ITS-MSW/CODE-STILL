@@ -30,10 +30,15 @@ const usd = new Intl.NumberFormat("en-US", { currency: "USD", maximumFractionDig
  * A list page's core: search, view switch and actions above a selectable
  * table, with paging below. Selecting rows swaps the toolbar for bulk actions.
  */
-export function MembersTable({ rows }: { rows: MemberRow[] }) {
+export function MembersTable({ rows, pageSize = 8 }: { rows: MemberRow[]; /** Rows per page; the pager shows only when there's more than one. */ pageSize?: number }) {
   const [query, setQuery] = React.useState("");
+  const [page, setPage] = React.useState(1);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
-  const visible = rows.filter((row) => row.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const matches = rows.filter((row) => row.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const pageCount = Math.max(1, Math.ceil(matches.length / pageSize));
+  // A search that leaves fewer pages lands on the last one there is.
+  const current = Math.min(page, pageCount);
+  const visible = matches.slice((current - 1) * pageSize, current * pageSize);
   const allChecked = visible.length > 0 && visible.every((row) => selected.has(row.id));
   const someChecked = !allChecked && visible.some((row) => selected.has(row.id));
 
@@ -167,9 +172,9 @@ export function MembersTable({ rows }: { rows: MemberRow[] }) {
       </Table>
       <div className="flex items-center justify-between gap-3 border-t px-3 py-2 text-muted-foreground text-xs">
         <span className="tabular-nums">
-          {visible.length} of {rows.length} {rows.length === 1 ? "member" : "members"}
+          {matches.length} of {rows.length} {rows.length === 1 ? "member" : "members"}
         </span>
-        <Pagination defaultPage={1} pageCount={4} />
+        {pageCount > 1 && <Pagination onPageChange={setPage} page={current} pageCount={pageCount} />}
       </div>
     </div>
   );

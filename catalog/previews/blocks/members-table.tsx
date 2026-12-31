@@ -17,7 +17,7 @@ const rows: MemberRow[] = members.map((m) => ({
 export default function MembersTablePreview() {
   return (
     <div className="w-full max-w-5xl">
-      <MembersTable rows={rows} />
+      <MembersTable pageSize={5} rows={rows} />
     </div>
   );
 }

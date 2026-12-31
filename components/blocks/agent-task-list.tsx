@@ -2,12 +2,13 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
+import { BreathingMark } from "@/components/base/breathing-mark";
 import { ContentSwap } from "@/components/base/content-swap";
 import { CheckIcon, ChevronRightIcon, CircleAlertIcon, CircleDashedIcon, ListChecksIcon, MinusIcon, SquareIcon } from "@/components/base/icons";
 import { Progress } from "@/components/base/progress";
-import { Spinner } from "@/components/base/spinner";
 import { useControllableState } from "@/hooks/use-controllable-state";
 import type { AgentTask, AgentTasksPart } from "@/lib/agent";
+import { useBeat } from "@/lib/caesura";
 import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -32,7 +33,7 @@ function StateIcon({ state }: { state: RowState }) {
           transition={{ duration: state === "done" ? duration.slow : duration.fast, ease: ease.out }}
         >
           {state === "running" ? (
-            <Spinner className="size-3.5 text-muted-foreground" label="Running" />
+            <BreathingMark className="text-muted-foreground" />
           ) : state === "done" ? (
             <CheckIcon aria-hidden className="size-3.5 text-success" variant="stroke" />
           ) : state === "failed" ? (
@@ -127,10 +128,12 @@ export interface AgentTaskListProps {
 
 /**
  * The agent's plan as it works through it: a header with "3 of 5" and a
- * thin bar, then a row per task. Rows change in place: a spinner on the
- * current one, a check that draws in, a strike on skipped ones, and a
- * failure's reason opening beneath it. Collapse it to just the current
- * task; with `autoCollapse` it folds away once the plan is through.
+ * thin bar, then a row per task. Rows change in place: a breathing ‖ on
+ * the current one, a check that draws in, a strike on skipped ones, and a
+ * failure's reason opening beneath it. When the last task finishes the
+ * plan holds for one beat, then the header settles to its check. Collapse
+ * it to just the current task; with `autoCollapse` it folds away after
+ * that beat.
  */
 export function AgentTaskList({
   tasks: tasksProp,
@@ -155,25 +158,28 @@ export function AgentTaskList({
   const done = tasks.filter((t) => t.state === "done" || t.state === "skipped").length;
   const failed = tasks.filter((t) => t.state === "failed").length;
   const complete = total > 0 && finished === total;
+  // The plan holds for a beat as its last task finishes, then counts as through.
+  const phase = useBeat(total > 0 && !complete);
+  const through = complete && (phase === "settled" || phase === "idle");
   // What's in hand now, or next up; nothing once the plan is through.
   const current = tasks.find((t) => t.state === "running") ?? (stopped ? undefined : tasks.find((t) => t.state === "pending"));
   const stateOf = (t: AgentTask): RowState => (stopped && t.state === "running" ? "halted" : t.state);
   const shown = collapsed ? tasks.filter((t) => t.id === current?.id || t.state === "failed") : tasks;
 
-  // Fold once, as the last task finishes; reopening it afterwards sticks.
+  // Fold once, a beat after the last task finishes; reopening it afterwards sticks.
   // If the plan then starts over (a retry, a new plan), open it back up.
-  const wasComplete = React.useRef(complete);
+  const wasThrough = React.useRef(through);
   const folded = React.useRef(false);
   React.useEffect(() => {
-    if (complete && !wasComplete.current && autoCollapse) {
+    if (through && !wasThrough.current && autoCollapse) {
       folded.current = true;
       setCollapsed(true);
-    } else if (!complete && wasComplete.current && folded.current) {
+    } else if (!through && wasThrough.current && folded.current) {
       folded.current = false;
       setCollapsed(false);
     }
-    wasComplete.current = complete;
-  }, [complete, autoCollapse, setCollapsed]);
+    wasThrough.current = through;
+  }, [through, autoCollapse, setCollapsed]);
 
   // Up and Down walk the rows; Home and End jump to either end; Up from the first goes back to the header.
   const walk = (event: React.KeyboardEvent) => {
@@ -188,7 +194,7 @@ export function AgentTaskList({
 
   if (total === 0) return null;
 
-  const mark = complete && !failed ? "complete" : failed ? "failed" : "open";
+  const mark = through && !failed ? "complete" : failed ? "failed" : "open";
 
   return (
     <div className={cn("flex min-w-0 flex-col overflow-hidden rounded-lg border bg-card", className)}>
@@ -231,7 +237,7 @@ export function AgentTaskList({
       </button>
       <Progress aria-label={`${title}: ${done} of ${total}`} className="px-3 pb-2" max={total} value={done} />
       <span aria-live="polite" className="sr-only">
-        {current?.state === "running" && !stopped ? current.label : complete ? `${title} finished` : ""}
+        {current?.state === "running" && !stopped ? current.label : through ? `${title} finished` : ""}
       </span>
 
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- arrow keys move between the row buttons inside */}

@@ -67,6 +67,8 @@ export interface WhiteboardProps {
   onBoardOpen?: (id: string) => void;
   /** Each new value starts one new board, as New board does, so a host can start one from outside (⌘K). The value it mounts with does nothing. */
   newBoardRequest?: number;
+  /** For a board inside a scrolling page: a plain wheel scrolls the page, and ⌘ or Ctrl with the wheel still zooms. */
+  pageScroll?: boolean;
   className?: string;
 }
 
@@ -236,6 +238,7 @@ export function Whiteboard({
   onBoardDelete,
   onBoardOpen,
   newBoardRequest,
+  pageScroll = false,
   className,
 }: WhiteboardProps) {
   const reduce = useReducedMotion();
@@ -514,6 +517,7 @@ export function Whiteboard({
 
   // A host's ask for a new board, once per new value.
   const boardAsk = React.useRef(newBoardRequest);
+  const passWheel = React.useRef(pageScroll);
   const newBoardLatest = React.useRef(newBoard);
   React.useEffect(() => {
     newBoardLatest.current = newBoard;
@@ -539,6 +543,7 @@ export function Whiteboard({
     });
     ro.observe(el);
     const onWheel = (e: WheelEvent) => {
+      if (passWheel.current && !e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
       setGlide(false);
       const r = el.getBoundingClientRect();

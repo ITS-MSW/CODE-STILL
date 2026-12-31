@@ -1,7 +1,7 @@
 "use client";
 
-import { useReducedMotion } from "motion/react";
 import * as React from "react";
+import { DRAW_S, frameCutStyle, settleCss, useArrival } from "@/components/charts/caesura-shapes";
 import { cn } from "@/lib/utils";
 
 export interface Cohort {
@@ -23,16 +23,21 @@ const step = (v: number) => (v >= 0.95 ? 4 : v >= 0.85 ? 3 : v >= 0.75 ? 2 : v >
 const VIOLET = [...[18, 38, 60, 80].map((n) => `color-mix(in oklab, var(--chart-focus) ${n}%, var(--chart-ink-3))`), "var(--chart-focus)"];
 const INK = ["var(--chart-ink-3)", "var(--chart-ink-3)", "var(--chart-ink-2)", "var(--chart-ink-2)", "var(--chart-ink-1)"];
 
+/** How long one cell takes to come in as the grid draws. */
+const CELL_IN = "var(--duration-slow)";
+
 /**
  * Who stays, cohort by cohort. Rows are the month people joined, columns
  * are months since. The trick is the other axis: hover any cell and the
  * diagonal through it, every cohort in that same calendar month, keeps
- * its violet while the rest of the grid goes to ink and steps back a
- * little, so a month that hurt everyone stands out at once.
+ * its violet while the rest of the grid goes to ink, so a month that hurt
+ * everyone stands out at once. The cell you're on carries a thin cut
+ * frame. On load the grid draws in ink, cohort by cohort, holds a beat,
+ * then the violet settles in.
  */
 export function RetentionGrid({ cohorts, className }: RetentionGridProps) {
   const [cell, setCell] = React.useState<[number, number] | null>(null);
-  const reduce = useReducedMotion();
+  const { begun, reduce, settled } = useArrival();
   const months = cohorts.map((c) => c.month);
   const width = Math.max(0, ...cohorts.map((c) => c.cells.length));
   // The calendar month of a cell is its cohort's month plus the months since.
@@ -40,6 +45,8 @@ export function RetentionGrid({ cohorts, className }: RetentionGridProps) {
   const onDiagonal = (row: number, col: number) => calendar !== null && (row + col) % months.length === calendar;
   const diagonal = calendar !== null ? cohorts.flatMap((c, r) => c.cells.filter((_, col) => col > 0 && (r + col) % months.length === calendar)) : [];
   const lowest = diagonal.length ? Math.min(...diagonal) : null;
+  // The draw runs along the diagonals, top left to bottom right.
+  const lanes = Math.max(1, cohorts.length + width - 2);
   const highest = diagonal.length ? Math.max(...diagonal) : null;
 
   return (
@@ -83,13 +90,12 @@ export function RetentionGrid({ cohorts, className }: RetentionGridProps) {
               {Array.from({ length: width }, (_, col) => {
                 const v = c.cells[col];
                 const off = calendar !== null && !onDiagonal(r, col);
+                const violet = settled && !off;
                 const level = v === undefined ? 0 : step(v);
+                const here = cell?.[0] === r && cell[1] === col;
                 return (
                   <td
-                    className={cn(
-                      "h-6 rounded-[3px] text-center font-mono tabular-nums transition-[transform,opacity] duration-(--duration-fast) ease-out",
-                      v !== undefined && !off && level >= 3 && "text-primary-foreground",
-                    )}
+                    className={cn("h-6 rounded-[3px] text-center font-mono tabular-nums", v !== undefined && violet && level >= 3 && "text-primary-foreground")}
                     // Cells are positional: cohort and month since.
                     // oxlint-disable-next-line react/no-array-index-key
                     key={col}
@@ -98,10 +104,14 @@ export function RetentionGrid({ cohorts, className }: RetentionGridProps) {
                       v === undefined
                         ? undefined
                         : {
-                            backgroundColor: (off ? INK : VIOLET)[level],
-                            opacity: off ? 0.75 : 1,
-                            // The rest of the grid shrinks back, so the diagonal sits in a gap.
-                            transform: off && !reduce ? "scale(0.86)" : undefined,
+                            backgroundColor: (violet ? VIOLET : INK)[level],
+                            opacity: begun ? 1 : 0,
+                            // Hover recolours quickly; the arrival and letting go settle.
+                            transition: [
+                              `opacity ${CELL_IN} var(--ease-out) ${reduce ? 0 : (((r + col) / lanes) * DRAW_S * 0.7).toFixed(3)}s`,
+                              cell ? "background-color var(--duration-fast) var(--ease-out)" : settleCss("background-color"),
+                            ].join(", "),
+                            ...frameCutStyle(here),
                           }
                     }
                   >

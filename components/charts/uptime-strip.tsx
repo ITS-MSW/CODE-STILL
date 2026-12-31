@@ -3,6 +3,8 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { PinIcon, XIcon } from "@/components/base/icons";
+import { DRAW_S, settleCss, useArrival } from "@/components/charts/caesura-shapes";
+import { caesura } from "@/lib/caesura";
 import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -29,16 +31,19 @@ const tone: Record<DayHealth, string> = {
   up: "bg-success/70",
 };
 const word: Record<DayHealth, string> = { down: "Outage", slow: "Slow", up: "No issues" };
-/** How far the days beside the one you're on step aside, in px. */
-const GAP = 2;
+/** How far the days beside the one you're on step aside, in px: the cut. */
+const GAP = caesura.cut;
+/** How much of the draw one bar takes to rise; the rest is the stagger. */
+const RISE = 0.4;
 
 /**
  * A day per bar, for a service people rely on. Hover or arrow along the
  * strip to read each day; ] and [ jump straight to the next or previous
  * day that had trouble. Press Enter, or click, to pin a day's note under
  * the strip, so you can compare incidents side by side. Colour stays
- * for health; the day you're on keeps its colour while the days beside it
- * step aside, and pinned days carry the one violet mark.
+ * for health; the day you're on is marked by the cut, the days either
+ * side of it stepping aside, and pinned days carry the one violet mark.
+ * On load the bars rise in ink, hold a beat, then their health settles in.
  */
 export function UptimeStrip({ days, service, className }: UptimeStripProps) {
   const [active, setActive] = React.useState<number | null>(null);
@@ -47,6 +52,7 @@ export function UptimeStrip({ days, service, className }: UptimeStripProps) {
   const [pinned, setPinned] = React.useState<number[]>([]);
   const barsRef = React.useRef<(HTMLButtonElement | null)[]>([]);
   const reduce = useReducedMotion();
+  const { begun, settled } = useArrival();
 
   const affected = days.reduce((n, d) => n + d.minutes, 0);
   const uptime = days.length ? 100 - (affected / (days.length * 24 * 60)) * 100 : 100;
@@ -92,14 +98,24 @@ export function UptimeStrip({ days, service, className }: UptimeStripProps) {
         </p>
       </div>
 
-      <div aria-label={`${service}, one bar a day`} className="flex h-8 items-end gap-[2px]" onPointerLeave={() => setActive(null)} role="toolbar">
+      <div
+        aria-label={`${service}, one bar a day`}
+        className="flex h-8 items-end gap-[2px]"
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setActive(null);
+        }}
+        onPointerLeave={(event) => {
+          // A day focused from the keyboard keeps its cut when the pointer leaves.
+          if (!event.currentTarget.contains(document.activeElement)) setActive(null);
+        }}
+        role="toolbar"
+      >
         {days.map((d, i) => (
           <button
             aria-label={`${d.date}: ${word[d.status]}${d.minutes ? `, ${d.minutes} minutes` : ""}`}
             aria-pressed={d.status === "up" ? undefined : pinned.includes(i)}
             className={cn(
-              "relative h-full min-w-px flex-1 rounded-[2px] outline-none transition-[transform,opacity] duration-(--duration-fast) ease-out focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
-              tone[d.status],
+              "relative h-full min-w-px flex-1 outline-none transition-transform duration-(--duration-fast) ease-out",
               d.status === "up" ? "cursor-default" : "cursor-pointer",
             )}
             // Bars are positional: one per day, never reordered.
@@ -119,13 +135,28 @@ export function UptimeStrip({ days, service, className }: UptimeStripProps) {
               barsRef.current[i] = el;
             }}
             style={{
-              opacity: shown !== null && shown !== i ? 0.75 : 1,
-              transform: shown !== null && !reduce ? `translateX(${Math.sign(i - shown) * GAP}px)` : undefined,
-              transitionDuration: keyed ? "0s" : undefined,
+              // The cut: the days either side of this one step aside. Arrow keys
+              // and reduced motion move it at once; it is the focus mark too.
+              transform: shown !== null && shown !== i ? `translateX(${Math.sign(i - shown) * GAP}px)` : undefined,
+              transitionDuration: keyed || reduce ? "0s" : undefined,
             }}
             tabIndex={i === (active ?? days.length - 1) ? 0 : -1}
             type="button"
           >
+            {/* The bar rises in ink as the strip draws, then its health settles in. */}
+            <span
+              aria-hidden
+              className="absolute inset-0 origin-bottom motion-reduce:transition-none"
+              style={{
+                opacity: begun ? 1 : 0,
+                transform: begun ? "none" : "scaleY(0.2)",
+                transition: `transform ${DRAW_S * RISE}s var(--ease-out), opacity ${DRAW_S * RISE}s var(--ease-out)`,
+                transitionDelay: `${((i / Math.max(1, days.length - 1)) * DRAW_S * (1 - RISE)).toFixed(3)}s`,
+              }}
+            >
+              <span className="absolute inset-0 rounded-[2px] bg-(--chart-ink-3)" style={{ opacity: settled ? 0 : 1, transition: settleCss("opacity") }} />
+              <span className={cn("absolute inset-0 rounded-[2px]", tone[d.status])} style={{ opacity: settled ? 1 : 0, transition: settleCss("opacity") }} />
+            </span>
             {pinned.includes(i) && <span aria-hidden className="absolute -top-2.5 left-1/2 size-1.5 -translate-x-1/2 rotate-45 rounded-[1px] bg-(--chart-focus)" />}
           </button>
         ))}
@@ -154,11 +185,11 @@ export function UptimeStrip({ days, service, className }: UptimeStripProps) {
       <AnimatePresence initial={false}>
         {pinned.length > 0 && (
           <motion.ul
-            animate={{ height: "auto", opacity: 1 }}
-            className="flex flex-col gap-1.5 overflow-hidden"
-            exit={{ height: 0, opacity: 0 }}
-            initial={{ height: 0, opacity: 0 }}
-            transition={{ duration: reduce ? 0 : duration.base, ease: ease.out }}
+            animate={{ opacity: 1 }}
+            className="flex flex-col gap-1.5"
+            exit={{ opacity: 0 }}
+            initial={{ opacity: 0 }}
+            transition={{ duration: duration.base, ease: ease.out }}
           >
             <AnimatePresence initial={false}>
               {pinned.map((i) => (

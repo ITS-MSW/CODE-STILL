@@ -2,10 +2,11 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
+import { BreathingMark } from "@/components/base/breathing-mark";
 import { Button } from "@/components/base/button";
 import { ContentSwap } from "@/components/base/content-swap";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
-import { CalendarDaysIcon, CheckIcon, LoaderCircleIcon, LogOutIcon, MoreHorizontalIcon, PackageIcon, PartyPopperIcon, PlusIcon, RotateCcwIcon, SearchIcon, UserIcon, XIcon } from "@/components/base/icons";
+import { CalendarDaysIcon, CheckIcon, LogOutIcon, MoreHorizontalIcon, PackageIcon, PartyPopperIcon, PlusIcon, RotateCcwIcon, SearchIcon, UserIcon, XIcon } from "@/components/base/icons";
 import { Input } from "@/components/base/input";
 import { Kbd } from "@/components/base/kbd";
 import { Menu, MenuContent, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from "@/components/base/menu";
@@ -404,7 +405,7 @@ export function FrontDesk({ location, date, now, opens, capacity, hourly, rooms,
                 renderActions={(a) =>
                   printing === a.id ? (
                     <span className="flex items-center gap-1.5 text-muted-foreground text-xs">
-                      <LoaderCircleIcon className="size-3.5 animate-spin" variant="stroke" /> Badge
+                      <BreathingMark /> Badge
                     </span>
                   ) : a.kind === "delivery" ? (
                     <span className="flex items-center gap-1 text-success text-xs">

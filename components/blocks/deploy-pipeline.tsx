@@ -72,7 +72,7 @@ export function DeployPipeline({ title, stages, onRetryFrom, className }: Deploy
             <li key={s.id}>
               <button
                 aria-expanded={expanded}
-                className="grid w-full grid-cols-[1.25rem_7rem_1fr_4rem_0.75rem] items-center gap-3 rounded-md px-2.5 py-2 text-left text-sm transition-colors hover:bg-muted disabled:hover:bg-transparent"
+                className="focus-ring grid w-full grid-cols-[1.25rem_7rem_1fr_4rem_0.75rem] items-center gap-3 rounded-md px-2.5 py-2 text-left text-sm transition-colors hover:bg-muted disabled:hover:bg-transparent"
                 disabled={s.status === "waiting"}
                 onClick={() => setOpen(expanded ? null : s.id)}
                 type="button"

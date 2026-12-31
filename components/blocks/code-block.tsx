@@ -83,7 +83,7 @@ export function CodeBlock({ files, className }: CodeBlockProps) {
             <button
               aria-selected={tab === i}
               className={cn(
-                "relative px-3 py-2 font-mono text-xs transition-colors",
+                "focus-ring relative rounded-sm px-3 py-2 font-mono text-xs transition-colors",
                 tab === i ? "text-foreground after:absolute after:inset-x-3 after:bottom-0 after:h-px after:bg-foreground" : "text-muted-foreground hover:text-foreground",
               )}
               key={f.name}
@@ -102,7 +102,7 @@ export function CodeBlock({ files, className }: CodeBlockProps) {
           {fragment && <span className="font-mono text-2xs text-muted-foreground">{fragment}</span>}
           <button
             aria-label={range ? `Copy lines ${range[0]} to ${range[1]}` : "Copy file"}
-            className="flex items-center gap-1.5 rounded-md px-2 py-1 text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground"
+            className="focus-ring flex items-center gap-1.5 rounded-md px-2 py-1 text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground"
             onClick={copy}
             type="button"
           >

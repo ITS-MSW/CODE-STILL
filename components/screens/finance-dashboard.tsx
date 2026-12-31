@@ -242,7 +242,7 @@ export function FinanceDashboard({ months, payers, currency, className }: Financ
                           <span className="font-mono text-xs tabular-nums">{fmt.format(x.amount)}</span>
                         </span>
                         <span className="ml-9 h-1 overflow-hidden rounded-full bg-muted">
-                          <motion.span animate={{ width: `${share * 100}%` }} className={cn("block h-full rounded-full", MOVES.find((m) => m.id === open)?.sign === 1 ? "bg-success" : "bg-destructive")} initial={reduce ? false : { width: 0 }} transition={spring.smooth} />
+                          <motion.span animate={{ scaleX: share }} className={cn("block h-full w-full origin-left rounded-full", MOVES.find((m) => m.id === open)?.sign === 1 ? "bg-success" : "bg-destructive")} initial={reduce ? false : { scaleX: 0 }} transition={reduce ? { duration: 0 } : spring.smooth} />
                         </span>
                       </li>
                     );
@@ -324,7 +324,7 @@ export function FinanceDashboard({ months, payers, currency, className }: Financ
                       key={runway ?? "ok"}
                       transition={{ duration: duration.fast, ease: ease.out }}
                     >
-                      {runway === null ? (profitable ? "Profitable" : "Over 2 years") : `${runway} months`}
+                      {runway === null ? (profitable ? "Profitable" : "Over 2 years") : `${runway} ${runway === 1 ? "month" : "months"}`}
                     </motion.span>
                   </AnimatePresence>
                 </p>

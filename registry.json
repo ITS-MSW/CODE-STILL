@@ -150,6 +150,7 @@
         "@code-still/agent",
         "@code-still/agent-message-block",
         "@code-still/button",
+        "@code-still/caesura",
         "@code-still/caesura-button",
         "@code-still/icons",
         "@code-still/kbd",
@@ -279,14 +280,15 @@
         "@code-still/agent-message-block",
         "@code-still/agent-thinking-block",
         "@code-still/agent-tool-calls-block",
+        "@code-still/breathing-mark",
         "@code-still/button",
+        "@code-still/caesura",
         "@code-still/content-swap",
         "@code-still/icons",
         "@code-still/menu",
         "@code-still/model-picker",
         "@code-still/motion",
         "@code-still/segmented-control",
-        "@code-still/spinner",
         "@code-still/theme",
         "@code-still/utils"
       ],
@@ -309,7 +311,9 @@
       ],
       "name": "agent-composer-block",
       "registryDependencies": [
+        "@code-still/breathing-mark",
         "@code-still/button",
+        "@code-still/caesura",
         "@code-still/file-icon",
         "@code-still/file-trigger",
         "@code-still/icons",
@@ -409,6 +413,7 @@
       "registryDependencies": [
         "@code-still/agent",
         "@code-still/button",
+        "@code-still/caesura",
         "@code-still/file-icon",
         "@code-still/gradient-avatar",
         "@code-still/icons",
@@ -479,6 +484,8 @@
       "name": "agent-run-stats-block",
       "registryDependencies": [
         "@code-still/agent",
+        "@code-still/breathing-mark",
+        "@code-still/caesura",
         "@code-still/content-swap",
         "@code-still/icons",
         "@code-still/motion",
@@ -525,6 +532,7 @@
       ],
       "name": "agent-runs-screen",
       "registryDependencies": [
+        "@code-still/breathing-mark",
         "@code-still/button",
         "@code-still/content-swap",
         "@code-still/icons",
@@ -614,11 +622,12 @@
       "name": "agent-task-list-block",
       "registryDependencies": [
         "@code-still/agent",
+        "@code-still/breathing-mark",
+        "@code-still/caesura",
         "@code-still/content-swap",
         "@code-still/icons",
         "@code-still/motion",
         "@code-still/progress",
-        "@code-still/spinner",
         "@code-still/theme",
         "@code-still/use-controllable-state",
         "@code-still/utils"
@@ -643,7 +652,8 @@
       "name": "agent-thinking-block",
       "registryDependencies": [
         "@code-still/agent",
-        "@code-still/content-swap",
+        "@code-still/breathing-mark",
+        "@code-still/caesura",
         "@code-still/icons",
         "@code-still/motion",
         "@code-still/theme",
@@ -671,11 +681,12 @@
       "name": "agent-tool-calls-block",
       "registryDependencies": [
         "@code-still/agent",
+        "@code-still/breathing-mark",
         "@code-still/button",
+        "@code-still/caesura",
         "@code-still/content-swap",
         "@code-still/icons",
         "@code-still/motion",
-        "@code-still/spinner",
         "@code-still/theme",
         "@code-still/tooltip",
         "@code-still/use-controllable-state",
@@ -2262,6 +2273,9 @@
       ],
       "name": "bklit",
       "registryDependencies": [
+        "@code-still/caesura",
+        "@code-still/caesura-layer",
+        "@code-still/caesura-shapes",
         "@code-still/motion",
         "@code-still/theme",
         "@code-still/utils"
@@ -2364,6 +2378,29 @@
     },
     {
       "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/base/breathing-mark.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "breathing-mark",
+      "registryDependencies": [
+        "@code-still/caesura",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Breathing mark",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
         "charts"
       ],
       "dependencies": [
@@ -2377,6 +2414,8 @@
       ],
       "name": "bridge-chart",
       "registryDependencies": [
+        "@code-still/caesura",
+        "@code-still/caesura-layer",
         "@code-still/motion",
         "@code-still/theme",
         "@code-still/utils"
@@ -2458,6 +2497,7 @@
       "name": "caesura-button",
       "registryDependencies": [
         "@code-still/button",
+        "@code-still/caesura",
         "@code-still/icons",
         "@code-still/motion",
         "@code-still/theme",
@@ -2465,6 +2505,75 @@
       ],
       "title": "Caesura button",
       "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "charts"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/charts/caesura-layer.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "name": "caesura-layer",
+      "registryDependencies": [
+        "@code-still/caesura",
+        "@code-still/motion",
+        "@code-still/theme"
+      ],
+      "title": "Caesura layer",
+      "type": "registry:component"
+    },
+    {
+      "categories": [
+        "charts"
+      ],
+      "dependencies": [
+        "d3-shape@^3.2.1",
+        "motion@^15.0.3"
+      ],
+      "devDependencies": [
+        "@types/d3-shape@^3.2.0"
+      ],
+      "files": [
+        {
+          "path": "components/charts/caesura-series.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "name": "caesura-series",
+      "registryDependencies": [
+        "@code-still/bklit",
+        "@code-still/caesura",
+        "@code-still/caesura-layer",
+        "@code-still/focus-layer",
+        "@code-still/motion",
+        "@code-still/theme"
+      ],
+      "title": "Caesura series",
+      "type": "registry:component"
+    },
+    {
+      "categories": [
+        "charts"
+      ],
+      "files": [
+        {
+          "path": "components/charts/caesura-shapes.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "name": "caesura-shapes",
+      "registryDependencies": [
+        "@code-still/caesura",
+        "@code-still/theme"
+      ],
+      "title": "Caesura shapes",
+      "type": "registry:component"
     },
     {
       "categories": [
@@ -2493,6 +2602,9 @@
       "categories": [
         "charts"
       ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
       "files": [
         {
           "path": "components/charts/capacity-gauge.tsx",
@@ -2501,6 +2613,10 @@
       ],
       "name": "capacity-gauge",
       "registryDependencies": [
+        "@code-still/caesura",
+        "@code-still/caesura-layer",
+        "@code-still/caesura-shapes",
+        "@code-still/motion",
         "@code-still/theme",
         "@code-still/use-controllable-state",
         "@code-still/utils"
@@ -2581,6 +2697,8 @@
       ],
       "name": "check-in-graph",
       "registryDependencies": [
+        "@code-still/caesura",
+        "@code-still/caesura-layer",
         "@code-still/focus-layer",
         "@code-still/theme",
         "@code-still/utils"
@@ -2767,8 +2885,9 @@
       ],
       "name": "code-entry",
       "registryDependencies": [
+        "@code-still/breathing-mark",
+        "@code-still/caesura",
         "@code-still/icons",
-        "@code-still/spinner",
         "@code-still/theme",
         "@code-still/utils"
       ],
@@ -2977,6 +3096,7 @@
       ],
       "name": "contract-builder-screen",
       "registryDependencies": [
+        "@code-still/breathing-mark",
         "@code-still/button",
         "@code-still/caesura-button",
         "@code-still/content-swap",
@@ -2984,7 +3104,6 @@
         "@code-still/icons",
         "@code-still/motion",
         "@code-still/segmented-control",
-        "@code-still/spinner",
         "@code-still/switch",
         "@code-still/theme",
         "@code-still/utils"
@@ -3245,10 +3364,10 @@
       ],
       "name": "deploy-pipeline-block",
       "registryDependencies": [
+        "@code-still/breathing-mark",
         "@code-still/button",
         "@code-still/icons",
         "@code-still/motion",
-        "@code-still/spinner",
         "@code-still/theme",
         "@code-still/utils"
       ],
@@ -3659,9 +3778,6 @@
       "categories": [
         "charts"
       ],
-      "dependencies": [
-        "motion@^15.0.3"
-      ],
       "files": [
         {
           "path": "components/charts/focus-layer.tsx",
@@ -3729,6 +3845,7 @@
       ],
       "name": "front-desk-screen",
       "registryDependencies": [
+        "@code-still/breathing-mark",
         "@code-still/button",
         "@code-still/content-swap",
         "@code-still/gradient-avatar",
@@ -4218,9 +4335,6 @@
       "categories": [
         "charts"
       ],
-      "dependencies": [
-        "motion@^15.0.3"
-      ],
       "files": [
         {
           "path": "components/charts/journey-flow.tsx",
@@ -4229,6 +4343,9 @@
       ],
       "name": "journey-flow",
       "registryDependencies": [
+        "@code-still/caesura",
+        "@code-still/caesura-layer",
+        "@code-still/caesura-shapes",
         "@code-still/theme",
         "@code-still/utils"
       ],
@@ -4330,8 +4447,7 @@
         "charts"
       ],
       "dependencies": [
-        "d3-scale@^4.0.3",
-        "motion@^15.0.3"
+        "d3-scale@^4.0.3"
       ],
       "devDependencies": [
         "@types/d3-scale@^4.0.9"
@@ -4344,6 +4460,9 @@
       ],
       "name": "lasso-scatter",
       "registryDependencies": [
+        "@code-still/caesura",
+        "@code-still/caesura-layer",
+        "@code-still/caesura-shapes",
         "@code-still/theme",
         "@code-still/utils"
       ],
@@ -4510,6 +4629,8 @@
       ],
       "name": "live-traffic",
       "registryDependencies": [
+        "@code-still/breathing-mark",
+        "@code-still/caesura-layer",
         "@code-still/focus-layer",
         "@code-still/motion",
         "@code-still/theme",
@@ -5044,7 +5165,8 @@
         "components"
       ],
       "dependencies": [
-        "@ui-sdk/react@0.1.0-beta.26"
+        "@ui-sdk/react@0.1.0-beta.26",
+        "motion@^15.0.3"
       ],
       "files": [
         {
@@ -5054,6 +5176,7 @@
       ],
       "name": "meter",
       "registryDependencies": [
+        "@code-still/motion",
         "@code-still/theme",
         "@code-still/types",
         "@code-still/utils"
@@ -5124,7 +5247,7 @@
       ],
       "name": "month-bars",
       "registryDependencies": [
-        "@code-still/motion",
+        "@code-still/caesura-layer",
         "@code-still/theme",
         "@code-still/utils"
       ],
@@ -5225,8 +5348,8 @@
       ],
       "name": "notch",
       "registryDependencies": [
+        "@code-still/breathing-mark",
         "@code-still/icons",
-        "@code-still/spinner",
         "@code-still/theme",
         "@code-still/utils"
       ],
@@ -5400,9 +5523,9 @@
       ],
       "name": "offline-queue-block",
       "registryDependencies": [
+        "@code-still/breathing-mark",
         "@code-still/icons",
         "@code-still/motion",
-        "@code-still/spinner",
         "@code-still/theme",
         "@code-still/utils"
       ],
@@ -5469,6 +5592,7 @@
       "registryDependencies": [
         "@code-still/bklit",
         "@code-still/button",
+        "@code-still/caesura",
         "@code-still/content-swap",
         "@code-still/gradient-avatar",
         "@code-still/icons",
@@ -5668,6 +5792,7 @@
       "name": "peek-panel",
       "registryDependencies": [
         "@code-still/button",
+        "@code-still/caesura",
         "@code-still/icons",
         "@code-still/motion",
         "@code-still/theme",
@@ -5817,7 +5942,8 @@
         "components"
       ],
       "dependencies": [
-        "@ui-sdk/react@0.1.0-beta.26"
+        "@ui-sdk/react@0.1.0-beta.26",
+        "motion@^15.0.3"
       ],
       "files": [
         {
@@ -5827,6 +5953,8 @@
       ],
       "name": "progress",
       "registryDependencies": [
+        "@code-still/caesura",
+        "@code-still/motion",
         "@code-still/theme",
         "@code-still/types",
         "@code-still/utils"
@@ -5942,6 +6070,7 @@
       ],
       "name": "quote-composer-screen",
       "registryDependencies": [
+        "@code-still/breathing-mark",
         "@code-still/button",
         "@code-still/caesura-button",
         "@code-still/content-swap",
@@ -5953,7 +6082,6 @@
         "@code-still/motion",
         "@code-still/segmented-control",
         "@code-still/slider",
-        "@code-still/spinner",
         "@code-still/switch",
         "@code-still/textarea",
         "@code-still/theme",
@@ -6017,6 +6145,9 @@
       ],
       "name": "range-histogram",
       "registryDependencies": [
+        "@code-still/caesura",
+        "@code-still/caesura-layer",
+        "@code-still/motion",
         "@code-still/theme",
         "@code-still/use-controllable-state",
         "@code-still/utils"
@@ -6172,9 +6303,6 @@
       "categories": [
         "charts"
       ],
-      "dependencies": [
-        "motion@^15.0.3"
-      ],
       "files": [
         {
           "path": "components/charts/retention-grid.tsx",
@@ -6183,6 +6311,8 @@
       ],
       "name": "retention-grid",
       "registryDependencies": [
+        "@code-still/caesura-layer",
+        "@code-still/caesura-shapes",
         "@code-still/theme",
         "@code-still/utils"
       ],
@@ -6453,6 +6583,9 @@
       "categories": [
         "components"
       ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
       "files": [
         {
           "path": "components/base/segmented-progress.tsx",
@@ -6461,6 +6594,8 @@
       ],
       "name": "segmented-progress",
       "registryDependencies": [
+        "@code-still/caesura",
+        "@code-still/motion",
         "@code-still/theme",
         "@code-still/utils"
       ],
@@ -6572,6 +6707,7 @@
       "name": "settings-screen",
       "registryDependencies": [
         "@code-still/alert-dialog",
+        "@code-still/breathing-mark",
         "@code-still/button",
         "@code-still/checkbox",
         "@code-still/content-swap",
@@ -6791,6 +6927,7 @@
       ],
       "name": "slider",
       "registryDependencies": [
+        "@code-still/caesura",
         "@code-still/theme",
         "@code-still/types",
         "@code-still/utils"
@@ -6897,6 +7034,9 @@
       "categories": [
         "components"
       ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
       "files": [
         {
           "path": "components/base/split-button.tsx",
@@ -6906,6 +7046,7 @@
       "name": "split-button",
       "registryDependencies": [
         "@code-still/button",
+        "@code-still/caesura",
         "@code-still/icons",
         "@code-still/menu",
         "@code-still/theme",
@@ -6918,6 +7059,9 @@
       "categories": [
         "components"
       ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
       "files": [
         {
           "path": "components/base/stage-stepper.tsx",
@@ -6926,6 +7070,7 @@
       ],
       "name": "stage-stepper",
       "registryDependencies": [
+        "@code-still/motion",
         "@code-still/theme",
         "@code-still/utils"
       ],
@@ -7083,7 +7228,8 @@
         "components"
       ],
       "dependencies": [
-        "@ui-sdk/react@0.1.0-beta.26"
+        "@ui-sdk/react@0.1.0-beta.26",
+        "motion@^15.0.3"
       ],
       "files": [
         {
@@ -7093,6 +7239,7 @@
       ],
       "name": "tabs",
       "registryDependencies": [
+        "@code-still/caesura",
         "@code-still/glide-pill",
         "@code-still/theme",
         "@code-still/types",
@@ -7461,7 +7608,8 @@
         "components"
       ],
       "dependencies": [
-        "@ui-sdk/react@0.1.0-beta.26"
+        "@ui-sdk/react@0.1.0-beta.26",
+        "motion@^15.0.3"
       ],
       "files": [
         {
@@ -7471,7 +7619,10 @@
       ],
       "name": "toast",
       "registryDependencies": [
+        "@code-still/breathing-mark",
+        "@code-still/caesura",
         "@code-still/icons",
+        "@code-still/motion",
         "@code-still/theme",
         "@code-still/utils"
       ],
@@ -7549,8 +7700,7 @@
         "charts"
       ],
       "dependencies": [
-        "d3-shape@^3.2.1",
-        "motion@^15.0.3"
+        "d3-shape@^3.2.1"
       ],
       "devDependencies": [
         "@types/d3-shape@^3.2.0"
@@ -7563,6 +7713,8 @@
       ],
       "name": "turning-donut",
       "registryDependencies": [
+        "@code-still/caesura-layer",
+        "@code-still/caesura-shapes",
         "@code-still/focus-layer",
         "@code-still/theme",
         "@code-still/utils"
@@ -7602,10 +7754,13 @@
       ],
       "name": "upload-queue",
       "registryDependencies": [
+        "@code-still/breathing-mark",
+        "@code-still/caesura",
         "@code-still/file-icon",
         "@code-still/file-trigger",
         "@code-still/icons",
         "@code-still/motion",
+        "@code-still/progress",
         "@code-still/theme",
         "@code-still/utils"
       ],
@@ -7627,6 +7782,9 @@
       ],
       "name": "uptime-strip",
       "registryDependencies": [
+        "@code-still/caesura",
+        "@code-still/caesura-layer",
+        "@code-still/caesura-shapes",
         "@code-still/icons",
         "@code-still/motion",
         "@code-still/theme",

@@ -412,7 +412,7 @@ export function Integrations({ apps, now, initialAppId, openAppId, onOpenAppChan
             value={query}
           />
           {query ? (
-            <button aria-label="Clear search" className="text-muted-foreground hover:text-foreground" onClick={() => setQuery("")} type="button">
+            <button aria-label="Clear search" className="focus-ring -mr-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground" onClick={() => setQuery("")} type="button">
               <XIcon className="size-3.5" variant="stroke" />
             </button>
           ) : (

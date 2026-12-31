@@ -510,7 +510,7 @@ export function Settings({
             value={query}
           />
           {query ? (
-            <button aria-label="Clear search" className="text-muted-foreground hover:text-foreground" onClick={() => setQuery("")} type="button">
+            <button aria-label="Clear search" className="focus-ring -mr-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground" onClick={() => setQuery("")} type="button">
               <XIcon className="size-3" variant="stroke" />
             </button>
           ) : (
@@ -1214,7 +1214,7 @@ export function Settings({
             <span className="max-w-72 truncate">{notice.text}</span>
             {notice.undo && (
               <button
-                className="font-medium text-primary hover:underline"
+                className="focus-ring rounded-sm font-medium text-primary hover:underline"
                 onClick={() => {
                   notice.undo?.();
                   setNotice(null);
@@ -1235,7 +1235,7 @@ export function Settings({
           <DialogHeader>
             <DialogTitle>Invite to {values.workspace}</DialogTitle>
             <DialogDescription>
-              {billing.seats - seatsUsed} seats left on the {billing.plan} plan.
+              {billing.seats - seatsUsed} {billing.seats - seatsUsed === 1 ? "seat" : "seats"} left on the {billing.plan} plan.
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="flex flex-col gap-4">

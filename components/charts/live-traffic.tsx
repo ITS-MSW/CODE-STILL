@@ -2,6 +2,8 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
+import { BreathingMark } from "@/components/base/breathing-mark";
+import { rise } from "@/components/charts/caesura-layer";
 import type { FocusEvent } from "@/components/charts/focus-layer";
 import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -23,6 +25,7 @@ export interface LiveTrafficProps {
 }
 
 const NO_EVENTS: FocusEvent[] = [];
+const NO_RISE = {};
 /** How far the bars beside the hovered one step aside, in px. */
 const GAP = 2;
 
@@ -34,13 +37,19 @@ const clock = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")
  * minutes that arrived meanwhile; let go and it catches up in one smooth
  * slide. Focus it and press Space to hold it from the keyboard. The
  * newest bar in view is violet and the rest ink; the bar you point at
- * stays as it is while the bars beside it step aside.
+ * stays as it is while the bars beside it step aside (the Caesura cut).
+ * The first bars rise flat, hold a beat and settle; while live, a ‖
+ * breathes beside the count, and comes to rest when held.
  */
 export function LiveTraffic({ read, startAt, span = 30, every = 2000, noun, events = NO_EVENTS, className }: LiveTrafficProps) {
   const [head, setHead] = React.useState(startAt);
   const [held, setHeld] = React.useState<number | null>(null);
   const [hover, setHover] = React.useState<number | null>(null);
   const reduce = useReducedMotion();
+  // The bars in the first window rise with the load beat, each keyed by its minute so a slide never restarts it.
+  const [opening] = React.useState(() => ({ first: startAt - Math.max(1, span) + 1, last: startAt }));
+  const count = Math.max(1, span);
+  const rises = React.useMemo(() => Array.from({ length: count }, (_, i) => rise(i, count, reduce)), [count, reduce]);
 
   React.useEffect(() => {
     const id = setInterval(() => setHead((h) => h + 1), every);
@@ -81,13 +90,8 @@ export function LiveTraffic({ read, startAt, span = 30, every = 2000, noun, even
             </span>
           ))}
         </div>
-        <span
-          className={cn(
-            "flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-2xs transition-colors",
-            held !== null ? "bg-muted text-foreground" : "text-muted-foreground",
-          )}
-        >
-          <span className={cn("size-1.5 rounded-full", held !== null ? "bg-muted-foreground" : "animate-pulse bg-success")} />
+        <span className={cn("flex shrink-0 items-center gap-1.5 text-2xs transition-colors", held !== null ? "text-foreground" : "text-muted-foreground")}>
+          <BreathingMark breathing={held === null} className={cn("size-3 transition-colors", held !== null ? "text-muted-foreground" : "text-success")} />
           {held !== null ? `Held · ${waiting} new` : "Live"}
         </span>
       </div>
@@ -124,16 +128,21 @@ export function LiveTraffic({ read, startAt, span = 30, every = 2000, noun, even
               <div
                 className="flex h-full flex-col gap-1"
                 style={{
-                  opacity: hover !== null && hover !== m ? 0.75 : 1,
                   transform: hover !== null && !reduce ? `translateX(${Math.sign(m - hover) * GAP}px)` : undefined,
-                  transition: "transform var(--duration-fast) var(--ease-out), opacity var(--duration-fast) var(--ease-out)",
+                  transition: "transform var(--duration-fast) var(--ease-out)",
                 }}
               >
-                <div className="flex min-h-0 flex-1 flex-col justify-end">
-                  <div
-                    className={cn("rounded-t-[3px] transition-[height] duration-(--duration-slow)", m === end ? "bg-(--chart-focus)" : "bg-(--chart-ink-1)")}
-                    style={{ height: `${(counts[i] / tallest) * 100}%` }}
-                  />
+                <div className="relative min-h-0 flex-1 overflow-hidden">
+                  <motion.div className="absolute inset-0 origin-bottom" {...(m >= opening.first && m <= opening.last ? rises[m - opening.first] : NO_RISE)}>
+                    {/* A full-height bar slid down to its count, so a new tallest bar rescales the rest by transform. */}
+                    <div
+                      className={cn(
+                        "absolute inset-0 rounded-t-[3px] transition-[translate,background-color] duration-(--duration-slow) ease-out motion-reduce:transition-none",
+                        m === end ? "bg-(--chart-focus)" : "bg-(--chart-ink-1)",
+                      )}
+                      style={{ translate: `0 ${(1 - counts[i] / tallest) * 100}%` }}
+                    />
+                  </motion.div>
                 </div>
                 {events.length > 0 && (
                   <span className="flex h-2 shrink-0 justify-center">

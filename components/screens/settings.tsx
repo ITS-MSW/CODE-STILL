@@ -3,6 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/base/alert-dialog";
+import { BreathingMark } from "@/components/base/breathing-mark";
 import { Button } from "@/components/base/button";
 import { ContentSwap } from "@/components/base/content-swap";
 import { Checkbox } from "@/components/base/checkbox";
@@ -20,7 +21,6 @@ import {
   DownloadIcon,
   FingerprintIcon,
   GlobeIcon,
-  LoaderCircleIcon,
   LockIcon,
   PlusIcon,
   RotateCcwIcon,
@@ -874,7 +874,7 @@ export function Settings({
                       <span className="flex h-full items-center border-r bg-muted px-2.5 text-muted-foreground">meridian.app/</span>
                       <input aria-label="Workspace address" className="h-full min-w-0 flex-1 bg-transparent px-2.5 font-mono outline-none" onChange={(e) => set("slug", slugify(e.target.value))} value={values.slug} />
                       <span className="flex w-24 items-center justify-end gap-1 pr-2.5 text-xs max-sm:w-8">
-                        {slugCheck === "checking" && <LoaderCircleIcon className="size-3.5 animate-spin text-muted-foreground" variant="stroke" />}
+                        {slugCheck === "checking" && <BreathingMark className="text-muted-foreground" label="Checking" />}
                         {slugCheck === "free" && (
                           <span className="flex items-center gap-1 text-success">
                             <CheckIcon className="size-3.5" variant="stroke" /> <span className="max-sm:sr-only">Available</span>

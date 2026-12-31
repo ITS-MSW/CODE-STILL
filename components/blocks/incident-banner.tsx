@@ -89,7 +89,7 @@ export function IncidentBanner({ title, minutesAgo, affected, updates, className
               </div>
               <button
                 aria-expanded={mode === "open"}
-                className="flex items-center gap-1 text-muted-foreground text-xs transition-colors hover:text-foreground"
+                className="focus-ring flex h-6 items-center gap-1 rounded text-muted-foreground text-xs tabular-nums transition-colors hover:text-foreground"
                 onClick={() => (mode === "open" ? setMode("banner") : expand())}
                 type="button"
               >
@@ -98,7 +98,7 @@ export function IncidentBanner({ title, minutesAgo, affected, updates, className
               </button>
               <button
                 aria-label="Put the incident away"
-                className="rounded p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+                className="focus-ring -m-1 rounded p-1.5 text-muted-foreground transition-colors hover:text-foreground"
                 onClick={() => {
                   setSeen(updates.length);
                   setMode("pill");

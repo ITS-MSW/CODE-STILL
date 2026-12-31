@@ -106,7 +106,7 @@ export function EnvEditor({ defaultValue, onChange, className }: EnvEditorProps)
               <span className="flex items-center gap-2">
                 <ClipboardPasteIcon className="size-4 text-chart-1" />
                 <span>
-                  Pasted {incoming.length} variables: <span className="text-success">{added.length} new</span>,{" "}
+                  Pasted {incoming.length} {incoming.length === 1 ? "variable" : "variables"}: <span className="text-success">{added.length} new</span>,{" "}
                   <span className="text-warning">{changed.length} changed</span>, {incoming.length - added.length - changed.length} the same
                 </span>
               </span>
@@ -165,7 +165,7 @@ export function EnvEditor({ defaultValue, onChange, className }: EnvEditorProps)
                   {v.secret && !incomingChange && (
                     <button
                       aria-label={`Hold to show ${v.key}`}
-                      className={cn("shrink-0 rounded p-0.5 transition-colors", peek === v.key ? "text-foreground" : "text-muted-foreground hover:text-foreground")}
+                      className={cn("focus-ring -m-1 shrink-0 rounded p-1.5 transition-colors", peek === v.key ? "text-foreground" : "text-muted-foreground hover:text-foreground")}
                       onBlur={() => setPeek(null)}
                       onKeyDown={(event) => event.key === " " && setPeek(v.key)}
                       onKeyUp={() => setPeek(null)}
@@ -202,7 +202,7 @@ export function EnvEditor({ defaultValue, onChange, className }: EnvEditorProps)
                 })}
                 <button
                   aria-label={`Remove ${v.key}`}
-                  className="flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-destructive"
+                  className="focus-ring flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-destructive"
                   onClick={() => commit(vars.filter((x) => x.key !== v.key))}
                   type="button"
                 >

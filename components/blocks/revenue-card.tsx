@@ -29,14 +29,16 @@ export function RevenueCard({ title, points }: { title: string; points: RevenueP
   return (
     <section className="grid w-full gap-4 rounded-xl border bg-card p-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="grid gap-1">
-          <h3 className="text-muted-foreground text-sm">{title}</h3>
+        <div className="grid min-w-0 gap-1">
+          <h3 className="truncate text-muted-foreground text-sm" title={title}>
+            {title}
+          </h3>
           <div className="font-semibold text-2xl tabular-nums tracking-tight">
             <NumberTicker options={usd} value={last} />
           </div>
-          <StatHint tone={change >= 0 ? "positive" : "negative"}>
-            {change >= 0 ? "+" : ""}
-            {(change * 100).toFixed(1)}% over {shown.length} months
+          <StatHint className="tabular-nums" tone={change >= 0 ? "positive" : "negative"}>
+            {change >= 0 ? "+" : "−"}
+            {Math.abs(change * 100).toFixed(1)}% over {shown.length} {shown.length === 1 ? "month" : "months"}
           </StatHint>
         </div>
         <SegmentedControl aria-label="Range" onValueChange={(value) => value && setRange(value as Range)} value={range}>

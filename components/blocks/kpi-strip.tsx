@@ -1,5 +1,6 @@
 "use client";
 
+import type * as React from "react";
 import { NumberTicker } from "@/components/base/number-ticker";
 import { Stat, StatHint, StatLabel, StatValue } from "@/components/base/stat";
 import { AreaSparkline } from "@/components/charts/bklit/sparkline";
@@ -26,19 +27,23 @@ export function KpiStrip({ items, className }: { items: Kpi[]; className?: strin
     <div className={cn("@container w-full min-w-0", className)}>
       <div
         className={cn(
-          "grid grid-cols-2 overflow-hidden rounded-xl border bg-card @[40rem]:grid-cols-4 [&>*]:border-border",
+          "grid grid-cols-2 overflow-hidden rounded-xl border bg-card @[40rem]:grid-cols-[repeat(var(--kpi-cols),minmax(0,1fr))] [&>*]:border-border",
           "@max-[40rem]:[&>*:nth-child(even)]:border-l @max-[40rem]:[&>*:nth-child(n+3)]:border-t @[40rem]:[&>*+*]:border-l",
         )}
+        // Wide, the columns follow the count (up to four) so three figures never leave an empty quarter.
+        style={{ "--kpi-cols": Math.min(Math.max(items.length, 1), 4) } as React.CSSProperties}
       >
         {items.map((item) => (
           <Stat className="@container gap-3 p-4" key={item.label}>
-            <StatLabel>{item.label}</StatLabel>
+            <StatLabel title={item.label}>{item.label}</StatLabel>
             <div className="flex items-end justify-between gap-3">
               <div className="grid min-w-0 gap-1">
                 <StatValue>
                   <NumberTicker options={item.format} value={item.value} />
                 </StatValue>
-                <StatHint tone={item.tone}>{item.hint}</StatHint>
+                <StatHint className="tabular-nums" title={item.hint} tone={item.tone}>
+                  {item.hint}
+                </StatHint>
               </div>
               {item.trend && (
                 <div className="w-20 shrink-0 @max-[12rem]:hidden">

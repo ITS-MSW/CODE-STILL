@@ -444,16 +444,18 @@ export function SidebarEditor({ groups, items, initialLayout, workspace = "Merid
         {toast && (
           <motion.div
             animate={{ opacity: 1, y: 0 }}
-            className="absolute bottom-3 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md"
+            className="absolute bottom-3 left-1/2 z-40 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md"
             exit={{ opacity: 0, transition: { duration: duration.fast }, y: reduce ? 0 : 6 }}
             initial={reduce ? false : { opacity: 0, y: 6 }}
             key={toast.id}
             role="status"
             transition={{ duration: duration.base, ease: ease.out }}
           >
-            {toast.text}
+            <span className="min-w-0 truncate" title={toast.text}>
+              {toast.text}
+            </span>
             <button
-              className="focus-ring rounded-sm font-medium text-primary hover:underline"
+              className="focus-ring flex h-6 shrink-0 items-center rounded-sm font-medium text-primary hover:underline"
               onClick={() => {
                 setInstant(false);
                 change(toast.undo);

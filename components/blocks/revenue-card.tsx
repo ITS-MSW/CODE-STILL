@@ -26,6 +26,7 @@ export function RevenueCard({ title, points }: { title: string; points: RevenueP
   const first = shown[0]?.value ?? 0;
   const last = shown.at(-1)?.value ?? 0;
   const change = first ? (last - first) / first : 0;
+  const empty = shown.length === 0;
   return (
     <section className="grid w-full gap-4 rounded-xl border bg-card p-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
@@ -33,32 +34,35 @@ export function RevenueCard({ title, points }: { title: string; points: RevenueP
           <h3 className="truncate text-muted-foreground text-sm" title={title}>
             {title}
           </h3>
-          <div className="font-semibold text-2xl tabular-nums tracking-tight">
-            <NumberTicker options={usd} value={last} />
-          </div>
-          <StatHint className="tabular-nums" tone={change >= 0 ? "positive" : "negative"}>
+          <div className="font-semibold text-2xl tabular-nums tracking-tight">{empty ? <span className="text-muted-foreground">—</span> : <NumberTicker options={usd} value={last} />}</div>
+          <StatHint hidden={empty} className="tabular-nums" tone={change >= 0 ? "positive" : "negative"}>
             {change >= 0 ? "+" : "−"}
             {Math.abs(change * 100).toFixed(1)}% over {shown.length} {shown.length === 1 ? "month" : "months"}
           </StatHint>
         </div>
         <SegmentedControl aria-label="Range" onValueChange={(value) => value && setRange(value as Range)} value={range}>
-          <SegmentedControlItem size="sm" value="3m">
+          <SegmentedControlItem disabled={empty} size="sm" value="3m">
             3M
           </SegmentedControlItem>
-          <SegmentedControlItem size="sm" value="6m">
+          <SegmentedControlItem disabled={empty} size="sm" value="6m">
             6M
           </SegmentedControlItem>
-          <SegmentedControlItem size="sm" value="all">
+          <SegmentedControlItem disabled={empty} size="sm" value="all">
             All
           </SegmentedControlItem>
         </SegmentedControl>
       </header>
-      <AreaChart data={shown} key={range}>
-        <Grid horizontal />
-        <Area curve={curveMonotoneX} dataKey="value" fillOpacity={0.3} strokeWidth={2} />
-        <XAxis />
-        <ChartTooltip />
-      </AreaChart>
+      {empty ? (
+        // Same footprint as the chart, so a card that fills in later doesn't jump.
+        <div className="flex aspect-[2/1] w-full items-center justify-center rounded-lg border border-dashed text-muted-foreground text-xs">No data</div>
+      ) : (
+        <AreaChart data={shown} key={range}>
+          <Grid horizontal />
+          <Area curve={curveMonotoneX} dataKey="value" fillOpacity={0.3} strokeWidth={2} />
+          <XAxis />
+          <ChartTooltip />
+        </AreaChart>
+      )}
     </section>
   );
 }

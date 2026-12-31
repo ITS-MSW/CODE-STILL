@@ -382,7 +382,7 @@ export function ContractBuilder(props: ContractBuilderProps) {
                 </Button>
               </div>
               {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- bars show their month on hover; the markers are keyboard sliders */}
-              <div className="relative flex h-48 select-none items-end gap-px pt-10" onPointerLeave={() => setHover(null)} ref={track}>
+              <div className="@container relative flex h-48 select-none items-end gap-px pt-10" onPointerLeave={() => setHover(null)} ref={track}>
                 {bills.map((b, i) => (
                   <div
                     className="flex h-full min-w-0 flex-1 flex-col justify-end"
@@ -407,15 +407,17 @@ export function ContractBuilder(props: ContractBuilderProps) {
                   </div>
                 ))}
                 {live.map((r) => (
-                  <motion.div
-                    animate={{ left: `${(r.at / term) * 100}%` }}
+                  <div
                     aria-label={`Month ${r.seats} more seats start`}
                     aria-valuemax={term - 1}
                     aria-valuemin={1}
                     aria-valuenow={r.at}
                     aria-valuetext={month(r.at)}
-                    className={cn("focus-ring absolute inset-y-0 z-10 -ml-px w-0.5 touch-none rounded-full bg-foreground", sent ? "cursor-default" : "cursor-ew-resize")}
-                    initial={false}
+                    className={cn(
+                      "focus-ring absolute inset-y-0 left-0 z-10 -ml-px w-0.5 touch-none rounded-full bg-foreground transition-transform duration-(--duration-base) ease-out motion-reduce:transition-none",
+                      sent ? "cursor-default" : "cursor-ew-resize",
+                      drag === r.id && "transition-none",
+                    )}
                     key={r.id}
                     onKeyDown={(event) => {
                       if (sent) return;
@@ -438,8 +440,9 @@ export function ContractBuilder(props: ContractBuilderProps) {
                     onFocus={() => setPoked(r.id)}
                     onPointerUp={() => setDrag(null)}
                     role="slider"
+                    // Moved by transform along the track (cqw is the track's width); it follows the pointer without easing while dragged.
+                    style={{ transform: `translateX(${(r.at / term) * 100}cqw)` }}
                     tabIndex={0}
-                    transition={reduce || drag === r.id ? { duration: 0 } : spring.snappy}
                   >
                     <span className="absolute -top-0.5 left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-foreground py-0.5 pr-1 pl-2 font-medium text-2xs text-background">
                       +{r.seats} in {month(r.at)}
@@ -449,7 +452,7 @@ export function ContractBuilder(props: ContractBuilderProps) {
                         </button>
                       )}
                     </span>
-                  </motion.div>
+                  </div>
                 ))}
                 <AnimatePresence>
                   {hover !== null && (

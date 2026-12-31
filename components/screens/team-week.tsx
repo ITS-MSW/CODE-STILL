@@ -615,7 +615,7 @@ export function TeamWeek({ week, days, opens, closes, today, now, team, events: 
                         <span className="font-mono text-muted-foreground text-xs tabular-nums">{hoursOf(booked)}</span>
                       </span>
                       <span className="h-1.5 overflow-hidden rounded-full bg-muted">
-                        <motion.span animate={{ width: `${Math.min(100, share * 300)}%` }} className={cn("block h-full rounded-full", share > 0.25 ? "bg-warning" : "bg-primary/60")} initial={false} transition={{ duration: duration.base, ease: ease.out }} />
+                        <motion.span animate={{ x: `${(Math.min(1, Math.max(0, share * 3)) - 1) * 100}%` }} className={cn("block h-full rounded-full", share > 0.25 ? "bg-warning" : "bg-primary/60")} initial={false} transition={{ duration: reduce ? 0 : duration.base, ease: ease.out }} />
                       </span>
                       <span className="text-muted-foreground text-xs">
                         {mine.length} events{away.some((a) => a.person === name) ? `, away ${away.filter((a) => a.person === name).map((a) => days[a.day]).join(", ")}` : ""}

@@ -993,7 +993,7 @@ export function ContractRecord(props: ContractRecordProps) {
                   )}
                 </Card>
 
-                <Card className="@2xl:col-span-2" label="Term" meta={`${termMonths} months`}>
+                <Card className="@2xl:col-span-2" label="Term" meta={`${termMonths} ${termMonths === 1 ? "month" : "months"}`}>
                   <div className="relative mt-1 h-1.5 rounded-full bg-(--chart-ink-3)">
                     <motion.div
                       animate={{ scaleX: 1 }}
@@ -1673,7 +1673,7 @@ export function ContractRecord(props: ContractRecordProps) {
             <span className="truncate">{toast.text}</span>
             {toast.undo && (
               <button
-                className="shrink-0 font-medium text-primary hover:underline"
+                className="focus-ring shrink-0 rounded font-medium text-primary hover:underline"
                 onClick={() => {
                   toast.undo?.();
                   setToast(null);
@@ -1684,7 +1684,7 @@ export function ContractRecord(props: ContractRecordProps) {
                 Undo
               </button>
             )}
-            <button aria-label="Dismiss" className="shrink-0 text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
+            <button aria-label="Dismiss" className="focus-ring -m-1 shrink-0 rounded-full p-1 text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
               <XIcon className="size-3" variant="stroke" />
             </button>
           </motion.div>

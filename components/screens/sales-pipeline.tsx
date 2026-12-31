@@ -862,11 +862,11 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
           >
             {toast.text}
             {toast.undo && (
-              <button className="flex items-center gap-1.5 font-medium text-primary hover:underline" onClick={undo} type="button">
+              <button className="focus-ring flex items-center gap-1.5 rounded font-medium text-primary hover:underline" onClick={undo} type="button">
                 Undo <Kbd>⌘Z</Kbd>
               </button>
             )}
-            <button aria-label="Dismiss" className="text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
+            <button aria-label="Dismiss" className="focus-ring -m-1 rounded-full p-1 text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
               <XIcon className="size-3" variant="stroke" />
             </button>
           </motion.div>
@@ -1146,7 +1146,7 @@ function CardBody({ deal: d, money, q, today }: { deal: Deal; money: (n: number)
           </span>
         )}
         {isOpen(d) && (
-          <span className={cn("ml-auto flex shrink-0 items-center gap-1 font-mono text-2xs tabular-nums", stale ? "text-warning-foreground" : "text-muted-foreground")} title={`${days} days in this stage`}>
+          <span className={cn("ml-auto flex shrink-0 items-center gap-1 font-mono text-2xs tabular-nums", stale ? "text-warning-foreground" : "text-muted-foreground")} title={`${days} ${days === 1 ? "day" : "days"} in this stage`}>
             {stale && <span aria-hidden className="size-1.5 rounded-full bg-warning" />}
             {days}d
           </span>

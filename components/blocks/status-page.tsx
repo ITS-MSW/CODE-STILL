@@ -23,6 +23,15 @@ export interface StatusPageProps {
 const word = { down: "Down", slow: "Slow", up: "Working" } as const;
 const dot = { down: "bg-destructive", slow: "bg-warning", up: "bg-success" } as const;
 
+/** Where an arrow, Home or End lands in a row of `count` radios, wrapping at the ends; null for any other key. */
+function radioStep(key: string, from: number, count: number) {
+  if (key === "ArrowRight" || key === "ArrowDown") return (from + 1) % count;
+  if (key === "ArrowLeft" || key === "ArrowUp") return (from - 1 + count) % count;
+  if (key === "Home") return 0;
+  if (key === "End") return count - 1;
+  return null;
+}
+
 /**
  * A status page that answers "does this affect me?" first. Pick your
  * place and the headline speaks for it alone, the services you rely on
@@ -56,7 +65,7 @@ export function StatusPage({ company, places, services, className }: StatusPageP
       </div>
 
       <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Your location">
-        {[null, ...places].map((p) => (
+        {[null, ...places].map((p, i, all) => (
           <button
             aria-checked={place === p}
             className={cn(
@@ -65,7 +74,17 @@ export function StatusPage({ company, places, services, className }: StatusPageP
             )}
             key={p ?? "all"}
             onClick={() => setPlace(p)}
+            onKeyDown={(event) => {
+              // A radio group moves the pick with the arrows; Tab enters and leaves on the picked chip.
+              const to = radioStep(event.key, i, all.length);
+              if (to === null) return;
+              event.preventDefault();
+              setPlace(all[to] ?? null);
+              const chips = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+              chips?.[to]?.focus();
+            }}
             role="radio"
+            tabIndex={place === p ? 0 : -1}
             type="button"
           >
             {p ?? "Everywhere"}

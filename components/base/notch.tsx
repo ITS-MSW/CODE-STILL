@@ -2,8 +2,8 @@
 
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import * as React from "react";
+import { BreathingMark } from "@/components/base/breathing-mark";
 import { CheckIcon, CircleAlertIcon, SparklesIcon, XIcon } from "@/components/base/icons";
-import { Spinner } from "@/components/base/spinner";
 import { cn } from "@/lib/utils";
 
 /*
@@ -15,6 +15,8 @@ import { cn } from "@/lib/utils";
  * say it, and folds back when it's done. Nothing pops up in the corners.
  *
  * Motion rule: it only moves when something changes, then it is still.
+ * It grows and folds without overshoot. Work in progress breathes the ‖,
+ * and a progress bar is cut where it has got to.
  */
 
 export type NotchKind = "message" | "error" | "progress" | "saving" | "agent";
@@ -114,9 +116,32 @@ const glyph = (item: NotchItem) => {
   if (item.done) return <CheckIcon className="size-3.5 text-success" variant="stroke" />;
   if (item.kind === "error") return <CircleAlertIcon className="size-3.5 text-destructive" />;
   if (item.kind === "agent") return <SparklesIcon className="size-3.5 text-chart-5" />;
-  if (item.kind === "saving" || item.kind === "progress") return <Spinner className="size-3.5" />;
+  if (item.kind === "saving" || item.kind === "progress") return <BreathingMark />;
   return <span className="size-1.5 rounded-full bg-background/70" />;
 };
+
+/** The body growing and folding: the same response as before, with no overshoot. */
+const GROW = { bounce: 0, duration: 0.5, type: "spring" } as const;
+
+/**
+ * A progress run inside the notch: done and left are two strips with the
+ * cut between them, slid into place by one transform, never resized.
+ */
+function NotchRun({ value }: { value: number }) {
+  const v = Math.min(1, Math.max(0, value));
+  return (
+    <span className="relative mt-1 h-0.5 overflow-hidden">
+      <span
+        aria-hidden
+        className="absolute inset-y-0 left-0 flex w-[calc(200%+2*var(--cut))] gap-[calc(2*var(--cut))] transition-[translate] duration-(--duration-base) ease-out motion-reduce:transition-none"
+        style={{ translate: `calc(${v} * (50% - 3 * var(--cut)) - 50% + var(--cut)) 0` }}
+      >
+        <span className="h-full flex-1 rounded-full bg-background" />
+        <span className="h-full flex-1 rounded-full bg-background/20" />
+      </span>
+    </span>
+  );
+}
 
 /** How far the shoulders flare out into the top edge, in px. */
 const SHOULDER = 10;
@@ -183,7 +208,7 @@ export function Notch({
     const observer = new ResizeObserver(([entry]) => {
       const box = entry?.borderBoxSize[0];
       if (!box) return;
-      const t = reduce ? { duration: 0 } : { bounce: 0.16, duration: 0.5, type: "spring" as const };
+      const t = reduce ? { duration: 0 } : GROW;
       animate(w, Math.max(REST.w, box.inlineSize), t);
       animate(h, Math.max(REST.h, box.blockSize), t);
     });
@@ -273,11 +298,7 @@ export function Notch({
                             </motion.span>
                           </AnimatePresence>
                         )}
-                        {item.kind === "progress" && item.progress !== undefined && !item.done && (
-                          <span className="mt-1 h-0.5 overflow-hidden rounded-full bg-background/20">
-                            <span className="block h-full origin-left rounded-full bg-background transition-transform duration-(--duration-base)" style={{ transform: `scaleX(${item.progress})` }} />
-                          </span>
-                        )}
+                        {item.kind === "progress" && item.progress !== undefined && !item.done && <NotchRun value={item.progress} />}
                       </span>
                       {item.action && (
                         <button

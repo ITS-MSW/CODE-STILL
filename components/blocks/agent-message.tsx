@@ -248,7 +248,7 @@ function Words({ text, at }: { text: string; at: number }) {
   });
 }
 
-function Runs({ segs, live, renderRef }: { segs: Seg[]; live: boolean; renderRef?: (ref: AgentRefToken) => React.ReactNode }) {
+function Runs({ segs: raw, live, renderRef }: { segs: Seg[]; live: boolean; renderRef?: (ref: AgentRefToken) => React.ReactNode }) {
   const node = (s: Seg) => {
     if (s.t === "text") return <React.Fragment key={s.at}>{live ? <Words at={s.at} text={s.text} /> : s.text}</React.Fragment>;
     if (s.t === "code")
@@ -257,12 +257,25 @@ function Runs({ segs, live, renderRef }: { segs: Seg[]; live: boolean; renderRef
           {s.text}
         </code>
       );
+    // Punctuation right after a record stays on its line, never starting the next one.
+    const next = glued.get(s.at);
     return (
-      <span className={cn(live && "animate-enter")} key={s.at}>
+      <span className={cn("whitespace-nowrap", live && "animate-enter")} key={s.at}>
         {renderRef ? renderRef(s.ref) : <AgentRef {...s.ref} />}
+        {next}
       </span>
     );
   };
+  const glued = new Map<number, string>();
+  const segs = raw.flatMap((s, k): Seg[] => {
+    const prev = raw[k - 1];
+    if (s.t !== "text" || prev?.t !== "ref" || prev.bold !== s.bold) return [s];
+    const m = /^[,.;:!?)\]]+/.exec(s.text);
+    if (!m) return [s];
+    glued.set(prev.at, m[0]);
+    const rest = s.text.slice(m[0].length);
+    return rest ? [{ ...s, at: s.at + m[0].length, text: rest }] : [];
+  });
   // Neighbouring bold runs share one <strong>, so a ref inside bold stays bold.
   const out: React.ReactNode[] = [];
   let i = 0;

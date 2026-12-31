@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion, useInView, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Button } from "@/components/base/button";
 import { ChevronRightIcon, RotateCcwIcon, SquareIcon } from "@/components/base/icons";
@@ -14,37 +14,9 @@ import type { AgentThinkingPart } from "@/lib/agent";
 import { caesura, useBeat } from "@/lib/caesura";
 import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { BreathingMark } from "@/components/base/breathing-mark";
 
-/** One slow breath of the ‖, in seconds: long enough to read as calm, not as loading. */
-const BREATH = 2.4;
-/** How far each stroke drifts out at the top of a breath, in px. */
-const DRIFT = 1.25;
-
-/**
- * The ‖ that says "working" without a spinner: two short strokes whose gap
- * opens and closes slowly while `breathing`. When it stops they come to
- * rest together, with the settle curve. Pauses while off screen; with
- * reduced motion it breathes in opacity only.
- */
-export function BreathingMark({ breathing, className }: { breathing: boolean; className?: string }) {
-  const reduce = useReducedMotion();
-  const box = React.useRef<HTMLSpanElement>(null);
-  const seen = useInView(box);
-  const live = breathing && seen;
-  const loop = { duration: BREATH, ease: ease.inOut, repeat: Infinity };
-  const stroke = (side: -1 | 1) =>
-    live
-      ? reduce
-        ? { animate: { opacity: [1, 0.45, 1], x: 0 }, transition: loop }
-        : { animate: { opacity: 1, x: [0, side * DRIFT, 0] }, transition: loop }
-      : { animate: { opacity: 1, x: 0 }, transition: reduce ? { duration: 0 } : caesura.settle };
-  return (
-    <span aria-hidden className={cn("inline-flex size-3.5 shrink-0 items-center justify-center gap-0.5", className)} ref={box}>
-      <motion.span className="h-2.5 w-0.5 rounded-full bg-current" initial={false} {...stroke(-1)} />
-      <motion.span className="h-2.5 w-0.5 rounded-full bg-current" initial={false} {...stroke(1)} />
-    </span>
-  );
-}
+export { BreathingMark };
 
 /** The sentence being written now, with where it starts, so a new one can swap in. */
 function latestThought(text: string): { at: number; text: string } | null {

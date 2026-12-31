@@ -739,7 +739,7 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
 
       <footer className="hidden items-center gap-3 border-t px-4 py-1.5 text-2xs text-muted-foreground md:flex">
         <span className="tabular-nums">
-          {shown.length} of {deals.length} deals
+          {shown.length} of {deals.length} {deals.length === 1 ? "deal" : "deals"}
         </span>
         <span className="ml-auto flex items-center gap-1">
           <Kbd>/</Kbd> search <Kbd>N</Kbd> new <Kbd>V</Kbd> view <Kbd>J</Kbd>
@@ -1018,7 +1018,7 @@ function WonAsk({ deal, money, today, onPick, onLater }: { deal: Deal; money: (n
         <div className="min-w-0">
           <p className="truncate font-medium text-sm">{deal.company} signed</p>
           <p className="text-muted-foreground text-xs tabular-nums">
-            {money(deal.monthly)}/mo · {deal.seats} seats · {deal.location}
+            {money(deal.monthly)}/mo · {deal.seats} {deal.seats === 1 ? "seat" : "seats"} · {deal.location}
           </p>
         </div>
       </div>
@@ -1362,7 +1362,7 @@ function DealPanel({ deal: d, staff, locations, tours, today, currency, money, o
             <StageStepper onChange={(label) => onMove(OPEN_STAGES.find((s) => s.label === label)?.id ?? d.stage)} stages={OPEN_STAGES.map((s) => s.label)} value={stage.label} />
             <div className="flex items-center justify-between text-xs">
               <span className="text-muted-foreground tabular-nums">
-                {daysBetween(d.since, today)} days in {stage.label.toLowerCase()}
+                {daysBetween(d.since, today)} {daysBetween(d.since, today) === 1 ? "day" : "days"} in {stage.label.toLowerCase()}
               </span>
               {d.stage !== "won" && (
                 <button className="focus-ring rounded text-muted-foreground hover:text-destructive" onClick={() => onMove("lost")} type="button">
@@ -1714,7 +1714,7 @@ function DealTable({ rows, sort, onSort, active, onOpen, money, q, today }: { ro
           <tfoot>
             <tr className="text-muted-foreground text-xs">
               <td />
-              <td className="py-2 pr-5">{rows.length} deals</td>
+              <td className="py-2 pr-5">{rows.length} {rows.length === 1 ? "deal" : "deals"}</td>
               <td />
               <td className="py-2 pr-5 text-right font-medium text-foreground tabular-nums">{money(rows.filter((d) => d.stage !== "lost").reduce((n, d) => n + d.monthly, 0))}</td>
               <td className="py-2 pr-5 text-right tabular-nums">{money(rows.reduce((n, d) => n + d.monthly * STAGE[d.stage].p, 0))}</td>

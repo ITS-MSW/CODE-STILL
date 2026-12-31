@@ -499,7 +499,7 @@ export function ContractRecord(props: ContractRecordProps) {
         <dd className="text-right">{money.format(perMonth + seatDelta * seatPrice)}</dd>
         <dt className="text-muted-foreground">Period</dt>
         <dd className="text-right">
-          {period.left} of {period.total} days
+          {period.left} of {period.total} {period.total === 1 ? "day" : "days"}
         </dd>
       </dl>
       <Button disabled={seatDelta === 0} onClick={saveSeats} size="sm">
@@ -1628,7 +1628,7 @@ export function ContractRecord(props: ContractRecordProps) {
                 today={today}
                 value={endDraft.date}
               />
-              {noticeDays > 0 && <span className="text-muted-foreground text-xs tabular-nums">{noticeDays} days notice · earliest {shortDate(earliestEnd)}</span>}
+              {noticeDays > 0 && <span className="text-muted-foreground text-xs tabular-nums">{noticeDays} {noticeDays === 1 ? "day" : "days"} notice · earliest {shortDate(earliestEnd)}</span>}
             </div>
             <div className="flex flex-col gap-1.5">
               <span className="text-muted-foreground text-xs" id="contract-end-reason">

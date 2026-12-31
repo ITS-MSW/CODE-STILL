@@ -952,7 +952,7 @@ function Replay({
                       <span className="truncate font-medium">{titleOf(n.id)}</span>
                     </span>
                     <span className={cn("truncate pl-7 text-xs", noteOf.has(n.id) && !traffic ? "text-foreground/80" : "text-muted-foreground")}>
-                      {traffic ? `${hits(n.id)} of ${real.length} runs` : (noteOf.get(n.id) ?? KIND[n.kind])}
+                      {traffic ? `${hits(n.id)} of ${real.length} ${real.length === 1 ? "run" : "runs"}` : (noteOf.get(n.id) ?? KIND[n.kind])}
                     </span>
                   </button>
                 );
@@ -1060,7 +1060,7 @@ function Replay({
                           {r.test && <span className="rounded-full bg-primary/10 px-1.5 text-2xs text-primary">Test</span>}
                         </span>
                         <span className="flex items-center gap-1.5 text-muted-foreground text-xs">
-                          <StatusDot tone={OUTCOME[r.outcome].tone} /> {OUTCOME[r.outcome].label} · {r.at} · {r.path.length} steps
+                          <StatusDot tone={OUTCOME[r.outcome].tone} /> {OUTCOME[r.outcome].label} · {r.at} · {r.path.length} {r.path.length === 1 ? "step" : "steps"}
                         </span>
                       </button>
                     </motion.li>

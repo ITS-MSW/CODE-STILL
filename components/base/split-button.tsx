@@ -1,9 +1,11 @@
 "use client";
 
+import { useReducedMotion } from "motion/react";
 import * as React from "react";
 import { buttonVariants } from "@/components/base/button";
 import { CheckIcon, ChevronDownIcon } from "@/components/base/icons";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/base/menu";
+import { caesura } from "@/lib/caesura";
 import { cn } from "@/lib/utils";
 
 export interface SplitAction {
@@ -25,13 +27,22 @@ export interface SplitButtonProps {
 
 type Phase = "idle" | "running" | "done";
 
+const [x1, y1, x2, y2] = caesura.settle.ease;
+/** Done: the fill completes, holds for one beat, then fades on the settle curve. */
+const LANDED = `scale var(--duration-base) var(--ease-out), opacity ${caesura.settle.duration}s cubic-bezier(${x1}, ${y1}, ${x2}, ${y2}) calc(var(--duration-base) + var(--duration-beat))`;
+/** Back at rest the empty fill snaps home unseen; only its opacity eases back. */
+const RESTING = "opacity var(--duration-fast) var(--ease-out)";
+/** Reduced motion: the fill jumps, the beat still holds, then it fades. */
+const LANDED_STILL = "opacity var(--duration-fast) linear var(--duration-beat)";
+
 /**
  * A main action with related ones in a menu beside it.
  *
  * Whichever action runs, the main button says what is happening and fills
  * from left to right while it works, easing toward the end until the
- * action finishes, then completing with a check. Nothing jumps to a
- * spinner, and the button keeps its width.
+ * action finishes, then completing with a check. The full fill holds for
+ * one beat before it fades. Nothing jumps to a spinner, and the button
+ * keeps its width.
  */
 const DONE = "Done";
 
@@ -40,6 +51,7 @@ export function SplitButton({ actions, expectedMs = 1600, variant = "default", c
   const [phase, setPhase] = React.useState<Phase>("idle");
   const [current, setCurrent] = React.useState<SplitAction>(main);
   const [fill, setFill] = React.useState(0);
+  const reduce = useReducedMotion();
 
   const start = async (action: SplitAction) => {
     if (phase === "running") return;
@@ -77,16 +89,22 @@ export function SplitButton({ actions, expectedMs = 1600, variant = "default", c
         <span
           aria-hidden
           className={cn(
-            "pointer-events-none absolute inset-0 origin-left motion-reduce:transition-none",
+            "pointer-events-none absolute inset-0 origin-left",
             solid ? "bg-primary-foreground/18" : "bg-primary/10",
-            phase === "done" && "opacity-0 transition-opacity delay-700 duration-(--duration-slow)",
           )}
           style={{
+            opacity: phase === "done" ? 0 : 1,
             scale: `${fill} 1`,
             transition:
               phase === "running"
-                ? `scale ${expectedMs}ms cubic-bezier(0.1, 0.6, 0.3, 1)`
-                : "scale var(--duration-base) var(--ease-out)",
+                ? reduce
+                  ? "none"
+                  : `scale ${expectedMs}ms cubic-bezier(0.1, 0.6, 0.3, 1)`
+                : phase === "done"
+                  ? reduce
+                    ? LANDED_STILL
+                    : LANDED
+                  : RESTING,
           }}
         />
         {/* Every label this run can show sits in one cell, so the button keeps the widest width instead of jumping. */}

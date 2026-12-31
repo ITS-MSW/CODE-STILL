@@ -76,11 +76,11 @@ export function UploadQueue({ items, onReorder, onAdd, onRetry, onRemove, accept
         )}
       </div>
       {item.status === "failed" && (
-        <button aria-label={`Retry ${item.name}`} className="focus-ring rounded-sm p-1 text-muted-foreground hover:text-foreground" onClick={() => onRetry(item.id)} type="button">
+        <button aria-label={`Retry ${item.name}`} className="focus-ring flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors duration-(--duration-fast) hover:bg-accent hover:text-foreground" onClick={() => onRetry(item.id)} type="button">
           <RotateCcwIcon className="size-3.5" variant="stroke" />
         </button>
       )}
-      <button aria-label={`Remove ${item.name}`} className="focus-ring rounded-sm p-1 text-muted-foreground hover:text-foreground" onClick={() => onRemove(item.id)} type="button">
+      <button aria-label={`Remove ${item.name}`} className="focus-ring flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors duration-(--duration-fast) hover:bg-accent hover:text-foreground" onClick={() => onRemove(item.id)} type="button">
         <XIcon className="size-3.5" variant="stroke" />
       </button>
     </div>
@@ -102,7 +102,7 @@ export function UploadQueue({ items, onReorder, onAdd, onRetry, onRemove, accept
                 onClick={choose}
                 type="button"
               >
-                <CloudUploadIcon className={cn("size-5 transition-transform duration-(--duration-base)", over ? "-translate-y-0.5 text-primary" : "text-muted-foreground")} />
+                <CloudUploadIcon className={cn("size-5 transition-transform duration-(--duration-base) motion-reduce:translate-y-0 motion-reduce:transition-none", over ? "-translate-y-0.5 text-primary" : "text-muted-foreground")} />
                 <span className="font-medium text-sm">{over ? "Drop to add to the queue" : "Drop files or click to choose"}</span>
                 {hint && <span className="text-muted-foreground text-xs">{hint}</span>}
               </button>
@@ -144,7 +144,7 @@ export function UploadQueue({ items, onReorder, onAdd, onRetry, onRemove, accept
         <div className="flex flex-col">
           <button
             aria-expanded={open}
-            className="focus-ring group relative mx-2 mt-1 flex items-center gap-2 rounded-md border bg-card px-2.5 py-1.5 text-start text-sm shadow-xs"
+            className="focus-ring group relative mx-2 mt-1 flex cursor-pointer items-center gap-2 rounded-md border bg-card px-2.5 py-1.5 text-start text-sm shadow-xs transition-colors duration-(--duration-fast) hover:border-border-strong"
             onClick={() => setOpen((o) => !o)}
             type="button"
           >
@@ -156,7 +156,7 @@ export function UploadQueue({ items, onReorder, onAdd, onRetry, onRemove, accept
               </>
             )}
             <CheckIcon className="size-3.5 text-success-foreground" variant="stroke" />
-            <span className="flex-1">
+            <span className="flex-1 tabular-nums">
               {done.length} uploaded
             </span>
             <span className="text-muted-foreground text-xs">{open ? "Hide" : "Show"}</span>

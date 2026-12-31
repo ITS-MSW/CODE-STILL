@@ -8,6 +8,7 @@ export default function GaugeChartPreview() {
       <Gauge
         activeFill="var(--chart-focus)"
         centerValue={0.86}
+        cut
         defaultLabel="Desk occupancy"
         formatOptions={{ maximumFractionDigits: 0, style: "percent" }}
         inactiveFill="var(--chart-ink-3)"

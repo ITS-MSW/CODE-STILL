@@ -6,9 +6,12 @@ import {
   type MotionValue,
   m,
   type Transition,
+  useMotionValueEvent,
   useReducedMotion,
 } from "motion/react";
-import { type ReactNode, useId, useMemo, useRef } from "react";
+import { type ReactNode, useId, useMemo, useRef, useState } from "react";
+import { settleCss } from "@/components/charts/caesura-shapes";
+import { useBeat } from "@/lib/caesura";
 import { cn } from "@/lib/utils";
 import { ParentSize } from "./chart-parent-size";
 import {
@@ -180,6 +183,13 @@ export interface GaugeProps {
   enterStaggerScale?: number;
   /** Studio-only: static paths while scrubbing geometry controls */
   geometryScrubbing?: boolean;
+  /**
+   * Notches only — the Caesura cut: once a reading has drawn and held its
+   * beat, the notch just past the value is cut out of the track, so the
+   * value reads as a pause in it. A new value closes the cut, draws, holds
+   * and opens it again. Default: false
+   */
+  cut?: boolean;
 }
 
 interface GaugeInnerProps extends Omit<GaugeProps, "className" | "minWidth"> {
@@ -207,6 +217,7 @@ function GaugeNotchSvg({
   underlay,
   extraDefs,
   activeFilterId,
+  cutIndex,
 }: {
   notches: ComputedNotch[];
   width: number;
@@ -232,6 +243,8 @@ function GaugeNotchSvg({
   extraDefs?: ReactNode;
   /** Filter (e.g. glow) applied to the lit notches */
   activeFilterId?: string;
+  /** The notch cut out of the track at the value (`cut`), or null. */
+  cutIndex?: number | null;
 }) {
   const activeRefs = useRef<(SVGPathElement | null)[]>([]);
   const litAt = (progress: number, index: number) =>
@@ -292,6 +305,14 @@ function GaugeNotchSvg({
             fill={resolveBgFill(notch.index)}
             fillOpacity={resolvedInactiveFillOpacity}
             key={`bg-${notch.index}`}
+            style={
+              cutIndex === undefined
+                ? undefined
+                : {
+                    opacity: notch.index === cutIndex ? 0 : 1,
+                    transition: settleCss("opacity"),
+                  }
+            }
           />
         ))}
       </m.g>
@@ -403,6 +424,36 @@ function useGaugeMotion({
     instant,
   });
   return { fillProgress, valueProgress, trackEnter: !instant };
+}
+
+/**
+ * Where the Caesura cut sits on a notch track: the first notch past the
+ * value, once the fill has reached it and held one beat. `undefined` when
+ * the cut is off, `null` while a reading draws or when there is no notch
+ * left to cut (a full gauge).
+ */
+function useValueCut(
+  enabled: boolean,
+  progress: MotionValue<number>,
+  target: number,
+  total: number
+): number | null | undefined {
+  const [reached, setReached] = useState<number | null>(() =>
+    Math.abs(progress.get() - target) < 0.01 ? target : null
+  );
+  useMotionValueEvent(progress, "change", (v) => {
+    if (Math.abs(v - target) < 0.01) {
+      setReached(target);
+    }
+  });
+  const phase = useBeat(enabled && reached !== target);
+  if (!enabled) {
+    return undefined;
+  }
+  if (target >= total || (phase !== "settled" && phase !== "idle")) {
+    return null;
+  }
+  return target;
 }
 
 type ArcLayout = ReturnType<typeof computeArcLayout>;
@@ -696,6 +747,7 @@ function GaugeArcInner(props: GaugeInnerProps) {
     dots,
     glow,
     centerDisc,
+    cut = false,
   } = props;
 
   const fillState = useGaugeFillState(props);
@@ -742,6 +794,12 @@ function GaugeArcInner(props: GaugeInnerProps) {
     enterStaggerScale,
     geometryScrubbing,
   });
+  const cutIndex = useValueCut(
+    cut && arcStyle === "notches",
+    motion.fillProgress,
+    activeNotches,
+    totalNotches
+  );
   const totalAngle = endAngle - startAngle;
   const availableAngle = totalAngle * (1 - spacing / 100);
   const notchAngle = totalNotches > 0 ? availableAngle / totalNotches : 0;
@@ -913,6 +971,7 @@ function GaugeArcInner(props: GaugeInnerProps) {
       <GaugeNotchSvg
         activeFilterId={activeFilterId}
         cornerDepth={notchLength}
+        cutIndex={cutIndex}
         defsChildren={fillState.defsChildren}
         extraDefs={extraDefs}
         fillProgress={motion.fillProgress}
@@ -996,6 +1055,12 @@ function GaugeLinearInner(props: GaugeInnerProps) {
     enterStaggerScale,
     geometryScrubbing,
   });
+  const cutIndex = useValueCut(
+    props.cut ?? false,
+    motion.fillProgress,
+    activeNotches,
+    totalNotches
+  );
   const availableWidth = width * (1 - spacing / 100);
   const slotWidth = totalNotches > 0 ? availableWidth / totalNotches : 0;
   const gapDen = totalNotches - 1 > 0 ? totalNotches - 1 : 1;
@@ -1115,6 +1180,7 @@ function GaugeLinearInner(props: GaugeInnerProps) {
     <div className="relative w-full" style={{ height, width }}>
       <GaugeNotchSvg
         cornerDepth={cornerVerticalDepth}
+        cutIndex={cutIndex}
         defsChildren={fillState.defsChildren}
         fillProgress={motion.fillProgress}
         geometryScrubbing={geometryScrubbing}

@@ -50,8 +50,19 @@ export function TagInput({
   const [refused, setRefused] = React.useState(0);
   const [announcement, setAnnouncement] = React.useState("");
   const inputRef = React.useRef<HTMLInputElement>(null);
+  const fieldRef = React.useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
   const full = max !== undefined && tags.length >= max;
+
+  /* Replays the nudge in place: re-keying the field would remount the input and drop focus. */
+  const refuse = () => {
+    setRefused((n) => n + 1);
+    const field = fieldRef.current;
+    if (!field) return;
+    field.style.animation = "none";
+    field.getBoundingClientRect();
+    field.style.animation = "";
+  };
 
   const add = (text: string) => {
     const entries = text
@@ -70,7 +81,7 @@ export function TagInput({
       if (validate?.(entry)) bad += 1;
     }
     if (added === 0) {
-      setRefused((n) => n + 1);
+      refuse();
       return;
     }
     setTags(next);
@@ -94,7 +105,7 @@ export function TagInput({
     if (event.key === "Enter" || event.key === ",") {
       if (!draft.trim()) return;
       event.preventDefault();
-      if (full) setRefused((n) => n + 1);
+      if (full) refuse();
       else add(draft);
       return;
     }
@@ -125,10 +136,10 @@ export function TagInput({
           "field-control flex min-h-7 w-full cursor-text flex-wrap items-center gap-1 px-1 py-1",
           refused > 0 && "animate-nudge motion-reduce:animate-none",
         )}
-        key={refused}
         onClick={(event) => {
           if (event.target === event.currentTarget) inputRef.current?.focus();
         }}
+        ref={fieldRef}
       >
         <ul className="contents" aria-label={ariaLabel ? `${ariaLabel}, added` : "Added"}>
           <AnimatePresence initial={false} mode="popLayout">
@@ -145,7 +156,7 @@ export function TagInput({
                       : "border-border bg-secondary text-secondary-foreground",
                     last && marked && "ring-2 ring-ring/40",
                   )}
-                  exit={{ opacity: 0, scale: 0.9 }}
+                  exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.9 }}
                   initial={reduce ? false : { opacity: 0, scale: 0.9 }}
                   key={tag}
                   layout={!reduce}

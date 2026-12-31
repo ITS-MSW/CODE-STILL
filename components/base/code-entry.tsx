@@ -2,11 +2,15 @@
 
 import { OTPInput, OTPInputGroup, OTPInputSeparator, OTPInputSlot } from "@ui-sdk/react/otp-input";
 import * as React from "react";
+import { BreathingMark } from "@/components/base/breathing-mark";
 import { CheckIcon, MinusIcon } from "@/components/base/icons";
-import { Spinner } from "@/components/base/spinner";
+import { caesura, useBeat } from "@/lib/caesura";
 import { cn } from "@/lib/utils";
 
 type Status = "idle" | "checking" | "wrong" | "right";
+
+/** The gap between slots as the green runs across, in ms. */
+const STAGGER_MS = 45;
 
 export interface CodeEntryProps {
   /** Checks a full code. Resolve true to accept it. */
@@ -24,8 +28,10 @@ export interface CodeEntryProps {
  * A one-time code, checked as soon as the last slot fills.
  *
  * A pasted code lands digit by digit, left to right, so it reads as
- * arriving rather than appearing. A wrong code shakes and clears; a right
- * one turns the slots green from left to right.
+ * arriving rather than appearing. While it's checked the ‖ breathes. A
+ * wrong code shakes and clears; a right one turns the slots green from
+ * left to right, holds for one beat, then settles back to quiet ink in
+ * the same order, leaving the check.
  */
 export function CodeEntry({
   onVerify,
@@ -41,6 +47,9 @@ export function CodeEntry({
   const [pasted, setPasted] = React.useState(0);
   const [wait, setWait] = React.useState(0);
   const half = length / 2;
+  // A right code holds its green for one beat once the run has reached the last slot, then settles.
+  const settled = useBeat(status !== "right", caesura.beatMs + (length - 1) * STAGGER_MS + 200) === "settled";
+  const green = status === "right" && !settled;
 
   React.useEffect(() => {
     if (wait <= 0) return;
@@ -64,22 +73,22 @@ export function CodeEntry({
     <OTPInputSlot
       className={cn(
         "relative flex size-10 items-center justify-center rounded-md border bg-background font-medium text-lg tabular-nums shadow-xs",
-        "transition-[border-color,background-color,box-shadow] duration-(--duration-base)",
-        "data-active:border-ring data-active:ring-3 data-active:ring-ring/22",
+        "transition-[border-color,background-color,color] duration-(--duration-base)",
+        "data-active:border-ring",
         "data-fake-caret:after:absolute data-fake-caret:after:h-5 data-fake-caret:after:w-px data-fake-caret:after:animate-caret-blink data-fake-caret:after:bg-foreground",
         status === "wrong" && "border-destructive/50 bg-destructive/6",
-        status === "right" && "border-success/50 bg-success/8 text-success-foreground",
+        green && "border-success/50 bg-success/8 text-success-foreground",
       )}
       index={index}
       key={index}
-      // The green runs left to right when the code is accepted.
-      style={{ transitionDelay: status === "right" ? `${index * 45}ms` : "0ms" }}
+      // The green runs left to right when the code is accepted, and settles in the same order.
+      style={{ transitionDelay: status === "right" ? `${index * STAGGER_MS}ms` : "0ms" }}
     >
       {code[index] ? (
         <span
           className={cn(pasted > 0 && "animate-drop motion-reduce:animate-none")}
           key={`${pasted}-${index}-${code[index]}`}
-          style={{ animationDelay: `${index * 45}ms` }}
+          style={{ animationDelay: `${index * STAGGER_MS}ms` }}
         >
           {code[index]}
         </span>
@@ -115,7 +124,7 @@ export function CodeEntry({
       <p aria-live="polite" className="flex h-5 items-center gap-1.5 text-muted-foreground text-xs">
         {status === "checking" && (
           <>
-            <Spinner className="size-3.5" label="Checking" /> Checking the code
+            <BreathingMark /> Checking the code
           </>
         )}
         {status === "wrong" && <span className="text-destructive-foreground">That code didn’t match. Try again.</span>}

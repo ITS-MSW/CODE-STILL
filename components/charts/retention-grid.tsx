@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { DRAW_S, frameCutStyle, settleCss, useArrival } from "@/components/charts/caesura-shapes";
+import { chartBeat, useLoadBeat } from "@/components/charts/caesura-layer";
+import { frameCutStyle, settleCss } from "@/components/charts/caesura-shapes";
 import { cn } from "@/lib/utils";
 
 export interface Cohort {
@@ -37,7 +38,7 @@ const CELL_IN = "var(--duration-slow)";
  */
 export function RetentionGrid({ cohorts, className }: RetentionGridProps) {
   const [cell, setCell] = React.useState<[number, number] | null>(null);
-  const { begun, reduce, settled } = useArrival();
+  const { begun, reduce, settled } = useLoadBeat();
   const months = cohorts.map((c) => c.month);
   const width = Math.max(0, ...cohorts.map((c) => c.cells.length));
   // The calendar month of a cell is its cohort's month plus the months since.
@@ -108,7 +109,7 @@ export function RetentionGrid({ cohorts, className }: RetentionGridProps) {
                             opacity: begun ? 1 : 0,
                             // Hover recolours quickly; the arrival and letting go settle.
                             transition: [
-                              `opacity ${CELL_IN} var(--ease-out) ${reduce ? 0 : (((r + col) / lanes) * DRAW_S * 0.7).toFixed(3)}s`,
+                              `opacity ${CELL_IN} var(--ease-out) ${reduce ? 0 : (((r + col) / lanes) * chartBeat.drawS * 0.7).toFixed(3)}s`,
                               cell ? "background-color var(--duration-fast) var(--ease-out)" : settleCss("background-color"),
                             ].join(", "),
                             ...frameCutStyle(here),

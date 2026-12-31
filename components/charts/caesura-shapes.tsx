@@ -1,10 +1,7 @@
 "use client";
 
-import type { Transition } from "motion/react";
-import { useReducedMotion } from "motion/react";
-import * as React from "react";
-import { type BeatPhase, caesura, useBeat } from "@/lib/caesura";
-import { duration, ease } from "@/lib/motion";
+import type * as React from "react";
+import { caesura } from "@/lib/caesura";
 
 /**
  * The Caesura for charts made of shapes (slices, rings, cells, dots,
@@ -15,15 +12,9 @@ import { duration, ease } from "@/lib/motion";
  *   whatever it masks, so the hovered slice or a gauge's value stands
  *   apart in a pause, on any surface.
  * - `FrameCut` cuts a thin frame into a cell, the hovered cell's mark.
- * - `useArrival` gives a chart its load rhythm: it draws, holds one beat,
- *   then settles.
+ *
+ * Their load rhythm is caesura-layer's `useLoadBeat`, shared by every chart.
  */
-
-/** How long a chart takes to draw on load, in seconds: two panel lengths, a pen rather than a wipe. */
-export const DRAW_S = duration.panel * 2;
-
-/** The draw as a Motion transition, for engines that take one (bklit's `enterTransition`). */
-export const drawTransition: Transition = { duration: DRAW_S, ease: ease.inOut, type: "tween" };
 
 /** The settle as a CSS transition value for `property`. */
 export const settleCss = (property: string) => `${property} ${caesura.settle.duration}s var(--ease-out)`;
@@ -120,54 +111,3 @@ export function frameCutStyle(on: boolean): React.CSSProperties {
 export function holdFocus(tones: Record<string, string>, focus: string, settled: boolean): Record<string, string> {
   return settled || !(focus in tones) ? tones : { ...tones, [focus]: "var(--chart-ink-2)" };
 }
-
-export interface Arrival {
-  /** False only on the first paint, so CSS transitions have a start to leave from. */
-  begun: boolean;
-  /** drawing ("active"), holding the beat, then "settled". */
-  stage: BeatPhase;
-  /** True once the beat has passed: values are read, colour comes in. */
-  settled: boolean;
-  /** True once the settle itself has run, so later moves can use their own, quicker timing. */
-  landed: boolean;
-  /** True while the chart draws (never under reduced motion). */
-  drawing: boolean;
-  reduce: boolean;
-  /** The draw for engines that take an enter transition: none under reduced motion. */
-  enter: Transition;
-}
-
-const NO_DRAW: Transition = { duration: 0 };
-const UNDRAWN = Symbol("undrawn");
-
-/**
- * A chart's load rhythm. It draws for `drawMs` (under reduced motion there
- * is no draw, only a short pause), holds one beat, then settles. Change
- * `replay` to run it again. Same rhythm as caesura-layer's `useLoadBeat`,
- * for charts made of shapes.
- */
-export function useArrival(drawMs: number = DRAW_S * 1000, replay?: unknown): Arrival {
-  const reduce = Boolean(useReducedMotion());
-  const [begun, setBegun] = React.useState(false);
-  const [drawn, setDrawn] = React.useState<unknown>(UNDRAWN);
-  const drawing = drawn !== replay;
-  React.useEffect(() => {
-    const frame = requestAnimationFrame(() => setBegun(true));
-    const t = setTimeout(() => setDrawn(replay), reduce ? duration.base * 1000 : drawMs);
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(t);
-    };
-  }, [drawMs, reduce, replay]);
-  const stage = useBeat(drawing);
-  const settled = stage === "settled";
-  const [landedAt, setLandedAt] = React.useState<BeatPhase | null>(null);
-  React.useEffect(() => {
-    if (!settled) return;
-    const t = setTimeout(() => setLandedAt("settled"), caesura.settle.duration * 1000);
-    return () => clearTimeout(t);
-  }, [settled]);
-  const landed = settled && landedAt === "settled";
-  return { begun, drawing: drawing && !reduce, enter: reduce ? NO_DRAW : drawTransition, landed, reduce, settled, stage };
-}
-

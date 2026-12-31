@@ -6,7 +6,7 @@ import { HeatmapInteractionBoundary, HeatmapInteractionProvider } from "@/compon
 import { HeatmapChart } from "@/components/charts/bklit/heatmap/heatmap-chart";
 import { buildHeatmapColorScale, type HeatmapLevelColors } from "@/components/charts/bklit/heatmap/heatmap-colors";
 import { HeatmapLegend } from "@/components/charts/bklit/heatmap/heatmap-legend";
-import { DRAW_S, useArrival } from "@/components/charts/caesura-shapes";
+import { chartBeat, useLoadBeat } from "@/components/charts/caesura-layer";
 import { roomUsage } from "@/demo/workspace";
 
 /** Quiet days are ink, busy ones violet. */
@@ -22,17 +22,17 @@ const INK_LEVELS: HeatmapLevelColors = ["var(--muted)", "var(--chart-ink-3)", "v
 const scale = buildHeatmapColorScale(LEVELS);
 const inkScale = buildHeatmapColorScale(INK_LEVELS);
 /** The column wave: the draw, then the last cell's lean and fade. */
-const DRAW_MS = DRAW_S * 1000 + HEATMAP_WAVE_ROW_LEAN_MS * 6 + HEATMAP_ENTER_FADE_MS;
+const WAVE_S = chartBeat.drawS + (HEATMAP_WAVE_ROW_LEAN_MS * 6 + HEATMAP_ENTER_FADE_MS) / 1000;
 
 export default function HeatmapChartPreview() {
   // The grid draws in ink, holds a beat, then the busy days settle in violet.
-  const { settled } = useArrival(DRAW_MS);
+  const { settled } = useLoadBeat(WAVE_S);
   return (
     <div className="w-full max-w-64">
       <HeatmapInteractionProvider>
         <HeatmapInteractionBoundary>
           <div className="flex w-full flex-col items-stretch gap-3">
-            <HeatmapChart animationDuration={DRAW_S * 1000} className="w-full" data={roomUsage} layout="fluid" levelColors={settled ? LEVELS : INK_LEVELS}>
+            <HeatmapChart animationDuration={chartBeat.drawS * 1000} className="w-full" data={roomUsage} layout="fluid" levelColors={settled ? LEVELS : INK_LEVELS}>
               <HeatmapCells hoverCut inactiveOpacity={0.75} />
               <HeatmapXAxis />
               <HeatmapYAxis />

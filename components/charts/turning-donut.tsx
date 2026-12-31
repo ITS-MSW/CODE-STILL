@@ -2,7 +2,8 @@
 
 import { arc, pie, type PieArcDatum } from "d3-shape";
 import * as React from "react";
-import { ClearanceMask, cutFade, DRAW_S, holdFocus, settleCss, useArrival } from "@/components/charts/caesura-shapes";
+import { chartBeat, useLoadBeat } from "@/components/charts/caesura-layer";
+import { ClearanceMask, cutFade, holdFocus, settleCss } from "@/components/charts/caesura-shapes";
 import { focusTones } from "@/components/charts/focus-layer";
 import { cn } from "@/lib/utils";
 
@@ -37,7 +38,7 @@ const plain = (n: number) => n.toLocaleString("en-GB");
 export function TurningDonut({ slices, format = plain, totalLabel, "aria-label": label, className }: TurningDonutProps) {
   const [{ active, turn }, setView] = React.useState<{ active: number | null; turn: number }>({ active: null, turn: 0 });
   const [focus, setFocus] = React.useState(0);
-  const { begun, settled } = useArrival();
+  const { begun, settled } = useLoadBeat();
   const cutId = React.useId().replace(/:/g, "");
   const focusKey = String(Math.min(focus, slices.length - 1));
   const tones = holdFocus(
@@ -93,7 +94,7 @@ export function TurningDonut({ slices, format = plain, totalLabel, "aria-label":
           style={{
             opacity: begun ? 1 : 0,
             transform: begun ? "none" : `rotate(${ARRIVE_DEG}deg)`,
-            transition: `transform ${DRAW_S}s var(--ease-in-out), opacity ${DRAW_S / 2}s var(--ease-out)`,
+            transition: `transform ${chartBeat.drawS}s var(--ease-in-out), opacity ${chartBeat.drawS / 2}s var(--ease-out)`,
           }}
         >
           <g className="transition-transform duration-(--duration-panel) ease-out motion-reduce:transition-none" style={{ transform: `rotate(${turn}deg)` }}>

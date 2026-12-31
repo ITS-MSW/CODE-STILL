@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { DRAW_S, settleCss, useArrival } from "@/components/charts/caesura-shapes";
+import { chartBeat, useLoadBeat } from "@/components/charts/caesura-layer";
+import { settleCss } from "@/components/charts/caesura-shapes";
 import { caesura } from "@/lib/caesura";
 import { cn } from "@/lib/utils";
 
@@ -40,13 +41,13 @@ const MOVE = "transition-[opacity,transform] duration-(--duration-fast) ease-out
 export function JourneyFlow({ stages, lost, noun = "people", className }: JourneyFlowProps) {
   const [focus, setFocus] = React.useState<Focus>(null);
   const [picked, setPicked] = React.useState<NonNullable<Focus>>({ index: Math.max(0, stages.length - 1), kind: "stage" });
-  const { begun, reduce, settled } = useArrival();
+  const { begun, reduce, settled } = useLoadBeat();
   // The violet arrives with the settle.
   const isPicked = (kind: "stage" | "lost", i: number) => settled && picked.kind === kind && picked.index === i;
   /** The draw for the piece at step `at` along the stream (stage i at i). */
   const draw = (at: number, grow = false): React.CSSProperties => {
-    const delay = reduce ? 0 : (at / Math.max(1, stages.length - 1)) * DRAW_S * (1 - RISE);
-    const length = DRAW_S * RISE;
+    const delay = reduce ? 0 : (at / Math.max(1, stages.length - 1)) * chartBeat.drawS * (1 - RISE);
+    const length = chartBeat.drawS * RISE;
     return {
       opacity: begun ? 1 : 0,
       transition: `opacity ${length}s var(--ease-out) ${delay.toFixed(3)}s${grow ? `, transform ${length}s var(--ease-out) ${delay.toFixed(3)}s` : ""}`,

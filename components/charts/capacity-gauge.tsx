@@ -2,7 +2,8 @@
 
 import { animate, useReducedMotion } from "motion/react";
 import * as React from "react";
-import { ClearanceMask, clearance, DRAW_S, settleCss } from "@/components/charts/caesura-shapes";
+import { chartBeat } from "@/components/charts/caesura-layer";
+import { ClearanceMask, clearance, settleCss } from "@/components/charts/caesura-shapes";
 import { useControllableState } from "@/hooks/use-controllable-state";
 import { useBeat } from "@/lib/caesura";
 import { ease } from "@/lib/motion";
@@ -76,7 +77,7 @@ export function CapacityGauge({ value, capacity, limit, defaultLimit, onLimitCha
       write(value);
       return;
     }
-    const control = animate(drawnFrom.current, value, { duration: DRAW_S, ease: ease.inOut, onComplete: () => setDrawn(value), onUpdate: write });
+    const control = animate(drawnFrom.current, value, { duration: chartBeat.drawS, ease: ease.inOut, onComplete: () => setDrawn(value), onUpdate: write });
     return () => control.stop();
   }, [capacity, reduce, value]);
   // The cut stays on the last reading that held, so it never jumps while it closes.

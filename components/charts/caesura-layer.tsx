@@ -9,7 +9,8 @@ import { duration, ease } from "@/lib/motion";
  * The Caesura for charts, shared by every chart so they move as one:
  *
  * - The load beat: a chart draws flat and calm, holds one beat, then its
- *   values settle into shape (`useDrawBeat`, `useSettle`, `rise`).
+ *   values settle into shape (`useDrawBeat` for a draw that reports its
+ *   end, `useLoadBeat` for one on a timer, `useSettle`, `rise`).
  * - The cut: the point or item you're on is a small gap through the marks,
  *   never a dot, a glow or a crosshair light (`CutSheet`).
  *
@@ -39,26 +40,57 @@ export function useDrawBeat() {
   return { drawn, settled: isSettled(stage), stage };
 }
 
+/** The draw as a Motion transition, for engines that take one (bklit's `enterTransition`). */
+export const drawTransition: Transition = { duration: chartBeat.drawS, ease: ease.inOut, type: "tween" };
+
+export interface LoadBeat {
+  /** False only on the first paint, so CSS transitions have a start to leave from. */
+  begun: boolean;
+  /** Drawing ("active"), holding the beat, then "settled". */
+  stage: BeatPhase;
+  /** True once the beat has passed: values are read, colour comes in. */
+  settled: boolean;
+  /** True once the settle itself has run, so later moves can use their own, quicker timing. */
+  landed: boolean;
+  /** True while the chart draws (never under reduced motion). */
+  drawing: boolean;
+  reduce: boolean;
+  /** The draw for engines that take an enter transition: none under reduced motion. */
+  enter: Transition;
+}
+
+const NO_DRAW: Transition = { duration: 0 };
+const UNDRAWN = Symbol("undrawn");
+
 /**
- * The load rhythm for a chart drawn in HTML, on a timer: `begun` is false
- * only on the first paint (so CSS transitions have a start to leave), then
- * the draw runs for `drawS`, holds the beat and settles.
+ * A chart's load rhythm on a timer, for charts drawn by CSS transitions or
+ * by an engine that takes an enter transition: it draws for `drawS`
+ * seconds (under reduced motion there is no draw, only a short pause),
+ * holds one beat, then settles. Change `replay` to run it again.
  */
-export function useLoadBeat(drawS: number = chartBeat.drawS) {
-  const reduce = useReducedMotion();
+export function useLoadBeat(drawS: number = chartBeat.drawS, replay?: unknown): LoadBeat {
+  const reduce = Boolean(useReducedMotion());
   const [begun, setBegun] = React.useState(false);
-  const [drawing, setDrawing] = React.useState(true);
-  const stage = useBeat(drawing);
+  const [drawn, setDrawn] = React.useState<unknown>(UNDRAWN);
+  const drawing = drawn !== replay;
   React.useEffect(() => {
     const frame = requestAnimationFrame(() => setBegun(true));
-    // Under reduced motion there is no draw: the beat still holds, then values appear.
-    const t = setTimeout(() => setDrawing(false), (reduce ? duration.base : drawS) * 1000);
+    const t = setTimeout(() => setDrawn(replay), (reduce ? duration.base : drawS) * 1000);
     return () => {
       cancelAnimationFrame(frame);
       clearTimeout(t);
     };
-  }, [drawS, reduce]);
-  return { begun, settled: isSettled(stage), stage };
+  }, [drawS, reduce, replay]);
+  const stage = useBeat(drawing);
+  const settled = isSettled(stage);
+  const [landedAt, setLandedAt] = React.useState<BeatPhase | null>(null);
+  React.useEffect(() => {
+    if (!settled) return;
+    const t = setTimeout(() => setLandedAt("settled"), caesura.settle.duration * 1000);
+    return () => clearTimeout(t);
+  }, [settled]);
+  const landed = settled && landedAt === "settled";
+  return { begun, drawing: drawing && !reduce, enter: reduce ? NO_DRAW : drawTransition, landed, reduce, settled, stage };
 }
 
 /** Motion props for a rising bar: spread them onto a `motion` element. */

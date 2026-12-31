@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import { FunnelChart } from "@/components/charts/bklit/funnel-chart";
-import { DRAW_S, holdFocus, useArrival } from "@/components/charts/caesura-shapes";
+import { chartBeat, useLoadBeat } from "@/components/charts/caesura-layer";
+import { holdFocus } from "@/components/charts/caesura-shapes";
 import { focusTones } from "@/components/charts/focus-layer";
 import { leadFunnel } from "@/demo/workspace";
 import { caesura } from "@/lib/caesura";
@@ -14,7 +15,7 @@ const STAGGER = 0.06;
 export default function FunnelChartPreview() {
   const [focus, setFocus] = React.useState(KEYS[0] ?? "");
   // The stages draw in ink, hold a beat, then the focus settles in violet.
-  const { enter, settled } = useArrival((DRAW_S + STAGGER * (KEYS.length - 1)) * 1000);
+  const { enter, settled } = useLoadBeat(chartBeat.drawS + STAGGER * (KEYS.length - 1));
   const data = React.useMemo(() => {
     const tones = holdFocus(focusTones(KEYS, focus), focus, settled);
     return leadFunnel.map((s) => ({ ...s, color: tones[s.label] }));

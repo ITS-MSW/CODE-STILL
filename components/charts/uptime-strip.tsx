@@ -3,7 +3,8 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { PinIcon, XIcon } from "@/components/base/icons";
-import { DRAW_S, settleCss, useArrival } from "@/components/charts/caesura-shapes";
+import { chartBeat, useLoadBeat } from "@/components/charts/caesura-layer";
+import { settleCss } from "@/components/charts/caesura-shapes";
 import { caesura } from "@/lib/caesura";
 import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
@@ -52,7 +53,7 @@ export function UptimeStrip({ days, service, className }: UptimeStripProps) {
   const [pinned, setPinned] = React.useState<number[]>([]);
   const barsRef = React.useRef<(HTMLButtonElement | null)[]>([]);
   const reduce = useReducedMotion();
-  const { begun, settled } = useArrival();
+  const { begun, settled } = useLoadBeat();
 
   const affected = days.reduce((n, d) => n + d.minutes, 0);
   const uptime = days.length ? 100 - (affected / (days.length * 24 * 60)) * 100 : 100;
@@ -150,8 +151,8 @@ export function UptimeStrip({ days, service, className }: UptimeStripProps) {
               style={{
                 opacity: begun ? 1 : 0,
                 transform: begun ? "none" : "scaleY(0.2)",
-                transition: `transform ${DRAW_S * RISE}s var(--ease-out), opacity ${DRAW_S * RISE}s var(--ease-out)`,
-                transitionDelay: `${((i / Math.max(1, days.length - 1)) * DRAW_S * (1 - RISE)).toFixed(3)}s`,
+                transition: `transform ${chartBeat.drawS * RISE}s var(--ease-out), opacity ${chartBeat.drawS * RISE}s var(--ease-out)`,
+                transitionDelay: `${((i / Math.max(1, days.length - 1)) * chartBeat.drawS * (1 - RISE)).toFixed(3)}s`,
               }}
             >
               <span className="absolute inset-0 rounded-[2px] bg-(--chart-ink-3)" style={{ opacity: settled ? 0 : 1, transition: settleCss("opacity") }} />

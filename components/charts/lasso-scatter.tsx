@@ -2,7 +2,8 @@
 
 import { scaleLinear } from "d3-scale";
 import * as React from "react";
-import { ClearanceMask, DRAW_S, settleCss, useArrival } from "@/components/charts/caesura-shapes";
+import { chartBeat, useLoadBeat } from "@/components/charts/caesura-layer";
+import { ClearanceMask, settleCss } from "@/components/charts/caesura-shapes";
 import { caesura } from "@/lib/caesura";
 import { cn } from "@/lib/utils";
 
@@ -89,7 +90,7 @@ export function LassoScatter<P extends ScatterPoint>({
   const [cursor, setCursor] = React.useState(-1);
   const additive = React.useRef(false);
   const cutId = `lasso-cut-${React.useId().replace(/:/g, "")}`;
-  const { begun, landed, reduce: reduced, settled } = useArrival();
+  const { begun, landed, reduce: reduced, settled } = useLoadBeat();
 
   const x = scaleLinear().domain(xDomain).range([M.left, W - M.right]).nice();
   const y = scaleLinear().domain(yDomain).range([H - M.bottom, M.top]).nice();
@@ -283,7 +284,7 @@ export function LassoScatter<P extends ScatterPoint>({
                   fill: on ? "var(--chart-focus)" : "var(--chart-ink-1)",
                   transform: `translate(${dx.toFixed(2)}px, ${dy.toFixed(2)}px) scale(${on ? PICKED / DOT : 1})`,
                   // The draw fades dots in left to right; the settle opens them to their values.
-                  transition: landed ? SETTLE : `opacity var(--duration-slow) var(--ease-out) ${reduced ? 0 : (along * DRAW_S * 0.6).toFixed(3)}s, ${settleCss("transform")}`,
+                  transition: landed ? SETTLE : `opacity var(--duration-slow) var(--ease-out) ${reduced ? 0 : (along * chartBeat.drawS * 0.6).toFixed(3)}s, ${settleCss("transform")}`,
                 }}
               />
             );

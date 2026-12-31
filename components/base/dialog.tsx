@@ -72,9 +72,9 @@ export function DialogFooter({ className, ...props }: React.ComponentProps<"div"
 }
 
 export function DialogTitle({ className, ...props }: React.ComponentProps<typeof DialogTitlePrimitive>) {
-  return <DialogTitlePrimitive className={cn("font-semibold text-base tracking-tight", className)} {...props} />;
+  return <DialogTitlePrimitive className={cn("text-balance font-semibold text-base tracking-tight", className)} {...props} />;
 }
 
 export function DialogDescription({ className, ...props }: React.ComponentProps<typeof DialogDescriptionPrimitive>) {
-  return <DialogDescriptionPrimitive className={cn("text-muted-foreground text-sm", className)} {...props} />;
+  return <DialogDescriptionPrimitive className={cn("text-pretty text-muted-foreground text-sm", className)} {...props} />;
 }

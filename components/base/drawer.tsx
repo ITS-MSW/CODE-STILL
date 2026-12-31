@@ -78,9 +78,9 @@ export function DrawerFooter({ className, ...props }: React.ComponentProps<"div"
 }
 
 export function DrawerTitle({ className, ...props }: React.ComponentProps<typeof DrawerTitlePrimitive>) {
-  return <DrawerTitlePrimitive className={cn("font-semibold text-base tracking-tight", className)} {...props} />;
+  return <DrawerTitlePrimitive className={cn("text-balance font-semibold text-base tracking-tight", className)} {...props} />;
 }
 
 export function DrawerDescription({ className, ...props }: React.ComponentProps<typeof DrawerDescriptionPrimitive>) {
-  return <DrawerDescriptionPrimitive className={cn("text-muted-foreground text-sm", className)} {...props} />;
+  return <DrawerDescriptionPrimitive className={cn("text-pretty text-muted-foreground text-sm", className)} {...props} />;
 }

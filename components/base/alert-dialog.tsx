@@ -46,12 +46,12 @@ export function AlertDialogFooter({ className, ...props }: React.ComponentProps<
 }
 
 export function AlertDialogTitle({ className, ...props }: React.ComponentProps<typeof AlertDialogTitlePrimitive>) {
-  return <AlertDialogTitlePrimitive className={cn("font-semibold text-base tracking-tight", className)} {...props} />;
+  return <AlertDialogTitlePrimitive className={cn("text-balance font-semibold text-base tracking-tight", className)} {...props} />;
 }
 
 export function AlertDialogDescription({
   className,
   ...props
 }: React.ComponentProps<typeof AlertDialogDescriptionPrimitive>) {
-  return <AlertDialogDescriptionPrimitive className={cn("text-muted-foreground text-sm", className)} {...props} />;
+  return <AlertDialogDescriptionPrimitive className={cn("text-pretty text-muted-foreground text-sm", className)} {...props} />;
 }

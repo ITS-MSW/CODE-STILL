@@ -1355,7 +1355,7 @@ export function InvoiceEditor({
             <span className="max-w-64 truncate">{toast.text}</span>
             {toast.undo && (
               <button
-                className="font-medium text-primary hover:underline"
+                className="focus-ring rounded font-medium text-primary hover:underline"
                 onClick={() => {
                   toast.undo?.();
                   setToast(null);
@@ -1366,7 +1366,7 @@ export function InvoiceEditor({
                 Undo
               </button>
             )}
-            <button aria-label="Dismiss" className="text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
+            <button aria-label="Dismiss" className="focus-ring -m-1 rounded-full p-1 text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
               <XIcon className="size-3" variant="stroke" />
             </button>
           </motion.div>

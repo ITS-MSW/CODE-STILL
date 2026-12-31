@@ -539,7 +539,7 @@ export function PriceList({ products, locations, currency, today, initialState, 
                 Undo <Kbd className="max-sm:hidden">⌘Z</Kbd>
               </button>
             )}
-            <button aria-label="Dismiss" className="focus-ring shrink-0 rounded text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
+            <button aria-label="Dismiss" className="focus-ring -m-1 shrink-0 rounded-full p-1 text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
               <XIcon className="size-3" variant="stroke" />
             </button>
           </motion.div>

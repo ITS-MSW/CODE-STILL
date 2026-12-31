@@ -344,7 +344,7 @@ export function QuoteComposer(props: QuoteComposerProps) {
                     {l.optional && <Switch aria-label={`Include ${l.name}`} checked={!l.off} onCheckedChange={(on) => patchLine(l.id, { off: !on })} />}
                     <button
                       aria-label={`Remove ${l.name}`}
-                      className="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
+                      className="focus-ring rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
                       onClick={() => setOptions((all) => all.map((o) => (o.id === activeId ? { ...o, lines: o.lines.filter((x) => x.id !== l.id) } : o)))}
                       type="button"
                     >

@@ -2,8 +2,8 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
+import { BreathingMark } from "@/components/base/breathing-mark";
 import { CheckIcon, CloudUploadIcon, WifiOffIcon } from "@/components/base/icons";
-import { Spinner } from "@/components/base/spinner";
 import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -161,7 +161,7 @@ export function OfflineQueue({ online: given, queued, send, onDrained, onRetry, 
                   {done ? (
                     <CheckIcon className="size-4 text-success" variant="stroke" />
                   ) : sending === q.id ? (
-                    <Spinner className="size-3.5 text-chart-1" />
+                    <BreathingMark className="text-muted-foreground" label="Sending" />
                   ) : (
                     <span className="size-1.5 rounded-full bg-muted-foreground/50" />
                   )}

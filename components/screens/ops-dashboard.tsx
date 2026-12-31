@@ -15,6 +15,7 @@ import { LineChart } from "@/components/charts/bklit/line-chart";
 import { AreaSparkline } from "@/components/charts/bklit/sparkline";
 import { ChartTooltip } from "@/components/charts/bklit/tooltip/chart-tooltip";
 import { XAxis } from "@/components/charts/bklit/x-axis";
+import { caesura } from "@/lib/caesura";
 import { duration, ease, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -95,6 +96,8 @@ const SEVERITY = { high: "bg-destructive", low: "bg-status-gray", medium: "bg-st
 const HOURS = Array.from({ length: 15 }, (_, i) => 7 + i);
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const pct = (n: number) => `${Math.round(n * 100)}%`;
+/** A fill bar's place for a share 0..1: the full-width fill slides in by transform, clipped by its rounded track. */
+const fillX = (share: number) => `${(Math.min(1, Math.max(0, share)) - 1) * 100}%`;
 const workdays = (list: OpsDay[]) => list.filter((d) => d.date.getDay() !== 0 && d.date.getDay() !== 6);
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
 
@@ -368,7 +371,7 @@ export function OpsDashboard({
                         <li className="grid grid-cols-[5.5rem_1fr_2.5rem] items-center gap-2 text-xs" key={l.id}>
                           <span className="truncate text-muted-foreground">{l.name}</span>
                           <span className="h-1.5 overflow-hidden rounded-full bg-muted">
-                            <motion.span animate={{ width: `${(v / top) * 100}%` }} className={cn("block h-full rounded-full", FILLS[i])} initial={reduce ? false : { width: 0 }} transition={spring.smooth} />
+                            <motion.span animate={{ x: fillX(v / top) }} className={cn("block h-full rounded-full", FILLS[i])} initial={reduce ? false : { x: "-100%" }} transition={reduce ? { duration: 0 } : caesura.settle} />
                           </span>
                           <span className="text-right font-mono tabular-nums">{k.perLabel(v)}</span>
                         </li>
@@ -470,7 +473,7 @@ export function OpsDashboard({
                     </span>
                   </span>
                   <span className="h-1.5 overflow-hidden rounded-full bg-muted">
-                    <motion.span animate={{ width: `${Math.min(100, full * 100)}%` }} className={cn("block h-full rounded-full", full > 0.9 ? "bg-status-amber" : "bg-primary")} initial={false} transition={spring.smooth} />
+                    <motion.span animate={{ x: fillX(full) }} className={cn("block h-full rounded-full", full > 0.9 ? "bg-status-amber" : "bg-primary")} initial={false} transition={reduce ? { duration: 0 } : caesura.settle} />
                   </span>
                   <span className="text-muted-foreground text-xs">
                     {l.roomsBooked} of {l.rooms} rooms booked
@@ -537,7 +540,7 @@ export function OpsDashboard({
                       <span className="font-mono tabular-nums">{pct(r.use)}</span>
                     </span>
                     <span className="h-1.5 overflow-hidden rounded-full bg-muted">
-                      <motion.span animate={{ width: `${r.use * 100}%` }} className={cn("block h-full rounded-full", FILLS[r.i])} initial={reduce ? false : { width: 0 }} transition={spring.smooth} />
+                      <motion.span animate={{ x: fillX(r.use) }} className={cn("block h-full rounded-full", FILLS[r.i])} initial={reduce ? false : { x: "-100%" }} transition={reduce ? { duration: 0 } : caesura.settle} />
                     </span>
                   </motion.li>
                 ))}

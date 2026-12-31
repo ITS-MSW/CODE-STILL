@@ -21,7 +21,7 @@ export interface Activity {
 export function ActivityFeed({ items, className }: { items: Activity[]; className?: string }) {
   return (
     <ol className={cn("relative grid w-full gap-5", className)}>
-      <span aria-hidden className="absolute top-3 bottom-3 left-3 w-px bg-border" />
+      {items.length > 1 && <span aria-hidden className="absolute top-3 bottom-3 left-3 w-px bg-border" />}
       {items.map((item) => (
         <li className="relative flex gap-3" key={item.id}>
           <span className="relative z-10 flex size-6 shrink-0 items-center justify-center rounded-full bg-card ring-4 ring-card">
@@ -34,12 +34,14 @@ export function ActivityFeed({ items, className }: { items: Activity[]; classNam
             )}
           </span>
           <div className="grid min-w-0 flex-1 gap-1.5 pt-0.5">
-            <p className="text-muted-foreground text-sm">
+            <p className="text-pretty text-muted-foreground text-sm [overflow-wrap:anywhere]">
               <span className="font-medium text-foreground">{item.actor}</span> {item.action}
               <span aria-hidden> · </span>
-              <RelativeTime className="text-xs" date={item.at} />
+              <RelativeTime className="whitespace-nowrap text-xs tabular-nums" date={item.at} />
             </p>
-            {item.note && <p className="rounded-lg border bg-background px-3 py-2 text-sm">{item.note}</p>}
+            {item.note && <p className="whitespace-pre-line text-pretty rounded-lg border bg-background px-3 py-2 text-sm [overflow-wrap:anywhere]">
+                {item.note}
+              </p>}
           </div>
         </li>
       ))}

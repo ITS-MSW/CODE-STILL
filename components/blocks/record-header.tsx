@@ -33,14 +33,22 @@ export function RecordHeader({ name, subtitle, status, tags, stages, stage: init
         <GradientAvatar name={name} shape="square" size="xl" />
         <div className="grid min-w-0 flex-1 gap-1">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <h1 className="truncate font-semibold text-lg tracking-tight">{name}</h1>
-            <StatusPill tone={status.tone}>{status.label}</StatusPill>
+            <h1 className="min-w-0 truncate font-semibold text-lg tracking-tight" title={name}>
+              {name}
+            </h1>
+            <StatusPill className="shrink-0" tone={status.tone}>
+              {status.label}
+            </StatusPill>
           </div>
-          <p className="truncate text-muted-foreground text-sm">{subtitle}</p>
+          <p className="truncate text-muted-foreground text-sm" title={subtitle}>
+            {subtitle}
+          </p>
           {tags && tags.length > 0 && (
             <div className="mt-1 flex flex-wrap gap-1.5">
               {tags.map((tag) => (
-                <Tag key={tag}>{tag}</Tag>
+                <Tag className="max-w-48" key={tag} title={tag}>
+                  {tag}
+                </Tag>
               ))}
             </div>
           )}

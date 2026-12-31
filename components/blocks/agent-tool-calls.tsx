@@ -2,14 +2,15 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
+import { BreathingMark } from "@/components/base/breathing-mark";
 import { Button } from "@/components/base/button";
 import { ContentSwap } from "@/components/base/content-swap";
 import { CheckIcon, ChevronRightIcon, CircleAlertIcon, CopyIcon, SquareIcon, WrenchIcon } from "@/components/base/icons";
-import { Spinner } from "@/components/base/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/base/tooltip";
 import { useControllableState } from "@/hooks/use-controllable-state";
 import { formatElapsed, useElapsed } from "@/hooks/use-elapsed";
 import type { AgentPart, AgentToolPart } from "@/lib/agent";
+import { caesura, useBeat } from "@/lib/caesura";
 import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -67,7 +68,7 @@ function StateIcon({ state, className }: { state: AgentToolPart["state"]; classN
           transition={{ duration: duration.fast, ease: ease.out }}
         >
           {state === "running" ? (
-            <Spinner className="size-3.5 text-muted-foreground" label="Running" />
+            <BreathingMark className="text-muted-foreground" label="Running" />
           ) : state === "error" ? (
             <CircleAlertIcon aria-label="Failed" className="size-3.5 text-destructive" />
           ) : state === "stopped" ? (
@@ -215,9 +216,10 @@ export interface AgentToolCallsProps {
 }
 
 /**
- * The agent's tool calls as one quiet line: "Working: Searched invoices"
- * while they run, then "Used 4 tools · 2.1s", or what failed or where it
- * stopped. Open it for each call with its time, then any call for its
+ * The agent's tool calls as one quiet line: a breathing ‖ and "Working:
+ * Searched invoices" while they run. When the last call returns, its time
+ * lands and holds for one beat, then the line settles into "Used 4 tools
+ * · 2.1s", or what failed. A stop folds at once. Open it for each call with its time, then any call for its
  * input and result, indented as JSON, to read or copy. Up and Down move
  * between calls.
  */
@@ -237,10 +239,14 @@ export function AgentToolCalls({ tools, open: openProp, defaultOpen = false, onO
   const lastEnd = ended ? Math.max(...tools.map((t) => t.endedAt ?? 0)) : undefined;
   const elapsed = useElapsed(tools[0]?.startedAt, lastEnd);
   const one = tools.length === 1 ? tools[0] : undefined;
+  const phase = useBeat(!!current);
+  // The last call just returned: the working line holds its final time for a beat before it folds. A stop doesn't wait.
+  const held = phase === "beat" && !stopped ? last : undefined;
+  const working = current ?? held;
 
   const state = current ? "running" : stopped ? "stopped" : failed ? "error" : "done";
-  const label = current
-    ? `Working: ${name(current)}`
+  const label = working
+    ? `Working: ${name(working)}`
     : stopped
       ? `Stopped during ${name(last)}`
       : failed
@@ -269,7 +275,7 @@ export function AgentToolCalls({ tools, open: openProp, defaultOpen = false, onO
       <button
         aria-controls={listId}
         aria-expanded={open}
-        className="focus-ring -mx-1.5 flex h-7 w-fit max-w-full items-center gap-1.5 rounded-md px-1.5 text-muted-foreground text-sm transition-colors duration-(--duration-fast) hover:text-foreground"
+        className="focus-ring group/tools -mx-1.5 flex h-7 w-fit max-w-full items-center gap-1.5 rounded-md px-1.5 text-muted-foreground text-sm transition-colors duration-(--duration-fast) hover:text-foreground"
         onClick={() => setOpen(!open)}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown" && open) {
@@ -281,8 +287,8 @@ export function AgentToolCalls({ tools, open: openProp, defaultOpen = false, onO
         type="button"
       >
         <span className="flex size-3.5 shrink-0 items-center justify-center">
-          {state === "running" ? (
-            <Spinner className="size-3.5" label="Working" />
+          {working ? (
+            <BreathingMark breathing={!!current} label={current ? "Working" : undefined} />
           ) : state === "error" ? (
             <CircleAlertIcon aria-hidden className="size-3.5 text-destructive" />
           ) : state === "stopped" ? (
@@ -291,11 +297,26 @@ export function AgentToolCalls({ tools, open: openProp, defaultOpen = false, onO
             <WrenchIcon aria-hidden className="size-3.5" />
           )}
         </span>
-        <ContentSwap className="flex min-w-0 items-center gap-1.5" id={current ? `run-${current.id}` : state}>
+        <ContentSwap className="flex min-w-0 items-center gap-1.5" id={working ? `run-${working.id}` : state}>
           <span className="min-w-0 truncate">{label}</span>
-          {!stopped && <span className="shrink-0 text-subtle-foreground tabular-nums">{current ? formatElapsed(elapsed) : `· ${formatElapsed(elapsed)}`}</span>}
+          {!stopped && (
+            // The time lands in ink as the last call returns, and holds there for the beat.
+            <span className={cn("shrink-0 tabular-nums transition-colors duration-(--duration-fast)", held ? "text-foreground" : "text-subtle-foreground")}>
+              {working ? formatElapsed(elapsed) : `· ${formatElapsed(elapsed)}`}
+            </span>
+          )}
         </ContentSwap>
-        <ChevronRightIcon aria-hidden className={cn("size-3.5 shrink-0 transition-transform duration-(--duration-base) motion-reduce:transition-none", open && "rotate-90")} variant="stroke" />
+        {/* Glides to the new end of the line as it folds, and shows on hover, focus, touch or open, like Agent Thinking's. */}
+        <motion.span className="flex shrink-0" layout={reduce ? false : "position"} transition={reduce ? { duration: 0 } : caesura.settle}>
+          <ChevronRightIcon
+            aria-hidden
+            className={cn(
+              "size-3.5 opacity-0 transition-[opacity,rotate] duration-(--duration-base) group-hover/tools:opacity-100 group-focus-visible/tools:opacity-100 motion-reduce:transition-opacity [@media(hover:none)]:opacity-100",
+              open && "rotate-90 opacity-100",
+            )}
+            variant="stroke"
+          />
+        </motion.span>
       </button>
 
       <AnimatePresence initial={false}>

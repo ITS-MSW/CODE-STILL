@@ -172,7 +172,7 @@ export function NotificationCenter({ notifications, onOpenItem, onOpen, onRead, 
       <PopoverContent align="end" className="relative flex w-[min(22rem,calc(100vw-1rem))] flex-col gap-0 overflow-hidden p-0">
         <header className="flex items-center gap-2 border-b px-4 py-2.5">
           <PopoverTitle className="font-semibold text-sm">Notifications</PopoverTitle>
-          <button className="focus-ring ml-auto flex items-center gap-1 rounded text-muted-foreground text-xs hover:text-foreground disabled:pointer-events-none disabled:opacity-40" disabled={unread === 0} onClick={readAll} type="button">
+          <button className="focus-ring ml-auto flex h-6 items-center gap-1 rounded px-1 text-muted-foreground text-xs transition-colors duration-(--duration-fast) hover:text-foreground disabled:pointer-events-none disabled:opacity-40" disabled={unread === 0} onClick={readAll} type="button">
             <CheckCheckIcon className="size-3.5" variant="stroke" />
             Mark all read
           </button>
@@ -187,7 +187,7 @@ export function NotificationCenter({ notifications, onOpenItem, onOpen, onRead, 
             </SegmentedControlItem>
             <SegmentedControlItem className="flex-1 gap-1.5" size="sm" value="archived">
               Archived
-              {archivedCount > 0 && <span className="text-muted-foreground tabular-nums">{archivedCount}</span>}
+              {archivedCount > 0 && <span className="text-muted-foreground tabular-nums">{archivedCount > 99 ? "99+" : archivedCount}</span>}
             </SegmentedControlItem>
           </SegmentedControl>
         </div>
@@ -246,7 +246,7 @@ export function NotificationCenter({ notifications, onOpenItem, onOpen, onRead, 
             <motion.div
               animate={{ opacity: 1, y: 0 }}
               className="absolute inset-x-0 bottom-3 mx-auto flex w-fit items-center gap-3 rounded-lg border bg-popover px-3 py-1.5 text-sm shadow-md"
-              exit={{ opacity: 0, transition: { duration: duration.fast }, y: 6 }}
+              exit={{ opacity: 0, transition: { duration: duration.fast }, y: reduce ? 0 : 6 }}
               initial={reduce ? false : { opacity: 0, y: 6 }}
               key={notice.key}
               role="status"
@@ -254,7 +254,7 @@ export function NotificationCenter({ notifications, onOpenItem, onOpen, onRead, 
             >
               {notice.ids.length === 1 ? "Archived" : `Archived ${notice.ids.length}`}
               <button
-                className="focus-ring rounded font-medium text-primary hover:underline"
+                className="focus-ring flex h-6 items-center rounded font-medium text-primary hover:underline"
                 onClick={() => {
                   restore(notice.ids);
                   setNotice(null);
@@ -287,7 +287,7 @@ function Row({ item: n, onOpen, onKeyDown }: { item: AppNotification; onOpen: (e
         ) : (
           <span className={cn("[overflow-wrap:anywhere]", n.read ? "text-muted-foreground" : "font-medium")}>{n.text}</span>
         )}
-        <span className="block text-muted-foreground text-xs">{n.at}</span>
+        <span className="block text-muted-foreground text-xs tabular-nums">{n.at}</span>
       </span>
       {/* The dot steps aside while the row's own actions show. */}
       <span className="mt-1.5 flex size-2 shrink-0 transition-opacity duration-(--duration-fast) group-focus-within:opacity-0 group-hover:opacity-0">

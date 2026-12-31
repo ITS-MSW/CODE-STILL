@@ -646,7 +646,7 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
                       className={cn("shrink-0 rounded-lg border border-dashed", s.id === "lost" ? "border-destructive/40 bg-destructive/5" : s.id === "won" ? "border-success/50 bg-success/8" : "border-primary/40 bg-primary/5")}
                       exit={{ height: 0, opacity: 0 }}
                       initial={reduce ? false : { height: 0, opacity: 0 }}
-                      transition={{ duration: duration.base, ease: ease.out }}
+                      transition={reduce ? { duration: 0 } : { duration: duration.base, ease: ease.out }}
                     />
                   )}
                 </AnimatePresence>
@@ -703,7 +703,7 @@ export function SalesPipeline({ currency, deals: start, staff, locations, target
                           exit={{ height: 0, opacity: 0 }}
                           initial={reduce ? false : { height: 0, opacity: 0 }}
                           key="add"
-                          transition={{ duration: duration.base, ease: ease.out }}
+                          transition={reduce ? { duration: 0 } : { duration: duration.base, ease: ease.out }}
                         >
                           <QuickAdd
                             currency={currency}
@@ -1497,7 +1497,7 @@ function DealPanel({ deal: d, staff, locations, tours, today, currency, money, o
                 className="overflow-hidden"
                 exit={{ height: 0, opacity: 0 }}
                 initial={reduce ? false : { height: 0, opacity: 0 }}
-                transition={{ duration: duration.base, ease: ease.out }}
+                transition={reduce ? { duration: 0 } : { duration: duration.base, ease: ease.out }}
               >
                 <div className="flex flex-col gap-2.5 border-t border-dashed pt-2.5">
                   <div className="flex items-center gap-1.5 text-xs">

@@ -1097,7 +1097,7 @@ export function LeadRecord(props: LeadRecordProps) {
                 exit={{ height: 0, opacity: 0 }}
                 initial={reduce ? false : { height: 0, opacity: 0 }}
                 key="lost"
-                transition={{ duration: duration.base, ease: ease.out }}
+                transition={reduce ? { duration: 0 } : { duration: duration.base, ease: ease.out }}
               >
                 <div className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-sm">
                   <BanIcon className="size-3.5 shrink-0 text-destructive" />
@@ -1118,7 +1118,7 @@ export function LeadRecord(props: LeadRecordProps) {
                 exit={{ height: 0, opacity: 0 }}
                 initial={reduce ? false : { height: 0, opacity: 0 }}
                 key="losing"
-                transition={{ duration: duration.base, ease: ease.out }}
+                transition={reduce ? { duration: 0 } : { duration: duration.base, ease: ease.out }}
               >
                 <LostAsk
                   name={lead.name}
@@ -1464,7 +1464,7 @@ export function LeadRecord(props: LeadRecordProps) {
                       className="overflow-hidden"
                       exit={{ height: 0, opacity: 0 }}
                       initial={reduce ? false : { height: 0, opacity: 0 }}
-                      transition={{ duration: duration.base, ease: ease.out }}
+                      transition={reduce ? { duration: 0 } : { duration: duration.base, ease: ease.out }}
                     >
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pb-0.5">
                         <div aria-label="Outcome" className="flex flex-wrap gap-1" role="group">
@@ -1562,7 +1562,7 @@ export function LeadRecord(props: LeadRecordProps) {
                               exit={{ height: 0, opacity: 0 }}
                               initial={reduce ? false : { height: 0, opacity: 0 }}
                               key={a.id}
-                              transition={{ duration: duration.base, ease: ease.out }}
+                              transition={reduce ? { duration: 0 } : { duration: duration.base, ease: ease.out }}
                             >
                               <ActivityRow entry={a} onRemove={a.kind === "note" ? () => removeEntry(a) : undefined} />
                             </motion.li>
@@ -1734,7 +1734,7 @@ export function LeadRecord(props: LeadRecordProps) {
                         className="flex flex-col overflow-hidden rounded-xl border bg-card"
                         exit={{ height: 0, opacity: 0 }}
                         initial={reduce ? false : { height: 0, opacity: 0 }}
-                        transition={{ duration: duration.base, ease: ease.out }}
+                        transition={reduce ? { duration: 0 } : { duration: duration.base, ease: ease.out }}
                       >
                         <AnimatePresence initial={false}>
                           {doneTasks.map((t) => (
@@ -2046,7 +2046,7 @@ function TaskRow({
       className="overflow-hidden border-b last:border-b-0"
       exit={{ height: 0, opacity: 0 }}
       initial={reduce ? false : { height: 0, opacity: 0 }}
-      transition={{ duration: duration.base, ease: ease.out }}
+      transition={reduce ? { duration: 0 } : { duration: duration.base, ease: ease.out }}
     >
       <div className="group flex items-center gap-2.5 px-3 py-1.5">
         <Checkbox aria-label={t.done ? `Reopen ${t.text}` : `Done: ${t.text}`} checked={!!t.done} onCheckedChange={(v) => onDone(!!v)} />

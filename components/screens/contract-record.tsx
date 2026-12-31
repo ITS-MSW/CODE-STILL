@@ -1102,7 +1102,7 @@ export function ContractRecord(props: ContractRecordProps) {
                           exit={{ height: 0, opacity: 0 }}
                           initial={reduce ? false : { height: 0, opacity: 0 }}
                           key={a.id}
-                          transition={{ duration: duration.base, ease: ease.out }}
+                          transition={reduce ? { duration: 0 } : { duration: duration.base, ease: ease.out }}
                         >
                           <div className="flex flex-col gap-2 rounded-xl border border-primary/25 bg-primary/4 p-3">
                             <div className="flex flex-wrap items-center gap-2">
@@ -1446,7 +1446,7 @@ export function ContractRecord(props: ContractRecordProps) {
                         exit={{ height: 0, opacity: 0 }}
                         initial={reduce ? false : { height: 0, opacity: 0 }}
                         key={x.id}
-                        transition={{ duration: duration.base, ease: ease.out }}
+                        transition={reduce ? { duration: 0 } : { duration: duration.base, ease: ease.out }}
                       >
                         <div className="group flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
                           <span className="w-4 shrink-0 text-center font-mono text-muted-foreground text-xs tabular-nums">{i + 1}</span>

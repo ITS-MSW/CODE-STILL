@@ -863,7 +863,7 @@ export function ClientRecord(props: ClientRecordProps) {
                           exit={{ height: 0, opacity: 0 }}
                           initial={reduce ? false : { height: 0, opacity: 0 }}
                           key={a.key}
-                          transition={{ duration: duration.base, ease: ease.out }}
+                          transition={reduce ? { duration: 0 } : { duration: duration.base, ease: ease.out }}
                         >
                           <div className="group flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
                             <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-lg", a.tone === "bad" ? "bg-destructive/10 text-destructive" : "bg-warning/12 text-warning-foreground")}>
@@ -1026,7 +1026,7 @@ export function ClientRecord(props: ClientRecordProps) {
                       exit={{ height: 0, opacity: 0 }}
                       initial={reduce ? false : { height: 0, opacity: 0 }}
                       key={c.id}
-                      transition={{ duration: duration.base, ease: ease.out }}
+                      transition={reduce ? { duration: 0 } : { duration: duration.base, ease: ease.out }}
                     >
                       <div className="group flex items-center gap-3 px-3 py-2">
                         <GradientAvatar className={cn(c.invited && "opacity-50")} name={c.name} size="lg" />

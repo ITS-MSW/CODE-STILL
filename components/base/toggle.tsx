@@ -17,8 +17,8 @@ export const toggleVariants = cva(
     variants: {
       size: { sm: "h-6 min-w-6 px-1.5 text-xs", default: "h-7 min-w-7 px-2", lg: "h-8 min-w-8 px-2.5" },
       variant: {
-        ghost: "border-transparent text-muted-foreground hover:bg-accent hover:text-foreground",
-        outline: "border-input bg-background text-muted-foreground shadow-xs hover:bg-accent hover:text-foreground",
+        ghost: "border-transparent text-muted-foreground hover:not-data-disabled:bg-accent hover:not-data-disabled:text-foreground",
+        outline: "border-input bg-background text-muted-foreground shadow-xs hover:not-data-disabled:bg-accent hover:not-data-disabled:text-foreground",
       },
     },
   },

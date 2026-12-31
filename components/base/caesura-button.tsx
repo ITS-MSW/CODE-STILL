@@ -4,7 +4,8 @@ import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/
 import * as React from "react";
 import { buttonVariants } from "@/components/base/button";
 import { CheckIcon } from "@/components/base/icons";
-import { spring } from "@/lib/motion";
+import { caesura, useBeat } from "@/lib/caesura";
+import { duration } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 type Phase = "idle" | "breathing" | "done" | "stopped" | "undone";
@@ -13,6 +14,8 @@ type Phase = "idle" | "breathing" | "done" | "stopped" | "undone";
 const UNDO_MS = 5000;
 /** How long "Stopped" or "Taken back" shows before the button rests. */
 const NOTE_MS = 1500;
+/** The breath fills evenly, easing only at its ends, so it reads as a held breath, not a load. */
+const BREATH_EASE = [0.45, 0, 0.6, 1] as const;
 
 /**
  * The Caesura, a pause before a response. Use it for actions that send,
@@ -21,10 +24,13 @@ const NOTE_MS = 1500;
  * One button that changes shape instead of swapping pieces:
  * - Press: it rounds into a pill, the label morphs to the pending wording,
  *   and a breath fills it from the left. Press again, or Escape, to stop.
- * - The breath completes: the action runs, the label morphs to the past
- *   tense, and a ‖ splits off the button's right edge as the way back.
- *   The ‖ drains over five seconds; hovering or focusing it holds it.
+ * - The breath completes: the action runs and the label morphs to the past
+ *   tense. It holds for one beat, then a ‖ splits off the button's right
+ *   edge as the way back. The ‖ drains over five seconds; hovering or
+ *   focusing it holds it.
  * - Then the ‖ folds back into the button and the button rests.
+ *
+ * Every move settles on the Caesura's settle curve, without overshoot.
  *
  * Keyboard: Enter or Space presses, Escape stops the breath, Tab reaches
  * the ‖ Undo. The state is read out through a polite live region.
@@ -63,6 +69,9 @@ export function CaesuraButton({
   const [held, setHeld] = React.useState(false);
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const reduce = useReducedMotion();
+  // The past tense holds for a beat before the ‖ splits off.
+  const rhythm = useBeat(phase === "breathing");
+  const landed = rhythm === "settled";
 
   const later = (ms: number, next: () => void) => {
     clearTimeout(timer.current ?? undefined);
@@ -70,12 +79,12 @@ export function CaesuraButton({
   };
   React.useEffect(() => () => clearTimeout(timer.current ?? undefined), []);
 
-  // The ‖ drains while nobody is holding it, then folds away.
+  // Once it has split off, the ‖ drains while nobody is holding it, then folds away.
   React.useEffect(() => {
-    if (phase !== "done" || held) return;
+    if (phase !== "done" || held || !landed) return;
     const drain = setTimeout(() => setPhase("idle"), UNDO_MS);
     return () => clearTimeout(drain);
-  }, [phase, held]);
+  }, [phase, held, landed]);
 
   const stop = () => {
     setPhase("stopped");
@@ -101,7 +110,7 @@ export function CaesuraButton({
     phase === "breathing" ? pending : phase === "done" ? done : phase === "stopped" ? stopped : phase === "undone" ? undone : children;
   const pill = phase === "breathing";
   const quiet = phase === "stopped" || phase === "undone";
-  const split = phase === "done" && Boolean(onUndo);
+  const split = phase === "done" && landed && Boolean(onUndo);
   const tone = buttonVariants({ size, variant });
   const announce =
     phase === "breathing"
@@ -113,7 +122,7 @@ export function CaesuraButton({
           : "";
 
   return (
-    <MotionConfig transition={reduce ? { duration: 0 } : spring.snappy}>
+    <MotionConfig transition={reduce ? { duration: 0 } : caesura.settle}>
       <motion.span className={cn("inline-flex items-center", className)} layout>
         <motion.button
           animate={{ borderRadius: pill ? 999 : split ? "8px 3px 3px 8px" : "8px 8px 8px 8px" }}
@@ -142,9 +151,9 @@ export function CaesuraButton({
                 animate={{ scaleX: 1 }}
                 aria-hidden
                 className="absolute inset-0 origin-left border-current/40 border-r bg-current/16"
-                exit={{ opacity: 0, transition: { duration: 0.2 } }}
+                exit={{ opacity: 0, transition: { duration: duration.base } }}
                 initial={{ scaleX: reduce ? 1 : 0 }}
-                transition={{ duration: breath / 1000, ease: [0.45, 0, 0.6, 1] }}
+                transition={{ duration: breath / 1000, ease: BREATH_EASE }}
               />
             )}
           </AnimatePresence>
@@ -188,7 +197,7 @@ export function CaesuraButton({
                 className="absolute inset-x-0 bottom-0 h-0.5 origin-left bg-current/50"
                 initial={{ scaleX: 1 }}
                 key={held ? "held" : "drain"}
-                transition={held || reduce ? { duration: 0.2 } : { duration: UNDO_MS / 1000, ease: "linear" }}
+                transition={held || reduce ? { duration: duration.base } : { duration: UNDO_MS / 1000, ease: "linear" }}
               />
             </motion.button>
           )}

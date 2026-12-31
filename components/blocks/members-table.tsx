@@ -102,8 +102,8 @@ export function MembersTable({ rows, pageSize = 8 }: { rows: MemberRow[]; /** Ro
                 checked={someChecked ? "indeterminate" : allChecked}
                 onCheckedChange={(on) =>
                   // Only the rows in view change: picks hidden by the search stay picked.
-                  setSelected((current) => {
-                    const next = new Set(current);
+                  setSelected((picked) => {
+                    const next = new Set(picked);
                     for (const row of visible) {
                       if (on === true) next.add(row.id);
                       else next.delete(row.id);

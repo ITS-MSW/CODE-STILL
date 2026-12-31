@@ -762,7 +762,7 @@ export function NotesHub({
             {toast.text}
             {toast.undo && (
               <button
-                className="font-medium text-primary hover:underline"
+                className="focus-ring rounded-sm font-medium text-primary hover:underline"
                 onClick={() => {
                   toast.undo?.();
                   setToast(null);
@@ -772,7 +772,7 @@ export function NotesHub({
                 Undo
               </button>
             )}
-            <button aria-label="Dismiss" className="text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
+            <button aria-label="Dismiss" className="focus-ring -m-1 flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground" onClick={() => setToast(null)} type="button">
               <XIcon className="size-3" variant="stroke" />
             </button>
           </motion.div>

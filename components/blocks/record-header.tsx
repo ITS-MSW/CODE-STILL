@@ -28,10 +28,10 @@ export interface RecordHeaderProps {
 export function RecordHeader({ name, subtitle, status, tags, stages, stage: initialStage, tabs }: RecordHeaderProps) {
   const [stage, setStage] = React.useState(initialStage);
   return (
-    <header className="grid w-full gap-5 rounded-xl border bg-card px-5 pt-5">
+    <header className="grid w-full grid-cols-[minmax(0,1fr)] gap-5 rounded-xl border bg-card px-5 pt-5">
       <div className="flex flex-wrap items-start gap-4">
         <GradientAvatar name={name} shape="square" size="xl" />
-        <div className="grid min-w-0 flex-1 gap-1">
+        <div className="grid min-w-[min(100%,12rem)] flex-1 gap-1">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <h1 className="min-w-0 truncate font-semibold text-lg tracking-tight" title={name}>
               {name}
@@ -79,7 +79,7 @@ export function RecordHeader({ name, subtitle, status, tags, stages, stage: init
       </div>
       <StageStepper onChange={setStage} stages={stages} value={stage} />
       <Tabs defaultValue={tabs[0]?.label}>
-        <TabsList className="border-b-0">
+        <TabsList className="scrollbar-none overflow-x-auto overflow-y-hidden border-b-0">
           {tabs.map((tab) => (
             <TabsTab key={tab.label} value={tab.label}>
               {tab.label}

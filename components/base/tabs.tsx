@@ -6,9 +6,11 @@ import {
   Tabs as TabsPrimitive,
   TabsTab as TabsTabPrimitive,
 } from "@ui-sdk/react/tabs";
+import { type MotionStyle, type MotionValue, motion, useTransform } from "motion/react";
 import * as React from "react";
-import { GlidePill, useGlidePill } from "@/components/base/glide-pill";
+import { useGlidePill } from "@/components/base/glide-pill";
 import { useControllableState } from "@/hooks/use-controllable-state";
+import { cutMask } from "@/lib/caesura";
 import type { WithChildren } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -45,10 +47,22 @@ export function Tabs({
   );
 }
 
+type Pill = ReturnType<typeof useGlidePill>["pill"];
+
+/** The pill's rounded ends are this wide; only the straight middle is ever stretched. */
+const CAP = 6;
+
 /**
  * `underline` sits on a page's edge; `pill` sits inside a card or toolbar.
- * Either way the indicator reaches toward the next tab and settles with
- * a soft spring, and the picked tab can be dragged across.
+ * The picked tab can be dragged across, and the mark reaches toward the
+ * next tab and settles with a soft spring.
+ *
+ * On `underline` the baseline is cut where the picked tab sits (the
+ * Caesura cut), and its mark stands in that cut; moving between tabs moves
+ * the cut with it. A list given `border-b-0` (or `border-e-0` when
+ * vertical) drops the baseline, for a header that draws its own edge. The
+ * pill is drawn in three slices, so only its straight middle stretches.
+ * Everything moves by transform; nothing is resized.
  */
 export function TabsList({
   className,
@@ -62,8 +76,7 @@ export function TabsList({
     <TabsListPrimitive
       className={cn(
         "group/tabs-list relative flex w-fit touch-pan-y items-center gap-1 data-[orientation=vertical]:flex-col data-[orientation=vertical]:items-stretch",
-        variant === "underline" &&
-          "w-full border-b data-[orientation=vertical]:w-fit data-[orientation=vertical]:border-e data-[orientation=vertical]:border-b-0",
+        variant === "underline" && "w-full data-[orientation=vertical]:w-fit",
         variant === "pill" && "rounded-lg bg-muted p-0.5",
         className,
       )}
@@ -71,17 +84,103 @@ export function TabsList({
       {...track}
       {...props}
     >
-      <GlidePill
-        className={cn(
-          variant === "underline" &&
-            (vertical ? "-right-px top-0 w-0.5 rounded-full bg-foreground" : "-bottom-px left-0 h-0.5 rounded-full bg-foreground"),
-          variant === "pill" &&
-            cn("rounded-md bg-card shadow-sm dark:bg-popover", vertical ? "inset-x-0.5 top-0" : "inset-y-0.5 left-0"),
-        )}
-        pill={pill}
-      />
+      {variant === "underline" ? <CutLine pill={pill} /> : <SlicedPill pill={pill} />}
       {children}
     </TabsListPrimitive>
+  );
+}
+
+/** The baseline with its cut, and the mark standing in the cut. */
+function CutLine({ pill }: { pill: Pill }) {
+  const { lo, hi, shown, vertical } = pill;
+  const edges = [lo, hi] as MotionValue<number>[];
+  const mid = useTransform(edges, ([a, b]: number[]) => `${(a + b) / 2}px`);
+  const half = useTransform(edges, ([a, b]: number[]) => `${Math.max(0, b - a) / 2}px`);
+  const size = useTransform(edges, ([a, b]: number[]) => Math.max(0, b - a));
+  const at = vertical ? "calc(100% - var(--mid))" : "var(--mid)";
+  const line = (shown ? { "--half": half, "--mid": mid, maskImage: cutMask(at, { extra: "calc(var(--half) + 3px)", vertical }) } : {}) as MotionStyle;
+  const base = React.useRef<HTMLSpanElement>(null);
+  // A list that scrolls sideways keeps its baseline under every tab, not just the ones in view.
+  React.useLayoutEffect(() => {
+    const el = base.current;
+    const list = el?.parentElement;
+    if (!el || !list) return;
+    const fit = () => {
+      const over = vertical ? list.scrollHeight > list.clientHeight : list.scrollWidth > list.clientWidth;
+      const extent = `${vertical ? list.scrollHeight : list.scrollWidth}px`;
+      el.style.setProperty(vertical ? "height" : "width", over ? extent : "");
+    };
+    const watch = new ResizeObserver(fit);
+    const follow = () => {
+      watch.disconnect();
+      watch.observe(list);
+      for (const item of list.children) watch.observe(item);
+      fit();
+    };
+    follow();
+    // Tabs added or removed later are measured too.
+    const added = new MutationObserver(follow);
+    added.observe(list, { childList: true });
+    return () => {
+      added.disconnect();
+      watch.disconnect();
+    };
+  }, [vertical]);
+  return (
+    <>
+      <motion.span
+        aria-hidden
+        className={cn(
+          "pointer-events-none absolute bg-border",
+          vertical ? "inset-y-0 right-0 w-px group-[.border-e-0]/tabs-list:hidden" : "inset-x-0 bottom-0 h-px group-[.border-b-0]/tabs-list:hidden",
+        )}
+        ref={base}
+        style={line}
+      />
+      <motion.span
+        aria-hidden
+        className={cn(
+          "pointer-events-none absolute bg-foreground",
+          vertical ? "top-0 right-0 h-px w-0.5 origin-top" : "bottom-0 left-0 h-0.5 w-px origin-left",
+          !shown && "opacity-0",
+        )}
+        data-slot="glide-pill"
+        style={vertical ? { scaleY: size, y: lo } : { scaleX: size, x: lo }}
+      />
+    </>
+  );
+}
+
+/** Two fixed rounded ends and a straight middle that scales between them. */
+function SlicedPill({ pill }: { pill: Pill }) {
+  const { lo, hi, press, shown, vertical } = pill;
+  const edges = [lo, hi] as MotionValue<number>[];
+  // Half a pixel of overlap at each seam, so no hairline shows between slices.
+  const start = useTransform(lo, (a) => a + CAP - 0.5);
+  const span = useTransform(edges, ([a, b]: number[]) => Math.max(0, b - a - 2 * CAP + 1));
+  const end = useTransform(hi, (b) => b - CAP);
+  const slice = "absolute bg-card dark:bg-popover";
+  return (
+    <motion.span
+      aria-hidden
+      className={cn("pointer-events-none absolute", vertical ? "inset-x-0.5 inset-y-0" : "inset-x-0 inset-y-0.5", !shown && "opacity-0")}
+      data-slot="glide-pill"
+      style={vertical ? { scaleX: press } : { scaleY: press }}
+    >
+      {vertical ? (
+        <>
+          <motion.span className={cn(slice, "inset-x-0 top-0 h-1.5 rounded-t-md")} style={{ y: lo }} />
+          <motion.span className={cn(slice, "inset-x-0 top-0 h-px origin-top")} style={{ scaleY: span, y: start }} />
+          <motion.span className={cn(slice, "inset-x-0 top-0 h-1.5 rounded-b-md")} style={{ y: end }} />
+        </>
+      ) : (
+        <>
+          <motion.span className={cn(slice, "inset-y-0 left-0 w-1.5 rounded-l-md")} style={{ x: lo }} />
+          <motion.span className={cn(slice, "inset-y-0 left-0 w-px origin-left")} style={{ scaleX: span, x: start }} />
+          <motion.span className={cn(slice, "inset-y-0 left-0 w-1.5 rounded-r-md")} style={{ x: end }} />
+        </>
+      )}
+    </motion.span>
   );
 }
 

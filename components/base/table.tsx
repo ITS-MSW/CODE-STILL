@@ -5,13 +5,13 @@ import { cn } from "@/lib/utils";
 export function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <div className="relative w-full overflow-x-auto" data-slot="table-container">
-      <table className={cn("w-full caption-bottom text-sm", className)} data-slot="table" {...props} />
+      <table className={cn("w-full caption-bottom text-sm tabular-nums", className)} data-slot="table" {...props} />
     </div>
   );
 }
 
 export function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
-  return <thead className={cn("[&_tr]:border-b", className)} data-slot="table-header" {...props} />;
+  return <thead className={cn("[&_tr]:border-b [&_tr]:hover:bg-transparent", className)} data-slot="table-header" {...props} />;
 }
 
 export function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
@@ -21,7 +21,7 @@ export function TableBody({ className, ...props }: React.ComponentProps<"tbody">
 export function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
   return (
     <tfoot
-      className={cn("border-t bg-muted/50 font-medium [&>tr]:last:border-b-0", className)}
+      className={cn("border-t bg-muted/50 font-medium [&>tr]:last:border-b-0 [&>tr]:hover:bg-transparent", className)}
       data-slot="table-footer"
       {...props}
     />

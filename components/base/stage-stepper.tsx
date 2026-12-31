@@ -54,7 +54,7 @@ export function StageStepper({
   return (
     <div
       aria-label="Stage"
-      className={cn("grid auto-cols-fr grid-flow-col gap-1.5", className)}
+      className={cn("grid auto-cols-[minmax(0,1fr)] grid-flow-col gap-1.5", className)}
       data-slot="stage-stepper"
       role={onChange ? "radiogroup" : "list"}
       {...props}

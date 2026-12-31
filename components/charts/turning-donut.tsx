@@ -1,8 +1,8 @@
 "use client";
 
 import { arc, pie, type PieArcDatum } from "d3-shape";
-import { useReducedMotion } from "motion/react";
 import * as React from "react";
+import { ClearanceMask, cutFade, DRAW_S, holdFocus, settleCss, useArrival } from "@/components/charts/caesura-shapes";
 import { focusTones } from "@/components/charts/focus-layer";
 import { cn } from "@/lib/utils";
 
@@ -21,24 +21,32 @@ export interface TurningDonutProps {
 }
 
 const R = 80;
-/** How far the other slices pull in while one is turned to the top. */
-const GAP = 6;
+/** How far the donut turns as it draws in on load. */
+const ARRIVE_DEG = -90;
 const plain = (n: number) => n.toLocaleString("en-GB");
 
 /**
  * A donut that turns to face you. Pick a slice, or press and slide along
  * the legend to scrub through them, and the ring rotates so that slice
- * sits at the top, with its share in the middle, while the other slices
- * pull in a little so it stands apart. Click a slice or a legend row to
- * give it the violet. The legend is a list you can walk with the arrow keys.
+ * sits at the top, with its share in the middle, and the gaps either side
+ * of it open: a cut, so it stands apart in a pause. Click a slice or a
+ * legend row to give it the violet. The legend is a list you can walk with
+ * the arrow keys. On load the donut turns in, holds a beat, and the violet
+ * settles in.
  */
 export function TurningDonut({ slices, format = plain, totalLabel, "aria-label": label, className }: TurningDonutProps) {
   const [{ active, turn }, setView] = React.useState<{ active: number | null; turn: number }>({ active: null, turn: 0 });
   const [focus, setFocus] = React.useState(0);
-  const reduced = useReducedMotion();
-  const tones = focusTones(
-    slices.map((_, i) => String(i)),
-    String(Math.min(focus, slices.length - 1)),
+  const { begun, settled } = useArrival();
+  const cutId = React.useId().replace(/:/g, "");
+  const focusKey = String(Math.min(focus, slices.length - 1));
+  const tones = holdFocus(
+    focusTones(
+      slices.map((_, i) => String(i)),
+      focusKey,
+    ),
+    focusKey,
+    settled,
   );
   const scrubbing = React.useRef(false);
   const listRef = React.useRef<HTMLUListElement>(null);
@@ -79,31 +87,38 @@ export function TurningDonut({ slices, format = plain, totalLabel, "aria-label":
   return (
     <div className={cn("flex flex-wrap items-center justify-center gap-6", className)}>
       <svg aria-label={label} className="size-44 shrink-0 overflow-visible" role="img" viewBox={`${-R - 8} ${-R - 8} ${2 * R + 16} ${2 * R + 16}`}>
-        <g className="transition-transform duration-(--duration-panel) ease-out motion-reduce:transition-none" style={{ transform: `rotate(${turn}deg)` }}>
-          {arcs.map((a, i) => {
-            const aside = active !== null && active !== i;
-            return (
-              // Slices are pointer shortcuts; the legend list is the keyboard path.
-              // oxlint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events
-              <path
-                className={cn("cursor-pointer transition-[opacity,transform] duration-(--duration-fast) ease-out", aside && "opacity-75")}
-                d={shape(a) ?? ""}
-                key={a.data.label}
-                onClick={() => {
-                  setFocus(i);
-                  setActive(i);
-                }}
-                onPointerEnter={() => setActive(i)}
-                style={{
-                  fill: tones[String(i)],
-                  // The others pull in toward the center; the turned slice holds still.
-                  transform: aside && !reduced ? `scale(${(R - GAP) / R})` : "none",
-                  transformBox: "view-box",
-                  transformOrigin: "0px 0px",
-                }}
-              />
-            );
-          })}
+        {/* The arrival: the donut turns in as it draws, once, on load. */}
+        <g
+          className="motion-reduce:transition-none"
+          style={{
+            opacity: begun ? 1 : 0,
+            transform: begun ? "none" : `rotate(${ARRIVE_DEG}deg)`,
+            transition: `transform ${DRAW_S}s var(--ease-in-out), opacity ${DRAW_S / 2}s var(--ease-out)`,
+          }}
+        >
+          <g className="transition-transform duration-(--duration-panel) ease-out motion-reduce:transition-none" style={{ transform: `rotate(${turn}deg)` }}>
+            {arcs.map((a, i) => (
+              <React.Fragment key={a.data.label}>
+                {/* The cut: the turned slice's outline, cut out of this one with a gap's clearance. */}
+                <ClearanceMask box={{ height: 2 * R + 16, width: 2 * R + 16, x: -R - 8, y: -R - 8 }} id={`${cutId}-${i}`}>
+                  {arcs.map((other, j) => (j === i ? null : <path d={shape(other) ?? ""} key={other.data.label} style={cutFade(active === j)} />))}
+                </ClearanceMask>
+                {/* Slices are pointer shortcuts; the legend list is the keyboard path. */}
+                {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events */}
+                <path
+                  className="cursor-pointer"
+                  d={shape(a) ?? ""}
+                  mask={`url(#${cutId}-${i})`}
+                  onClick={() => {
+                    setFocus(i);
+                    setActive(i);
+                  }}
+                  onPointerEnter={() => setActive(i)}
+                  style={{ fill: tones[String(i)], transition: settleCss("fill") }}
+                />
+              </React.Fragment>
+            ))}
+          </g>
         </g>
         <text className="fill-foreground font-semibold text-[17px] tabular-nums" dominantBaseline="middle" textAnchor="middle" y={-6}>
           {shown ? `${total > 0 ? Math.round((shown.value / total) * 100) : 0}%` : format(total)}
@@ -137,7 +152,7 @@ export function TurningDonut({ slices, format = plain, totalLabel, "aria-label":
           <li key={s.label}>
             <button
               className={cn(
-                "flex w-full items-center gap-2.5 rounded-md px-2 py-1 text-left outline-none transition-colors duration-(--duration-fast) focus-visible:ring-2 focus-visible:ring-ring",
+                "flex w-full items-center gap-2.5 rounded-md px-2 py-1 text-left outline-none transition-colors duration-(--duration-fast)",
                 active === i ? "bg-muted" : active !== null && "text-muted-foreground",
               )}
               onBlur={() => setActive(null)}
@@ -151,7 +166,7 @@ export function TurningDonut({ slices, format = plain, totalLabel, "aria-label":
               }}
               type="button"
             >
-              <span className="size-2 shrink-0 rounded-full transition-colors duration-(--duration-fast)" style={{ background: tones[String(i)] }} />
+              <span className="size-2 shrink-0 rounded-full" style={{ background: tones[String(i)], transition: settleCss("background-color") }} />
               <span className="flex-1 truncate">{s.label}</span>
               <span className="tabular-nums">{format(s.value)}</span>
             </button>

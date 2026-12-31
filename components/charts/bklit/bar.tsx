@@ -4,6 +4,8 @@ import type { ScaleBand as D3ScaleBand } from "d3-scale";
 import type { Transition } from "motion/react";
 import { m, useReducedMotion } from "motion/react";
 import { memo, useId, useMemo } from "react";
+import { rise } from "@/components/charts/caesura-layer";
+import { caesura } from "@/lib/caesura";
 import { barDepthAndRise, barDepthMaxDepth } from "./bar-depth-geometry";
 import {
   type BarValueLabelOrientation,
@@ -31,7 +33,13 @@ import { stackSegmentPosition } from "./y-domain-utils";
 type ScaleBand<Domain extends { toString(): string }> = D3ScaleBand<Domain>;
 
 export type BarLineCap = "round" | "butt" | number;
-export type BarAnimationType = "grow" | "fade";
+/**
+ * `grow` animates each bar's box; `fade` fades and unblurs it; `beat` is
+ * the Caesura load beat: bars rise left to right to a flat share of their
+ * height, hold one beat together, then settle to their values (transform
+ * only, timed to end as the chart becomes interactive).
+ */
+export type BarAnimationType = "grow" | "fade" | "beat";
 
 // ── Bar-depth perspective trim ───────────────────────────────────────────
 // Uses the SHARED geometry (`bar-depth-geometry.ts`) so a
@@ -93,7 +101,7 @@ export interface BarProps {
   lineCap?: BarLineCap;
   /** Whether to animate the bars. Default: true */
   animate?: boolean;
-  /** Animation type: "grow" (height) or "fade" (opacity + blur). Default: "grow" */
+  /** Animation type: "grow" (height), "fade" (opacity + blur) or "beat" (the Caesura rise, hold and settle). Default: "grow" */
   animationType?: BarAnimationType;
   /** Opacity when not hovered (when another bar is hovered). Default: 0.3 */
   fadedOpacity?: number;
@@ -281,6 +289,8 @@ interface AnimatedBarProps extends Omit<BarPaint, "fill"> {
   labelY: number;
   labelTransform?: string;
   valueLabelClassName?: string;
+  /** For `beat`: how many bars share the rise, and how long the draw takes, in seconds. */
+  beat?: { count: number; drawS: number };
 }
 
 function AnimatedBar({
@@ -309,7 +319,9 @@ function AnimatedBar({
   labelY,
   labelTransform,
   valueLabelClassName,
+  beat,
 }: AnimatedBarProps) {
+  const reducedMotion = useReducedMotion();
   const enterAnim = transitionWithDelay(enterTransition, index * staggerDelay);
   const layers = barLayers({ fill, pattern, insideStroke, insideStrokeWidth });
   const label = valueLabel ? (
@@ -330,6 +342,41 @@ function AnimatedBar({
       {valueLabel}
     </m.text>
   ) : null;
+
+  if (animationType === "beat") {
+    const r = rise(index, beat?.count ?? 1, reducedMotion, beat?.drawS);
+    // Rise from the bar's own base: the edge the grow would start from.
+    const fromStart = isHorizontal ? growOrigin <= x + 0.5 : growOrigin <= y + 0.5;
+    const axis = isHorizontal ? "scaleX" : "scaleY";
+    const motionProps = reducedMotion
+      ? r
+      : { ...r, animate: { [axis]: r.animate.scaleY }, initial: { [axis]: 0 } };
+    return (
+      <g
+        opacity={isFaded ? fadedOpacity : 1}
+        style={{ transition: "opacity var(--duration-fast) var(--ease-out)" }}
+      >
+        <m.g
+          key={`beat-${index}-${revealEpoch}`}
+          style={isHorizontal ? { originX: fromStart ? 0 : 1 } : { originY: fromStart ? 0 : 1 }}
+          {...motionProps}
+        >
+          {layers.map((layer) => (
+            <rect
+              fill={layer.fill}
+              key={layer.key}
+              rx={Math.max(0, rx - layer.inset)}
+              ry={Math.max(0, ry - layer.inset)}
+              stroke={layer.stroke}
+              strokeWidth={layer.strokeWidth}
+              {...insetRect({ x, y, width, height }, layer.inset)}
+            />
+          ))}
+        </m.g>
+        {label}
+      </g>
+    );
+  }
 
   if (animationType === "fade") {
     return (
@@ -591,6 +638,12 @@ const BarInner = memo(function BarInner({
   const staggerSpread = totalAnimDuration * 0.4; // 40% of time for stagger spread
   const calculatedStaggerDelay =
     staggerDelay ?? (data.length > 1 ? staggerSpread / 1000 / data.length : 0);
+  // The beat ends as the chart becomes interactive (after the duration plus
+  // the stagger spread), so the draw takes what's left after the hold and settle.
+  const beat = useMemo(() => {
+    const loadedS = (totalAnimDuration + (data.length > 1 ? staggerSpread : 0)) / 1000;
+    return { count: data.length, drawS: Math.max(0.3, loadedS - caesura.beatMs / 1000 - caesura.settle.duration) };
+  }, [data.length, staggerSpread, totalAnimDuration]);
   const uniqueId = useId();
 
   const isHorizontal = orientation === "horizontal";
@@ -981,6 +1034,7 @@ const BarInner = memo(function BarInner({
           return (
             <AnimatedBar
               animationType={animationType}
+              beat={beat}
               enterTransition={enterTransition}
               fadedOpacity={fadedOpacity}
               fill={paint.fill}

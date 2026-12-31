@@ -17,15 +17,16 @@ export default function BarChartPreview() {
   const tone = focusTones(KEYS, focus);
   return (
     <div className="w-full max-w-2xl" data-focus={focus}>
-      <BarChart data={bookingsByMonth} xDataKey="month">
-        <Grid horizontal />
+      {/* The duration sets when the chart opens to hover; the beat ends right then. */}
+      <BarChart animationDuration={1200} data={bookingsByMonth} xDataKey="month">
+        <Grid horizontal numTicksRows={3} />
         {KEYS.map((k) => (
-          <Bar dataKey={k} fadedOpacity={0.75} fill={tone[k]} hoverGap={8} key={k} lineCap="round" />
+          <Bar animationType="beat" dataKey={k} fadedOpacity={1} fill={tone[k]} hoverGap={8} key={k} lineCap="round" />
         ))}
         <BarXAxis />
         <EventMarks events={EVENTS} />
         <FocusPicker onFocus={setFocus} />
-        <ChartTooltip {...calmTooltip}>
+        <ChartTooltip {...calmTooltip} showDots={false}>
           <EventNote events={EVENTS} />
         </ChartTooltip>
       </BarChart>

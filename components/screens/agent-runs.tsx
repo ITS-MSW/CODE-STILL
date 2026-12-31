@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
+import { BreathingMark } from "@/components/base/breathing-mark";
 import { Button } from "@/components/base/button";
 import { ContentSwap } from "@/components/base/content-swap";
 import {
@@ -398,7 +399,7 @@ export function AgentRuns({
                     >
                       <span className={cn("flex items-center gap-1.5 text-xs", STATUS[r.status].tone)}>
                         {r.status === "running" ? (
-                          <Spinner className="size-3" />
+                          <BreathingMark className="size-3" />
                         ) : r.status === "done" ? (
                           <CheckIcon className="size-3" variant="stroke" />
                         ) : r.status === "failed" ? (
@@ -496,7 +497,7 @@ export function AgentRuns({
                               waitingHere ? "bg-warning/15 text-warning" : s.kind === "fail" && done ? "bg-destructive/12 text-destructive" : done ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground",
                             )}
                           >
-                            {current ? <Spinner className="size-3.5" /> : <Icon className="size-3.5" />}
+                            {current ? <BreathingMark label="Running" /> : <Icon className="size-3.5" />}
                           </span>
                           <span className="flex min-w-0 flex-col">
                             <span className="flex items-center gap-1 text-sm">

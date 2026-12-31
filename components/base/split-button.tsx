@@ -33,6 +33,8 @@ type Phase = "idle" | "running" | "done";
  * action finishes, then completing with a check. Nothing jumps to a
  * spinner, and the button keeps its width.
  */
+const DONE = "Done";
+
 export function SplitButton({ actions, expectedMs = 1600, variant = "default", className }: SplitButtonProps) {
   const [main, ...rest] = actions;
   const [phase, setPhase] = React.useState<Phase>("idle");
@@ -60,7 +62,8 @@ export function SplitButton({ actions, expectedMs = 1600, variant = "default", c
     }
   };
 
-  const text = phase === "running" ? (current.running ?? current.label) : phase === "done" ? "Done" : main.label;
+  const text = phase === "running" ? (current.running ?? current.label) : phase === "done" ? DONE : main.label;
+  const sizes = [...new Set([main.label, current.running ?? current.label, DONE])];
   const solid = variant === "default";
 
   return (
@@ -86,9 +89,18 @@ export function SplitButton({ actions, expectedMs = 1600, variant = "default", c
                 : "scale var(--duration-base) var(--ease-out)",
           }}
         />
-        <span className="relative flex items-center gap-1.5">
-          {phase === "done" && <CheckIcon variant="stroke" />}
-          <span aria-live="polite">{text}</span>
+        {/* Every label this run can show sits in one cell, so the button keeps the widest width instead of jumping. */}
+        <span className="relative grid">
+          {sizes.map((label) => (
+            <span aria-hidden className="invisible col-start-1 row-start-1 flex items-center justify-center gap-1.5" key={label}>
+              {label === DONE && <CheckIcon variant="stroke" />}
+              {label}
+            </span>
+          ))}
+          <span className="col-start-1 row-start-1 flex items-center justify-center gap-1.5">
+            {phase === "done" && <CheckIcon variant="stroke" />}
+            <span aria-live="polite">{text}</span>
+          </span>
         </span>
       </button>
       <Menu>

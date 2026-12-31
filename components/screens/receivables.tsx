@@ -80,6 +80,7 @@ type Row = Receivable & { status: ReceivableStatus; paid: number; history: Recei
 type Tone = ReminderTone;
 type SortKey = "late" | "amount" | "customer";
 
+const countDays = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
 const BUCKETS = [
   { id: "due", label: "Not due yet", max: 0, odds: 0.95, text: "text-muted-foreground", tone: "bg-muted-foreground/30" },
   { id: "1", label: "1–30 days", max: 30, odds: 0.8, text: "text-status-amber", tone: "bg-status-amber" },
@@ -201,8 +202,8 @@ export function Receivables({
     tone === "friendly"
       ? `Hi,\n\nA quick note that ${r.number} for ${money(owed(r))} was due on ${due(r.late)}. You can pay it from the member portal.\n\nThanks,\nMeridian Works`
       : tone === "firm"
-        ? `Hi,\n\n${r.number} for ${money(owed(r))} is now ${r.late} days overdue. Please pay it this week, or reply if something is holding it up.\n\nMeridian Works`
-        : `Hi,\n\n${r.number} for ${money(owed(r))} is ${r.late} days overdue. If it isn't paid by Jan 7, badge access for your team will pause until it is.\n\nMeridian Works`;
+        ? `Hi,\n\n${r.number} for ${money(owed(r))} is now ${countDays(r.late)} overdue. Please pay it this week, or reply if something is holding it up.\n\nMeridian Works`
+        : `Hi,\n\n${r.number} for ${money(owed(r))} is ${countDays(r.late)} overdue. If it isn't paid by Jan 7, badge access for your team will pause until it is.\n\nMeridian Works`;
   const close = () => {
     setOpenId(null);
     setAction(null);
@@ -412,7 +413,7 @@ export function Receivables({
                             {money(owed(r))}
                             {r.paid > 0 && <span className="block text-muted-foreground text-xs">of {money(r.amount)}</span>}
                           </span>
-                          <span className={cn("text-xs max-md:hidden", b.text)}>{r.late > 0 ? `${r.late} days late` : `Due in ${-r.late || "0"} days`}</span>
+                          <span className={cn("text-xs max-md:hidden", b.text)}>{r.late > 0 ? `${countDays(r.late)} late` : r.late === 0 ? "Due today" : `Due in ${countDays(-r.late)}`}</span>
                           <span className={cn("text-xs max-md:hidden", r.reminded === "Just now" ? "text-success" : "text-muted-foreground")}>{r.reminded ?? "Never"}</span>
                         </motion.li>
                       );
@@ -718,7 +719,7 @@ export function Receivables({
             {toast.text}
             {toast.undo && (
               <button
-                className="font-medium text-primary hover:underline"
+                className="focus-ring rounded font-medium text-primary hover:underline"
                 onClick={() => {
                   if (toast.undo) restore(toast.undo);
                   setToast(null);
@@ -728,7 +729,7 @@ export function Receivables({
                 Undo
               </button>
             )}
-            <button aria-label="Dismiss" className="text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
+            <button aria-label="Dismiss" className="focus-ring -m-1 rounded-full p-1 text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
               <XIcon className="size-3" variant="stroke" />
             </button>
           </motion.div>

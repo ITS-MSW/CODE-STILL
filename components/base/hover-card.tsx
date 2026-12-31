@@ -20,7 +20,7 @@ export function HoverCardContent({
 }: React.ComponentProps<typeof HoverCardContentPrimitive>) {
   return (
     <HoverCardContentPrimitive
-      className={cn("surface-popup motion-popup w-72 p-3 text-sm", className)}
+      className={cn("surface-popup motion-popup w-72 max-w-(--available-width) p-3 text-sm", className)}
       sideOffset={sideOffset}
       {...props}
     />

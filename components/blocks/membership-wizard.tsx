@@ -11,7 +11,7 @@ import { RadioGroup } from "@/components/base/radio-group";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import { SegmentedProgress } from "@/components/base/segmented-progress";
 import { Switch } from "@/components/base/switch";
-import { ease } from "@/lib/motion";
+import { duration, ease } from "@/lib/motion";
 
 export interface WizardPlan {
   name: string;
@@ -69,7 +69,7 @@ export function MembershipWizard({ company, plans }: { company: string; plans: W
               exit={{ opacity: 0, x: -direction * offset }}
               initial={{ opacity: 0, x: direction * offset }}
               key={step}
-              transition={{ duration: 0.25, ease: ease.out }}
+              transition={{ duration: duration.base, ease: ease.out }}
             >
               {step === 0 && (
                 <RadioGroup aria-label="Plan" className="gap-2" onValueChange={(value) => setPlanName(String(value))} value={planName}>

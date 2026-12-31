@@ -125,7 +125,7 @@ function Payload({ label, text, tone, onCopy }: { label: string; text: string; t
                   key={copied ? "done" : "copy"}
                   transition={{ duration: duration.fast, ease: ease.out }}
                 >
-                  {copied ? <CheckIcon className="size-3 text-success" variant="stroke" /> : <CopyIcon className="size-3" />}
+                  {copied ? <CheckIcon className="size-3 text-success" variant="stroke" /> : <CopyIcon className="size-3" variant="stroke" />}
                 </motion.span>
               </AnimatePresence>
             </TooltipTrigger>

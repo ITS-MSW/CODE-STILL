@@ -335,7 +335,7 @@ function CopyButton({ text, onCopy, label = "Copy" }: { text: string; onCopy?: (
           key={copied ? "done" : "copy"}
           transition={{ duration: duration.fast, ease: ease.out }}
         >
-          {copied ? <CheckIcon className="size-3.5 text-success" variant="stroke" /> : <CopyIcon className="size-3.5" />}
+          {copied ? <CheckIcon className="size-3.5 text-success" variant="stroke" /> : <CopyIcon className="size-3.5" variant="stroke" />}
         </motion.span>
       </AnimatePresence>
     </ActionButton>
@@ -431,10 +431,10 @@ export function AgentMessage({ part, renderRef, stopped, actions = "always", onC
           {onFeedback && (
             <>
               <ActionButton label="Good answer" onClick={() => setRating(rating === "up" ? null : "up")} pressed={rating === "up"}>
-                <ThumbsUpIcon className={cn("size-3.5", rating === "up" && "text-foreground")} variant={rating === "up" ? "fill" : "duotone"} />
+                <ThumbsUpIcon className={cn("size-3.5", rating === "up" && "text-foreground")} variant={rating === "up" ? "fill" : "stroke"} />
               </ActionButton>
               <ActionButton label="Bad answer" onClick={() => setRating(rating === "down" ? null : "down")} pressed={rating === "down"}>
-                <ThumbsUpIcon className={cn("size-3.5 rotate-180", rating === "down" && "text-foreground")} variant={rating === "down" ? "fill" : "duotone"} />
+                <ThumbsUpIcon className={cn("size-3.5 rotate-180", rating === "down" && "text-foreground")} variant={rating === "down" ? "fill" : "stroke"} />
               </ActionButton>
             </>
           )}
@@ -575,7 +575,8 @@ export function AgentUserMessage({ text, files, author, onEdit, onCopy, classNam
           </div>
         )}
       </div>
-      {author && <GradientAvatar className="mt-0.5" name={author} size="sm" />}
+      {/* Level with the bubble, below any file chips (h-7 plus the gap). */}
+      {author && <GradientAvatar className={files?.length ? "mt-[2.125rem]" : "mt-0.5"} name={author} size="sm" />}
     </div>
   );
 }

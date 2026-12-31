@@ -6277,8 +6277,7 @@
         "@code-still/dialog",
         "@code-still/icons",
         "@code-still/kbd",
-        "@code-still/theme",
-        "@code-still/utils"
+        "@code-still/theme"
       ],
       "title": "Shortcut sheet",
       "type": "registry:block"

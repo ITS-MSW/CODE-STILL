@@ -55,7 +55,7 @@ export function KanbanBoard({ columns, cards: initialCards }: { columns: KanbanC
   };
 
   return (
-    <div className="grid w-full auto-cols-[minmax(15rem,1fr)] grid-flow-col gap-3 overflow-x-auto">
+    <div className="scrollbar-none grid w-full auto-cols-[minmax(15rem,1fr)] grid-flow-col gap-3 overflow-x-auto overflow-y-hidden">
       {columns.map((column) => {
         const items = cards.filter((card) => card.column === column.id);
         return (
@@ -83,7 +83,9 @@ export function KanbanBoard({ columns, cards: initialCards }: { columns: KanbanC
           >
             <header className="flex items-center gap-2 px-1.5 py-1">
               <StatusDot tone={column.tone} />
-              <h3 className="font-medium text-sm">{column.title}</h3>
+              <h3 className="min-w-0 truncate font-medium text-sm" title={column.title}>
+                {column.title}
+              </h3>
               <CountBadge count={items.length} variant="plain" />
             </header>
             {items.map((card) => (
@@ -99,6 +101,7 @@ export function KanbanBoard({ columns, cards: initialCards }: { columns: KanbanC
                 onStep={(direction) => step(card, direction)}
               />
             ))}
+            {items.length === 0 && <div aria-hidden className="h-12 shrink-0 rounded-lg border border-dashed" />}
           </section>
         );
       })}
@@ -146,12 +149,16 @@ function Card({
         tabIndex={0}
       >
         <div className="flex items-start justify-between gap-2">
-          <p className="font-medium text-sm leading-snug">{card.title}</p>
-          <PriorityIndicator priority={card.priority} />
+          <p className="min-w-0 text-pretty font-medium text-sm leading-snug [overflow-wrap:anywhere]">{card.title}</p>
+          <PriorityIndicator className="shrink-0" priority={card.priority} />
         </div>
         <div className="flex items-center gap-2 text-muted-foreground text-xs">
-          {card.tag && <Tag>{card.tag}</Tag>}
-          <RelativeTime className="ms-auto" date={card.due} />
+          {card.tag && (
+            <Tag className="min-w-0 shrink" title={card.tag}>
+              {card.tag}
+            </Tag>
+          )}
+          <RelativeTime className="ms-auto shrink-0 whitespace-nowrap tabular-nums" date={card.due} />
           <GradientAvatar name={card.owner} size="xs" />
         </div>
       </div>

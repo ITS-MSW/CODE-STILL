@@ -216,7 +216,9 @@ export function StepDialog({
             <div className="min-w-0">
               <DialogTitle className="text-muted-foreground text-xs font-normal">{title}</DialogTitle>
               <ContentSwap id={current?.id ?? "none"}>
-                <h3 className="truncate font-semibold text-base tracking-tight">{current?.title}</h3>
+                <h3 className="truncate font-semibold text-base tracking-tight" title={current?.title}>
+                  {current?.title}
+                </h3>
               </ContentSwap>
             </div>
           </header>

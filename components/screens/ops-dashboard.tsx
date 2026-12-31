@@ -380,7 +380,7 @@ export function OpsDashboard({
                     <span className="font-semibold text-3xl tabular-nums tracking-tight">{k.value}</span>
                     {k.spark && (
                       <span className="ml-auto h-9 w-24 opacity-80 transition-opacity group-hover:opacity-100">
-                        <AreaSparkline color={STROKES[0]} data={k.spark.map((v) => ({ v }))} dataKey="v" height={36} key={`${place}-${range}`} width={96} />
+                        <AreaSparkline color={STROKES[0]} crosshair="cut" data={k.spark.map((v) => ({ v }))} dataKey="v" enter="beat" height={36} key={`${place}-${range}`} width={96} />
                       </span>
                     )}
                     {k.id === "issues" && (

@@ -2152,16 +2152,22 @@ function Figure({ label, value, tone }: { label: string; value: string; tone?: "
   );
 }
 
+const RUN = "absolute inset-0 origin-left transition-transform duration-(--duration-panel) ease-out motion-reduce:transition-none";
+
 /** This month's room hours on one track: used, booked, then over the line. */
 function UsageBar({ hours, allowance }: { hours: Hours; allowance: number }) {
-  const total = Math.max(allowance, hours.used);
+  const total = Math.max(allowance, hours.used) || 1;
   const pct = (h: number) => `${(h / total) * 100}%`;
+  const done = Math.min(hours.done, allowance);
+  const booked = Math.max(0, Math.min(hours.used, allowance) - done);
+  // Each run sits where the one before ends and grows from its own start, by transform, so nothing reflows.
+  const run = (from: number, length: number): React.CSSProperties => ({ transform: `translateX(${(from / total) * 100}%) scaleX(${length / total})` });
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="relative flex h-2 overflow-hidden rounded-full bg-muted">
-        <span className="h-full bg-primary transition-[width] duration-(--duration-panel) ease-out" style={{ width: pct(Math.min(hours.done, allowance)) }} />
-        <span className="h-full bg-primary/35 transition-[width] duration-(--duration-panel) ease-out" style={{ width: pct(Math.max(0, Math.min(hours.used, allowance) - Math.min(hours.done, allowance))) }} />
-        <span className="h-full bg-warning transition-[width] duration-(--duration-panel) ease-out" style={{ width: pct(hours.over) }} />
+      <div className="relative h-2 overflow-hidden rounded-full bg-muted">
+        <span className={cn(RUN, "bg-primary")} style={run(0, done)} />
+        <span className={cn(RUN, "bg-primary/35")} style={run(done, booked)} />
+        <span className={cn(RUN, "bg-warning")} style={run(done + booked, hours.over)} />
         {hours.over > 0 && <span className="absolute inset-y-0 w-0.5 bg-background" style={{ left: pct(allowance) }} />}
       </div>
       <p className="text-muted-foreground text-xs tabular-nums">

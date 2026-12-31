@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 const itemVariants = cva(
   [
     "focus-ring relative z-10 inline-flex flex-1 cursor-pointer select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 font-medium text-muted-foreground text-sm",
-    "transition-colors duration-(--duration-fast) hover:text-foreground data-checked:text-foreground",
+    "transition-colors duration-(--duration-fast) hover:not-data-disabled:text-foreground data-checked:text-foreground",
     "in-data-gliding:data-checked:text-muted-foreground in-data-gliding:data-glide-over:text-foreground in-data-gliding:cursor-grabbing",
     "data-disabled:cursor-not-allowed data-disabled:opacity-50 [&_svg:not([class*='size-'])]:size-4 [&_svg]:shrink-0",
   ],

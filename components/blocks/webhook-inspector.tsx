@@ -143,7 +143,9 @@ export function WebhookInspector({ endpoint, deliveries: initial, onReplay, clas
       <div className="flex flex-col border-b md:border-r md:border-b-0">
         <div className="border-b px-3 py-2">
           <p className="font-medium text-sm">Deliveries</p>
-          <p className="truncate font-mono text-2xs text-muted-foreground">{endpoint}</p>
+          <p className="truncate font-mono text-2xs text-muted-foreground" title={endpoint}>
+            {endpoint}
+          </p>
         </div>
         <ul className="flex max-h-80 flex-col overflow-y-auto p-1">
           <AnimatePresence initial={false}>
@@ -157,20 +159,21 @@ export function WebhookInspector({ endpoint, deliveries: initial, onReplay, clas
                 <button
                   aria-current={d.id === picked?.id}
                   className={cn(
-                    "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors",
+                    // An inset ring: the row's height animation clips anything drawn outside it.
+                    "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
                     d.id === picked?.id ? "bg-muted" : "hover:bg-muted/60",
                   )}
                   onClick={() => pick(d.id)}
                   type="button"
                 >
-                  <span className={cn("rounded px-1 font-mono tabular-nums", okay(d.status) ? "bg-success/15 text-success" : "bg-destructive/15 text-destructive")}>
+                  <span className={cn("shrink-0 rounded px-1 font-mono tabular-nums", okay(d.status) ? "bg-success/15 text-success" : "bg-destructive/15 text-destructive")}>
                     {d.status}
                   </span>
                   <span className="min-w-0 flex-1 truncate">
                     {d.event}
                     {d.replayOf && <span className="text-muted-foreground"> · replay</span>}
                   </span>
-                  <span className="shrink-0 text-muted-foreground">{d.at}</span>
+                  <span className="shrink-0 text-muted-foreground tabular-nums">{d.at}</span>
                 </button>
               </motion.li>
             ))}
@@ -180,7 +183,9 @@ export function WebhookInspector({ endpoint, deliveries: initial, onReplay, clas
       <div className="flex min-w-0 flex-col">
         <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
           <div className="flex min-w-0 flex-col">
-            <span className="truncate font-mono text-xs">{picked?.event}</span>
+            <span className="truncate font-mono text-xs" title={picked?.event}>
+              {picked?.event}
+            </span>
             <span className="text-2xs text-muted-foreground">
               {picked && `${picked.status} in ${picked.ms} ms`}
               {changes.size > 0 && <span className="text-warning"> · {changes.size} changed</span>}

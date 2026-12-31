@@ -2,7 +2,7 @@
 
 import { motion, useReducedMotion } from "motion/react";
 import * as React from "react";
-import { spring } from "@/lib/motion";
+import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export interface FilterChip<T extends string> {
@@ -24,6 +24,9 @@ interface Shared<T extends string> {
 }
 
 export type FilterChipsProps<T extends string> = Shared<T> & (Single<T> | Many<T>);
+
+/** The picked look's glide between chips: the house pace, settling without bounce. */
+const GLIDE = { duration: duration.slow, ease: ease.out } as const;
 
 /**
  * A row of filters you switch with one click. One at a time by default, or
@@ -59,9 +62,9 @@ export function FilterChips<T extends string>(props: FilterChipsProps<T>) {
     >
       {on && (
         <motion.span
-          className="absolute inset-0 rounded-full border border-border-strong bg-card shadow-xs"
+          className="absolute inset-0 rounded-full border border-border-strong bg-card"
           layoutId={props.multiple ? undefined : `${id}-chip`}
-          transition={reduce ? { duration: 0 } : spring.snappy}
+          transition={reduce ? { duration: 0 } : GLIDE}
         />
       )}
       <span className="relative inline-flex items-center gap-1.5 [&_svg]:shrink-0">{children}</span>

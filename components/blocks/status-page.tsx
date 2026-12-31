@@ -60,7 +60,7 @@ export function StatusPage({ company, places, services, className }: StatusPageP
           <button
             aria-checked={place === p}
             className={cn(
-              "rounded-full border px-3 py-1 text-sm transition-colors",
+              "focus-ring rounded-full border px-3 py-1 text-sm transition-colors",
               place === p ? "border-foreground bg-foreground text-background" : "text-muted-foreground hover:text-foreground",
             )}
             key={p ?? "all"}
@@ -77,9 +77,11 @@ export function StatusPage({ company, places, services, className }: StatusPageP
         {ordered.map((s) => (
           <li className={cn("flex flex-col gap-2 p-4 transition-opacity duration-(--duration-base)", !mine(s) && "opacity-40")} key={s.name}>
             <div className="flex items-center justify-between gap-3 text-sm">
-              <span className="font-medium">{s.name}</span>
-              <span className="flex items-center gap-1.5 text-muted-foreground text-xs">
-                <span className={cn("size-2 rounded-full", dot[s.now])} />
+              <span className="min-w-0 truncate font-medium" title={s.name}>
+                {s.name}
+              </span>
+              <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-muted-foreground text-xs">
+                <span className={cn("size-2 shrink-0 rounded-full", dot[s.now])} />
                 {word[s.now]}
               </span>
             </div>

@@ -159,8 +159,8 @@ export function NotificationCenter({ notifications, onOpenItem, onOpen, onRead, 
             <motion.span
               animate={{ opacity: 1, scale: 1 }}
               className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-medium text-[10px] text-primary-foreground tabular-nums ring-2 ring-background"
-              exit={{ opacity: 0, scale: 0.6 }}
-              initial={reduce ? false : { opacity: 0, scale: 0.6 }}
+              exit={{ opacity: 0, scale: reduce ? 1 : 0.9 }}
+              initial={reduce ? false : { opacity: 0, scale: 0.9 }}
               key="badge"
               transition={spring.snappy}
             >
@@ -272,6 +272,7 @@ export function NotificationCenter({ notifications, onOpenItem, onOpen, onRead, 
 }
 
 function Row({ item: n, onOpen, onKeyDown }: { item: AppNotification; onOpen: (event: React.MouseEvent) => void; onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void }) {
+  const reduce = useReducedMotion();
   const body = (
     <>
       {n.icon ? (
@@ -297,8 +298,8 @@ function Row({ item: n, onOpen, onKeyDown }: { item: AppNotification; onOpen: (e
               animate={{ opacity: 1, scale: 1 }}
               aria-label="Unread"
               className="size-2 rounded-full bg-primary"
-              exit={{ opacity: 0, scale: 0.6 }}
-              initial={{ opacity: 0, scale: 0.6 }}
+              exit={{ opacity: 0, scale: reduce ? 1 : 0.9 }}
+              initial={{ opacity: 0, scale: reduce ? 1 : 0.9 }}
               role="img"
               transition={spring.snappy}
             />

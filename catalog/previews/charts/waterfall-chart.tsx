@@ -23,14 +23,16 @@ export default function WaterfallChartPreview() {
   const data = React.useMemo(() => base.map((row, i) => (i === focus ? { ...row, waterfallColor: "var(--chart-focus)" } : row)), [focus]);
   return (
     <div className="w-full max-w-2xl" data-focus={focus}>
-      <BarChart data={data} margin={{ bottom: 40, left: 56, right: 8, top: 8 }} xDataKey="label">
-        <Grid horizontal />
-        <Bar baseKey="waterfallStart" colorKey="waterfallColor" dataKey="waterfallEnd" fadedOpacity={0.75} hoverGap={8} lineCap={4} />
-        <YAxis formatValue={(value) => usd.format(Number(value))} />
+      {/* The duration sets when the chart opens to hover; the beat ends right then. */}
+      <BarChart animationDuration={1200} data={data} margin={{ bottom: 40, left: 56, right: 8, top: 8 }} xDataKey="label">
+        <Grid horizontal numTicksRows={3} />
+        <Bar animationType="beat" baseKey="waterfallStart" colorKey="waterfallColor" dataKey="waterfallEnd" fadedOpacity={1} hoverGap={8} lineCap={4} />
+        <YAxis formatValue={(value) => usd.format(Number(value))} numTicks={3} />
         <BarXAxis />
         <IndexPicker onPick={setFocus} />
         <ChartTooltip
           {...calmTooltip}
+          showDots={false}
           dotColor={(point) => String(point.waterfallColor)}
           rows={(point) => {
             const end = Number(point.waterfallEnd);

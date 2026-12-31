@@ -153,16 +153,16 @@ export function BranchGraph({ commits, trunk = "main", className }: BranchGraphP
                 tabIndex={row === 0 ? 0 : -1}
                 type="button"
               >
-                <span className="min-w-0 flex-1 truncate">
+                <span className="min-w-0 flex-1 truncate" title={c.message}>
                   {c.message}
                   {c.branch && (
                     <span className="ml-2 rounded-full border px-1.5 py-px font-mono text-2xs text-muted-foreground">{c.branch}</span>
                   )}
                 </span>
-                <Avatar className="size-5">
+                <Avatar className="size-5 shrink-0">
                   <AvatarFallback className="text-[9px]">{initials(c.author)}</AvatarFallback>
                 </Avatar>
-                <span className="hidden w-16 font-mono text-2xs text-muted-foreground sm:inline">{c.sha}</span>
+                <span className="hidden w-16 shrink-0 font-mono text-2xs text-muted-foreground sm:inline">{c.sha}</span>
                 <span className="w-20 text-right text-muted-foreground text-xs">{c.when}</span>
               </button>
             </li>

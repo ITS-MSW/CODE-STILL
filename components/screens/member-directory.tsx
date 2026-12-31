@@ -120,6 +120,8 @@ const same = (a: Filters, b: Filters) => FACETS.every((f) => a[f.id].length === 
 const valuesOf = (m: DirectoryMember, f: Facet) => (f === "tags" ? m.tags : [m[f]]);
 const NO_VIEWS: DirectorySavedView[] = [];
 const countMembers = (n: number) => `${n} ${n === 1 ? "member" : "members"}`;
+const countDays = (n: number) => `${n} ${Math.abs(n) === 1 ? "day" : "days"}`;
+const inDays = (n: number) => (n === 0 ? "today" : n < 0 ? `${countDays(-n)} ago` : `in ${countDays(n)}`);
 
 /** Calls a host callback without waiting; a rejected promise leaves the screen as it is. */
 const emit = <A extends unknown[]>(callback: ((...args: A) => void | Promise<void>) | undefined, ...args: A) => {
@@ -317,7 +319,7 @@ export function MemberDirectory({
             className="hidden shrink-0 overflow-hidden border-r md:block"
             exit={{ opacity: 0, width: 0 }}
             initial={reduce ? false : { opacity: 0, width: 0 }}
-            transition={{ duration: duration.slow, ease: ease.out }}
+            transition={reduce ? { duration: 0 } : { duration: duration.slow, ease: ease.out }}
           >
             <div className="flex h-full w-[232px] flex-col gap-3 overflow-y-auto p-4">
               <div className="flex h-7 items-center justify-between">
@@ -354,7 +356,7 @@ export function MemberDirectory({
               {v.custom && (
                 <button
                   aria-label={`Remove ${v.name}`}
-                  className="absolute top-0 -right-1 rounded-full bg-background p-0.5 text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+                  className="focus-ring absolute top-0 -right-1 rounded-full bg-background p-0.5 text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
                   onClick={() => {
                     setSaved((all) => all.filter((x) => x.id !== v.id));
                     emit(onRemoveView, v.id);
@@ -535,7 +537,7 @@ export function MemberDirectory({
                               {c === "plan" && m.plan}
                               {c === "seats" && <Seats seats={m.seats} />}
                               {c === "mrr" && (m.mrr ? money(m.mrr) : <span className="text-muted-foreground">Trial</span>)}
-                              {c === "renews" && <span className={cn("tabular-nums", d <= 10 ? "text-destructive" : d <= 30 ? "text-warning-foreground" : "text-muted-foreground")}>{d <= 60 ? `in ${d} days` : new Date(`${m.renews}T12:00:00Z`).toLocaleDateString("en-GB", { month: "short", timeZone: "UTC", year: "numeric" })}</span>}
+                              {c === "renews" && <span className={cn("tabular-nums", d <= 10 ? "text-destructive" : d <= 30 ? "text-warning-foreground" : "text-muted-foreground")}>{d <= 60 ? inDays(d) : new Date(`${m.renews}T12:00:00Z`).toLocaleDateString("en-GB", { month: "short", timeZone: "UTC", year: "numeric" })}</span>}
                               {c === "owner" && (
                                 // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
                                 <span onClick={(e) => e.stopPropagation()}>
@@ -586,7 +588,7 @@ export function MemberDirectory({
         </ContentSwap>
         <footer className="flex items-center gap-2 border-t px-4 py-2 text-muted-foreground text-xs">
           <span className="tabular-nums">
-            {shown.length} of {list.length} members · {money(shown.reduce((n, m) => n + m.mrr, 0))} a month
+            {shown.length} of {countMembers(list.length)} · {money(shown.reduce((n, m) => n + m.mrr, 0))} a month
           </span>
           <span className="ml-auto hidden items-center gap-1 sm:flex">
             <Kbd>F</Kbd> filters <Kbd>/</Kbd> search
@@ -619,7 +621,7 @@ export function MemberDirectory({
                 </div>
                 <div>
                   <dt className="text-muted-foreground text-xs">Renews</dt>
-                  <dd className="font-semibold text-lg tabular-nums">{daysTo(peeked.renews) <= 60 ? `${daysTo(peeked.renews)} days` : peeked.renews.slice(0, 7)}</dd>
+                  <dd className="font-semibold text-lg tabular-nums">{daysTo(peeked.renews) <= 60 ? countDays(daysTo(peeked.renews)) : peeked.renews.slice(0, 7)}</dd>
                 </div>
                 <div className="col-span-2 flex flex-col gap-1.5">
                   <dt className="text-muted-foreground text-xs">Seats</dt>
@@ -704,7 +706,7 @@ export function MemberDirectory({
             {toast.text}
             {toast.undo && (
               <button
-                className="font-medium text-primary hover:underline"
+                className="focus-ring rounded font-medium text-primary hover:underline"
                 onClick={() => {
                   if (toast.undo) commit(toast.undo);
                   setToast(null);
@@ -714,7 +716,7 @@ export function MemberDirectory({
                 Undo
               </button>
             )}
-            <button aria-label="Dismiss" className="text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
+            <button aria-label="Dismiss" className="focus-ring -m-1 rounded-full p-1 text-muted-foreground hover:text-foreground" onClick={() => setToast(null)} type="button">
               <XIcon className="size-3" variant="stroke" />
             </button>
           </motion.div>

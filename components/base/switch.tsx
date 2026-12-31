@@ -2,7 +2,10 @@ import { Switch as SwitchPrimitive, SwitchThumb } from "@ui-sdk/react/switch";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 
-/** A setting that takes effect at once. */
+/**
+ * A setting that takes effect at once. Pressing stretches the knob toward
+ * the other side, by transform alone.
+ */
 export function Switch({ className, ...props }: React.ComponentProps<typeof SwitchPrimitive>) {
   return (
     <SwitchPrimitive
@@ -15,7 +18,14 @@ export function Switch({ className, ...props }: React.ComponentProps<typeof Swit
       )}
       {...props}
     >
-      <SwitchThumb className="size-3.5 rounded-full bg-background shadow-sm transition-[translate,width] duration-(--duration-base) ease-out group-active/switch:w-4.5 data-checked:translate-x-3.5 group-active/switch:data-checked:translate-x-2.5 motion-reduce:transition-none" />
+      <SwitchThumb
+        className={cn(
+          "relative size-3.5 rounded-full bg-background shadow-sm transition-[translate] duration-(--duration-base) ease-out data-checked:translate-x-3.5 motion-reduce:transition-none",
+          // A press stretches the knob toward where it will go: a second disc slides out from under it, so nothing is resized.
+          "after:absolute after:inset-0 after:rounded-full after:bg-background after:transition-[translate] after:duration-(--duration-base) after:ease-out motion-reduce:after:transition-none",
+          "group-active/switch:after:translate-x-1 group-active/switch:data-checked:after:-translate-x-1",
+        )}
+      />
     </SwitchPrimitive>
   );
 }

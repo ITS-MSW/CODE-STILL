@@ -2,11 +2,13 @@
 
 import { animate, AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
+import { BreathingMark } from "@/components/base/breathing-mark";
 import { ContentSwap } from "@/components/base/content-swap";
 import { ArrowDownIcon, ArrowUpIcon, CheckIcon, ChevronRightIcon, CircleAlertIcon, HandIcon, SquareIcon, WrenchIcon } from "@/components/base/icons";
 import { useControllableState } from "@/hooks/use-controllable-state";
 import { formatElapsed, useElapsed } from "@/hooks/use-elapsed";
 import type { AgentPart, AgentRun, AgentStopReason, AgentThinkingPart, AgentToolPart, AgentUsage } from "@/lib/agent";
+import { useBeat } from "@/lib/caesura";
 import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -77,12 +79,16 @@ function Count({ value, format = formatTokens, className }: { value: number; for
 
 const STATE_LABEL: Record<AgentRunState, string> = { done: "Done", failed: "Failed", stopped: "Stopped", waiting: "Waiting", working: "Working" };
 
+/** The run's mark: a ‖ that breathes while it works, and rests for a beat as it finishes before the check settles in. */
 function StateMark({ state }: { state: AgentRunState }) {
+  const phase = useBeat(state === "working");
+  const resting = phase === "beat" && state === "done";
+  const shown = resting ? "working" : state;
   return (
     <span className="relative flex size-3.5 shrink-0 items-center justify-center">
-      <ContentSwap className="flex" id={state}>
-        {state === "working" ? (
-          <span aria-hidden className="size-1.5 animate-pulse-dot rounded-full bg-primary motion-reduce:animate-none" />
+      <ContentSwap className="flex" id={shown}>
+        {shown === "working" ? (
+          <BreathingMark breathing={state === "working"} />
         ) : state === "waiting" ? (
           <HandIcon aria-hidden className="size-3.5 text-warning" />
         ) : state === "failed" ? (
@@ -162,7 +168,7 @@ export interface AgentRunStatsProps {
 }
 
 /**
- * A run's vital signs on one quiet line: a live mark while it works,
+ * A run's vital signs on one quiet line: a breathing ‖ while it works,
  * elapsed time, tokens in and out counting up, tool steps and the model.
  * It says when it waits for an approval, stops or fails. Open it for the
  * timeline: every thought and tool call as a bar in time, each with its
@@ -279,9 +285,13 @@ export function AgentRunStats({
             </span>
           </>
         )}
+        {/* Shows on hover, focus, touch or open, like the other lines of a run. */}
         <ChevronRightIcon
           aria-hidden
-          className={cn("size-3 shrink-0 transition-transform duration-(--duration-base) motion-reduce:transition-none", open && "rotate-90")}
+          className={cn(
+            "size-3 shrink-0 opacity-0 transition-[opacity,rotate] duration-(--duration-base) group-hover/stats:opacity-100 group-focus-visible/stats:opacity-100 motion-reduce:transition-opacity [@media(hover:none)]:opacity-100",
+            open && "rotate-90 opacity-100",
+          )}
           variant="stroke"
         />
       </button>
@@ -293,17 +303,23 @@ export function AgentRunStats({
               {error && <p className="text-pretty text-destructive text-xs leading-relaxed wrap-anywhere">{error}</p>}
               {timeline.length > 0 && (
                 <div aria-hidden className="relative h-1.5 overflow-hidden rounded-full bg-muted">
-                  {timeline.map((s) => (
-                    <span
-                      className={cn(
-                        "absolute inset-y-0 min-w-0.5 rounded-full transition-opacity duration-(--duration-fast)",
-                        toneOf(s),
-                        hot && hot !== s.id && "opacity-30",
-                      )}
-                      key={s.id}
-                      style={{ left: `${at(s.startedAt)}%`, width: `${Math.max(0, at(s.endedAt ?? now) - at(s.startedAt))}%` }}
-                    />
-                  ))}
+                  {timeline.map((s) => {
+                    // Each bar spans the track and is clipped to its stretch of time, so nothing is ever resized;
+                    // a cut's width is left between neighbours, so back-to-back steps still read as two.
+                    const to = Math.min(100, Math.max(at(s.endedAt ?? now), at(s.startedAt) + 0.6));
+                    const from = Math.min(at(s.startedAt), to - 0.6);
+                    return (
+                      <span
+                        className={cn(
+                          "absolute inset-0 transition-[clip-path,opacity] duration-(--duration-fast) motion-reduce:transition-opacity",
+                          toneOf(s),
+                          hot && hot !== s.id && "opacity-30",
+                        )}
+                        key={s.id}
+                        style={{ clipPath: `inset(0 calc(${100 - to}% + var(--cut) / 2) 0 calc(${from}% + var(--cut) / 2) round 9999px)` }}
+                      />
+                    );
+                  })}
                 </div>
               )}
 
@@ -354,7 +370,7 @@ export function AgentRunStats({
                 </ol>
               )}
 
-              <dl className={cn("grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-x-3 gap-y-2 text-xs", timeline.length > 0 && "border-t pt-3")}>
+              <dl className={cn("grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-x-3 gap-y-2 text-xs", timeline.length > 0 && "pt-1")}>
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <dt className="text-muted-foreground">In</dt>
                   <dd className="tabular-nums">{usage.inputTokens.toLocaleString("en")}</dd>

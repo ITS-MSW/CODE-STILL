@@ -10,7 +10,11 @@ import { ChevronDownIcon } from "@/components/base/icons";
 import type { WithChildren } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-/** Stacked sections that open and close, like an FAQ or settings groups. */
+/**
+ * Stacked sections that open and close, like an FAQ or settings groups.
+ * The panel opens to its measured height on the house curve; its content
+ * fades on a shorter clock, so closing never shows half-cut text.
+ */
 export function Accordion({ className, ...props }: React.ComponentProps<typeof AccordionPrimitive>) {
   return <AccordionPrimitive className={cn("flex w-full flex-col", className)} {...props} />;
 }
@@ -50,7 +54,7 @@ export function AccordionPanel({
 }: WithChildren<typeof AccordionPanelPrimitive>) {
   return (
     <AccordionPanelPrimitive
-      className="h-(--accordion-panel-height) overflow-hidden text-muted-foreground text-sm transition-[height,opacity] duration-(--duration-base) ease-out data-ending-style:h-0 data-starting-style:h-0 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none"
+      className="h-(--accordion-panel-height) overflow-hidden text-muted-foreground text-sm [transition:height_var(--duration-base)_var(--ease-out),opacity_var(--duration-fast)_var(--ease-out)] data-ending-style:h-0 data-starting-style:h-0 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:[transition:opacity_var(--duration-fast)_var(--ease-out)]"
       {...props}
     >
       <div className={cn("pb-3", className)}>{children}</div>

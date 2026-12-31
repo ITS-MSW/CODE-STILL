@@ -19,7 +19,7 @@ export function CollapsiblePanel({ className, ...props }: React.ComponentProps<t
   return (
     <CollapsiblePanelPrimitive
       className={cn(
-        "h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-(--duration-base) ease-out data-ending-style:h-0 data-starting-style:h-0 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none",
+        "h-(--collapsible-panel-height) overflow-hidden [transition:height_var(--duration-base)_var(--ease-out),opacity_var(--duration-fast)_var(--ease-out)] data-ending-style:h-0 data-starting-style:h-0 data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:[transition:opacity_var(--duration-fast)_var(--ease-out)]",
         className,
       )}
       {...props}

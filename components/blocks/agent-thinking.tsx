@@ -2,17 +2,14 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
-import { ContentSwap } from "@/components/base/content-swap";
+import { BreathingMark } from "@/components/base/breathing-mark";
 import { ChevronRightIcon } from "@/components/base/icons";
 import { useControllableState } from "@/hooks/use-controllable-state";
 import { formatElapsed, useElapsed } from "@/hooks/use-elapsed";
 import type { AgentThinkingPart } from "@/lib/agent";
+import { caesura, useBeat } from "@/lib/caesura";
 import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-
-/** Light passing over muted text, left to right; plain muted text with reduced motion. */
-const SHIMMER =
-  "animate-skeleton bg-[linear-gradient(90deg,var(--color-muted-foreground)_30%,var(--color-foreground)_50%,var(--color-muted-foreground)_70%)] bg-size-[200%_100%] bg-clip-text text-transparent motion-reduce:animate-none motion-reduce:bg-none motion-reduce:text-muted-foreground";
 
 /** The sentence being written now, with where it starts, so a new one can swap in. */
 function latestThought(text: string): { at: number; text: string } | null {
@@ -71,18 +68,23 @@ export interface AgentThinkingProps {
 }
 
 /**
- * What the agent is turning over before it acts. While it thinks: one
- * calm "Thinking" line with a live count and its newest thought beneath.
- * Once done it folds to "Thought for 4.2s", which opens to the full
- * reasoning. It can be opened while thinking too, and follows the text.
+ * What the agent is turning over before it acts. While it thinks, a ‖
+ * breathes beside "Thinking" and a live count, with the newest thought
+ * beneath. When it stops, the count lands and holds for one beat, the ‖
+ * comes to rest, then the line settles into "Thought for 4.2s", which
+ * opens to the full reasoning. It can be opened while thinking too, and
+ * follows the text.
  */
 export function AgentThinking({ part, open: openProp, defaultOpen = false, onOpenChange, className }: AgentThinkingProps) {
   const reduce = useReducedMotion();
   const [open, setOpen] = useControllableState({ defaultValue: defaultOpen, onChange: onOpenChange, value: openProp });
   const elapsed = useElapsed(part.startedAt, part.endedAt);
   const live = part.streaming;
+  const phase = useBeat(live);
+  // Thinking, or holding its final count for the beat: the line still reads as the live one.
+  const thinking = phase === "active" || phase === "beat";
   const hasText = part.text.trim().length > 0;
-  const latest = live ? latestThought(part.text) : null;
+  const latest = thinking ? latestThought(part.text) : null;
   const panelId = React.useId();
   const panel = React.useRef<HTMLDivElement>(null);
   const follow = React.useRef(true);
@@ -95,8 +97,9 @@ export function AgentThinking({ part, open: openProp, defaultOpen = false, onOpe
     if (el && live && follow.current && text) el.scrollTop = el.scrollHeight;
   }, [text, live]);
 
-  const swap = { duration: duration.base, ease: ease.out };
+  const settle = reduce ? { duration: duration.fast, ease: ease.out } : caesura.settle;
   const fold = reduce ? { opacity: 0 } : { height: 0, opacity: 0 };
+  const lift = reduce ? 0 : 4;
 
   return (
     <div className={cn("flex min-w-0 flex-col", className)}>
@@ -108,37 +111,57 @@ export function AgentThinking({ part, open: openProp, defaultOpen = false, onOpe
         onClick={() => setOpen(!open)}
         type="button"
       >
-        <ContentSwap className="flex items-center gap-1.5" id={live ? "live" : "done"}>
-          {live ? (
-            <>
-              <span className={SHIMMER}>Thinking</span>
-              <span className="text-subtle-foreground tabular-nums">{formatElapsed(elapsed)}</span>
-            </>
-          ) : (
-            <span className="tabular-nums">Thought for {formatElapsed(elapsed)}</span>
-          )}
-        </ContentSwap>
+        <BreathingMark breathing={phase === "active"} className={cn("transition-opacity duration-(--duration-base)", !thinking && "opacity-50")} />
+        <AnimatePresence initial={false} mode="popLayout">
+          <motion.span
+            animate={{ opacity: 1, y: 0 }}
+            className="flex min-w-0 items-center gap-1.5 tabular-nums"
+            exit={{ opacity: 0, transition: { duration: duration.fast * 0.7 }, y: -lift }}
+            initial={{ opacity: 0, y: lift }}
+            key={thinking ? "thinking" : "thought"}
+            transition={settle}
+          >
+            {thinking ? (
+              <>
+                Thinking
+                {/* The count lands in ink as thinking stops, and holds there for the beat. */}
+                <span className={cn("transition-colors duration-(--duration-fast)", phase === "beat" ? "text-foreground" : "text-subtle-foreground")}>{formatElapsed(elapsed)}</span>
+              </>
+            ) : (
+              <>Thought for {formatElapsed(elapsed)}</>
+            )}
+          </motion.span>
+        </AnimatePresence>
         {hasText && (
-          <ChevronRightIcon
-            aria-hidden
-            className={cn("size-3.5 shrink-0 transition-transform duration-(--duration-base) motion-reduce:transition-none", shown && "rotate-90")}
-            variant="stroke"
-          />
+          // Glides to the new end of the label as the words change, instead of jumping there.
+          <motion.span className="flex shrink-0" layout={reduce ? false : "position"} transition={settle}>
+            <ChevronRightIcon
+              aria-hidden
+              className={cn(
+                "size-3.5 opacity-0 transition-[opacity,rotate] duration-(--duration-base) group-hover/think:opacity-100 group-focus-visible/think:opacity-100 motion-reduce:transition-opacity [@media(hover:none)]:opacity-100",
+                shown && "rotate-90 opacity-100",
+              )}
+              variant="stroke"
+            />
+          </motion.span>
         )}
       </button>
+      <span className="sr-only" role="status">
+        {phase === "settled" ? `Thought for ${formatElapsed(elapsed)}` : ""}
+      </span>
 
       <AnimatePresence initial={false}>
         {latest && !shown && (
-          <motion.div animate={{ height: "auto", opacity: 1 }} className="overflow-hidden" exit={fold} initial={fold} key="latest" transition={swap}>
-            <div className="ml-0.5 border-l pl-3">
+          <motion.div animate={{ height: "auto", opacity: 1 }} className="overflow-hidden" exit={fold} initial={fold} key="latest" transition={settle}>
+            <div className="pl-5">
               <LatestLine at={latest.at} text={latest.text} />
             </div>
           </motion.div>
         )}
         {shown && (
-          <motion.div animate={{ height: "auto", opacity: 1 }} className="overflow-hidden" exit={fold} id={panelId} initial={fold} key="full" transition={swap}>
+          <motion.div animate={{ height: "auto", opacity: 1 }} className="overflow-hidden" exit={fold} id={panelId} initial={fold} key="full" transition={settle}>
             <div
-              className="mt-0.5 ml-0.5 max-h-72 overflow-y-auto overscroll-contain whitespace-pre-wrap text-pretty border-l pl-3 text-muted-foreground text-sm leading-relaxed wrap-anywhere"
+              className="mt-0.5 max-h-72 overflow-y-auto overscroll-contain whitespace-pre-wrap text-pretty pl-5 text-muted-foreground text-sm leading-relaxed wrap-anywhere"
               onScroll={(event) => {
                 const el = event.currentTarget;
                 follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;

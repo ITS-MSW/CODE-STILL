@@ -95,7 +95,7 @@ function CutLine({ pill }: { pill: Pill }) {
   const half = useTransform(edges, ([a, b]: number[]) => `${Math.max(0, b - a) / 2}px`);
   const size = useTransform(edges, ([a, b]: number[]) => Math.max(0, b - a));
   const at = vertical ? "calc(100% - var(--mid))" : "var(--mid)";
-  const line = (shown ? { "--half": half, "--mid": mid, maskImage: cutMask(at, { extra: "var(--half)", vertical }) } : {}) as MotionStyle;
+  const line = (shown ? { "--half": half, "--mid": mid, maskImage: cutMask(at, { extra: "calc(var(--half) + 3px)", vertical }) } : {}) as MotionStyle;
   return (
     <>
       <motion.span

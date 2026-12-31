@@ -120,7 +120,7 @@ export const pickerIconButtonClass = cn(
 );
 
 export const pickerClearClass = cn(
-  "focus-ring flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground",
+  "focus-ring relative flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground after:absolute after:-inset-0.5",
   "transition-[opacity,color] duration-(--duration-fast) hover:text-foreground [&_svg]:size-3",
   "data-empty:pointer-events-none data-empty:opacity-0",
 );

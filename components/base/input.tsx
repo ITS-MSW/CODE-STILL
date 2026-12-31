@@ -53,7 +53,7 @@ export function InputClear({ className, ...props }: React.ComponentProps<typeof 
     <InputClearPrimitive
       aria-label="Clear"
       className={cn(
-        "focus-ring -me-1 flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-[opacity,color] duration-(--duration-fast) hover:text-foreground not-data-filled:pointer-events-none not-data-filled:opacity-0 [&_svg]:size-3.5",
+        "focus-ring relative -me-1 flex size-5 shrink-0 after:absolute after:-inset-0.5 items-center justify-center rounded-sm text-muted-foreground transition-[opacity,color] duration-(--duration-fast) hover:text-foreground not-data-filled:pointer-events-none not-data-filled:opacity-0 [&_svg]:size-3.5",
         className,
       )}
       {...props}

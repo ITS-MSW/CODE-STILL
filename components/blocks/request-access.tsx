@@ -56,7 +56,7 @@ export function RequestAccess({ item, approvers, onRequest, className }: Request
           <LockIcon className="size-5" />
         </span>
         <div className="flex flex-col gap-0.5">
-          <h2 className="font-semibold tracking-tight">You need access to {item}</h2>
+          <h2 className="text-balance font-semibold tracking-tight [overflow-wrap:anywhere]">You need access to {item}</h2>
           <p className="text-muted-foreground text-sm">Pick who to ask. The quickest to answer is first.</p>
         </div>
       </div>
@@ -76,8 +76,12 @@ export function RequestAccess({ item, approvers, onRequest, className }: Request
           >
             <GradientAvatar name={a.name} size="sm" />
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-sm">{a.name}</span>
-              <span className="truncate text-muted-foreground text-xs">{a.away ?? a.role}</span>
+              <span className="truncate text-sm" title={a.name}>
+                {a.name}
+              </span>
+              <span className="truncate text-muted-foreground text-xs" title={a.away ?? a.role}>
+                {a.away ?? a.role}
+              </span>
             </span>
             <span className={cn("flex shrink-0 items-center gap-1 text-xs", a.away ? "text-warning" : "text-muted-foreground")}>
               <ClockIcon className="size-3.5" />

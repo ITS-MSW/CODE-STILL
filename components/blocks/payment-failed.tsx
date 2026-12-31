@@ -39,7 +39,7 @@ export function PaymentFailed({ invoice, amount, reason, card, steps, onPay, onU
           {state === "paid" ? <CheckIcon className="size-5" variant="stroke" /> : <TriangleAlertIcon className="size-5" />}
         </span>
         <div aria-live="polite" className="flex flex-col gap-0.5">
-          <h2 className="font-semibold tracking-tight">{state === "paid" ? `${invoice} is paid` : `${amount} for ${invoice} didn't go through`}</h2>
+          <h2 className="text-balance font-semibold tracking-tight tabular-nums">{state === "paid" ? `${invoice} is paid` : `${amount} for ${invoice} didn't go through`}</h2>
           <p className="text-muted-foreground text-sm">
             {state === "paid" ? "The retries are cancelled and nothing changes for your team." : state === "declined" ? "The bank said no again. A different card usually fixes it." : reason}
           </p>

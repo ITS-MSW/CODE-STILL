@@ -15,7 +15,6 @@ export default function StageStepperPreview({ data }: PreviewProps) {
   return (
     <div className="flex w-full max-w-xl flex-col gap-3">
       <StageStepper onChange={setStage} stages={stages} value={stage} />
-      <p className="text-muted-foreground text-xs">Click a stage to move the lead there.</p>
     </div>
   );
 }

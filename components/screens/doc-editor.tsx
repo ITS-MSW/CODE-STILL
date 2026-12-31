@@ -1339,7 +1339,7 @@ function Editor({
               <span className="max-w-72 truncate">{notice.text}</span>
               {notice.undo && (
                 <button
-                  className="font-medium text-primary hover:underline"
+                  className="focus-ring rounded-sm font-medium text-primary hover:underline"
                   onClick={() => {
                     notice.undo?.();
                     setNotice(null);

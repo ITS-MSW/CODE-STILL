@@ -336,7 +336,7 @@ export function OpsDashboard({
             <button
               aria-pressed={on}
               className={cn(
-                "group flex min-h-32 flex-col gap-2 rounded-xl border bg-card p-4 text-left transition-[border-color,box-shadow,transform] duration-(--duration-fast) active:scale-[0.99]",
+                "group flex min-h-32 flex-col gap-2 rounded-xl border bg-card p-4 text-left outline-none transition-[border-color,box-shadow,transform] duration-(--duration-fast) focus-visible:border-primary/60 focus-visible:ring-2 focus-visible:ring-ring/25 active:scale-[0.99]",
                 on ? "border-primary/50 shadow-sm ring-1 ring-primary/30" : "hover:border-border-strong",
               )}
               key={k.id}
@@ -608,7 +608,7 @@ export function OpsDashboard({
             {notice.text}
             {notice.undo && (
               <button
-                className="font-medium text-primary hover:underline"
+                className="focus-ring rounded-sm font-medium text-primary hover:underline"
                 onClick={() => {
                   notice.undo?.();
                   setNotice(null);

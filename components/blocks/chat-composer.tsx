@@ -27,8 +27,12 @@ export interface ChatComposerProps {
 export function ChatComposer({ label, people, onSend, onEditLast, footer, className }: ChatComposerProps) {
   const [text, setText] = React.useState("");
   const [pick, setPick] = React.useState(0);
-  const mention = /@(\w*)$/.exec(text);
+  // Escape hides the list for the text as it stands; typing on brings it back.
+  const [dismissed, setDismissed] = React.useState<string | null>(null);
+  const mention = dismissed === text ? null : /@(\w*)$/.exec(text);
   const matches = mention ? people.filter((n) => n.toLowerCase().startsWith(mention[1]?.toLowerCase() ?? "")).slice(0, 4) : [];
+  // The list can shrink under the highlight as more is typed.
+  const active = pick < matches.length ? pick : 0;
   const choose = (name: string) => {
     setText((t) => t.replace(/@(\w*)$/, `@${name.split(" ")[0]} `));
     setPick(0);
@@ -36,11 +40,12 @@ export function ChatComposer({ label, people, onSend, onEditLast, footer, classN
   return (
     <div className={cn("relative p-3 pt-0", className)} data-slot="chat-composer">
       {matches.length > 0 && (
-        <ul className="absolute right-3 bottom-full left-3 mb-1 rounded-lg border bg-popover p-1 shadow-lg">
+        <ul className="absolute right-3 bottom-full left-3 z-20 mb-1 rounded-lg border bg-popover p-1 shadow-lg">
           {matches.map((n, i) => (
             <li key={n}>
-              <button className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-sm", i === pick ? "bg-accent" : "hover:bg-accent/60")} aria-current={i === pick ? "true" : undefined} onClick={() => choose(n)} onMouseDown={(e) => e.preventDefault()} type="button">
-                <GradientAvatar name={n} size="sm" /> {n}
+              <button className={cn("focus-ring flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-sm transition-colors duration-(--duration-fast)", i === active ? "bg-accent" : "hover:bg-accent/60")} aria-current={i === active ? "true" : undefined} onClick={() => choose(n)} onMouseDown={(e) => e.preventDefault()} type="button">
+                <GradientAvatar name={n} size="sm" />
+                <span className="min-w-0 truncate">{n}</span>
               </button>
             </li>
           ))}
@@ -59,12 +64,17 @@ export function ChatComposer({ label, people, onSend, onEditLast, footer, classN
           className="max-h-24 min-h-8 flex-1 resize-none bg-transparent py-1.5 text-sm outline-none placeholder:text-muted-foreground"
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
-            if (matches.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+            // Enter that confirms an input method's word must not send.
+            if (event.nativeEvent.isComposing) return;
+            if (matches.length && event.key === "Escape") {
+              event.preventDefault();
+              setDismissed(text);
+            } else if (matches.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
               event.preventDefault();
               setPick((p) => (p + (event.key === "ArrowDown" ? 1 : matches.length - 1)) % matches.length);
             } else if (matches.length && (event.key === "Enter" || event.key === "Tab")) {
               event.preventDefault();
-              choose(matches[pick] ?? matches[0] ?? "");
+              choose(matches[active] ?? "");
             } else if (event.key === "ArrowUp" && !text && onEditLast) {
               event.preventDefault();
               onEditLast();

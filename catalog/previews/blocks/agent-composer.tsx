@@ -84,6 +84,7 @@ export default function AgentComposerPreview({ data }: PreviewProps) {
         busy={busy}
         example={agentExample}
         key={data}
+        maxFileSize={10 * 1024 ** 2}
         modelSlot={<ModelPicker efforts={agentEfforts} models={sample(data, agentModels, worstAgentModels)} onValueChange={setModel} side="top" />}
         onSend={send}
         onStop={stop}

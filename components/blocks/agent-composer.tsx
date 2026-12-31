@@ -4,15 +4,17 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
 import { Button } from "@/components/base/button";
 import { FileIcon } from "@/components/base/file-icon";
-import { FileTrigger } from "@/components/base/file-trigger";
+import { FileDropZone, FileTrigger } from "@/components/base/file-trigger";
 import {
   ArrowUpIcon,
   AtSignIcon,
+  CircleAlertIcon,
   Building2Icon,
   CalendarClockIcon,
   HandshakeIcon,
   type Icon,
   MapPinIcon,
+  PaperclipIcon,
   PlusIcon,
   ReceiptIcon,
   ScrollTextIcon,
@@ -85,6 +87,8 @@ export interface AgentComposerProps {
   onTextChange?: (text: string) => void;
   /** Types of file to take, like "image/*" or ".pdf". */
   accept?: string | readonly string[];
+  /** Largest file to take, in bytes. Bigger ones are turned away with a note. */
+  maxFileSize?: number;
   /** Tallest the box grows before it scrolls, in px. */
   maxHeight?: number;
   autoFocus?: boolean;
@@ -200,6 +204,7 @@ export function AgentComposer({
   defaultText = "",
   onTextChange,
   accept,
+  maxFileSize,
   maxHeight = 240,
   autoFocus,
   inputRef,
@@ -216,6 +221,10 @@ export function AgentComposer({
   const [dismissed, setDismissed] = React.useState<string | null>(null);
   const root = React.useRef<HTMLDivElement>(null);
   const area = React.useRef<HTMLTextAreaElement | null>(null);
+  // The textarea as state too, so pasted files can be taken from it.
+  const [areaEl, setAreaEl] = React.useState<HTMLTextAreaElement | null>(null);
+  const [refused, setRefused] = React.useState<{ at: number; files: { name: string; why: string }[] } | null>(null);
+  const lastSent = React.useRef<{ text: string; skill?: AgentSkill } | null>(null);
   const mirror = React.useRef<HTMLDivElement>(null);
   const list = React.useRef<HTMLDivElement>(null);
   // Where the caret goes after an edit the composer makes itself. A new object each time, so it lands even when the text didn't change.
@@ -251,14 +260,45 @@ export function AgentComposer({
   const canSend = !busy && (text.trim().length > 0 || !!skill);
 
   // Grow to fit, up to maxHeight; keep the token layer scrolled with the text.
-  React.useLayoutEffect(() => {
+  const fit = React.useCallback(() => {
     const el = area.current;
     if (!el) return;
     el.style.height = "0px";
     el.style.height = `${Math.min(el.scrollHeight, maxHeight)}px`;
     if (mirror.current) mirror.current.scrollTop = el.scrollTop;
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- the new text's height is read from the DOM
-  }, [text, maxHeight]);
+  }, [maxHeight]);
+  // oxlint-disable-next-line react/exhaustive-effect-dependencies -- the new text's height is read from the DOM
+  React.useLayoutEffect(fit, [text, fit]);
+
+  // A narrower box wraps more lines, so measure again when the width changes.
+  React.useEffect(() => {
+    const el = area.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    let width = el.offsetWidth;
+    const observer = new ResizeObserver(() => {
+      if (el.offsetWidth === width) return;
+      width = el.offsetWidth;
+      fit();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [fit]);
+
+  // A note on files that weren't taken goes away by itself.
+  React.useEffect(() => {
+    if (!refused) return;
+    const timer = setTimeout(() => setRefused(null), 5000);
+    return () => clearTimeout(timer);
+  }, [refused]);
+
+  const attachArea = React.useCallback(
+    (el: HTMLTextAreaElement | null) => {
+      area.current = el;
+      setAreaEl(el);
+      setRef(inputRef, el);
+    },
+    [inputRef],
+  );
 
   React.useLayoutEffect(() => {
     if (!jump) return;
@@ -311,16 +351,19 @@ export function AgentComposer({
     const mentions: AgentRecord[] = [];
     for (const s of segments) if (s.record && !mentions.includes(s.record)) mentions.push(s.record);
     onSend({ files, mentions, skill, text: text.trim() });
+    lastSent.current = { skill, text: text.trim() };
     edit("", 0);
     setSkill(undefined);
     setFiles([]);
   };
 
-  const addFiles = (picked: File[]) =>
+  const addFiles = (picked: File[]) => {
+    setRefused(null);
     setFiles((all) => {
       const seen = new Set(all.map(fileKey));
       return [...all, ...picked.filter((f) => !seen.has(fileKey(f)))];
     });
+  };
 
   const applySuggestion = (s: AgentSuggestion) => {
     const prompt = s.prompt ?? s.label;
@@ -336,7 +379,11 @@ export function AgentComposer({
     initial: reduce ? { opacity: 0 } : { opacity: 0, scale: 0.96 },
     transition: { duration: duration.fast, ease: ease.out },
   };
-  const hasChips = !!skill || files.length > 0;
+  const hasChips = !!skill || files.length > 0 || !!refused;
+  const removeFile = (f: File) => {
+    setFiles((all) => all.filter((x) => x !== f));
+    area.current?.focus();
+  };
 
   return (
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Escape bubbling up from the box's buttons
@@ -392,178 +439,257 @@ export function AgentComposer({
         </div>
       )}
 
-      <FileTrigger accept={accept} multiple onSelect={addFiles}>
+      <FileTrigger
+        accept={accept}
+        maxSize={maxFileSize}
+        multiple
+        onReject={(rejected) =>
+          setRefused({
+            at: Date.now(),
+            files: rejected.map((r) => ({ name: r.file.name, why: r.reasons.includes("file-too-large") ? `over ${sizeOf(maxFileSize ?? 0)}` : "not a type it takes" })),
+          })
+        }
+        onSelect={addFiles}
+      >
         {({ open: openFiles }) => (
-          <form
-            className="flex flex-col rounded-2xl border bg-card shadow-xs transition-[border-color,box-shadow] duration-(--duration-fast) focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25"
-            onSubmit={(event) => {
-              event.preventDefault();
-              send();
-            }}
-          >
-            <AnimatePresence initial={false}>
-              {hasChips && (
-                <motion.div
-                  animate={{ height: "auto", opacity: 1 }}
-                  className="overflow-hidden"
-                  exit={{ height: 0, opacity: 0 }}
-                  initial={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
-                  transition={{ duration: duration.base, ease: ease.out }}
-                >
-                  <ul aria-label="Attached" className="scrollbar-none flex max-h-24 flex-wrap gap-1.5 overflow-y-auto px-2.5 pt-2.5">
-                    <AnimatePresence initial={false} mode="popLayout">
-                      {skill && (
-                        <motion.li {...chipMotion} className="flex h-6.5 max-w-full items-center gap-1.5 rounded-lg border bg-sunken ps-2 pe-0.5 text-xs" key={`skill:${skill.id}`} layout={!reduce}>
-                          <SparklesIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                          <span className="min-w-0 truncate font-medium" title={skill.name}>
-                            {skill.name}
-                          </span>
-                          <ChipRemove label={`Remove ${skill.name}`} onRemove={() => setSkill(undefined)} />
-                        </motion.li>
-                      )}
-                      {files.map((f) => (
-                        <motion.li {...chipMotion} className="flex h-6.5 max-w-full items-center gap-1.5 rounded-lg border bg-background ps-1.5 pe-0.5 text-xs" key={fileKey(f)} layout={!reduce}>
-                          <FileIcon name={f.name} />
-                          <span className="min-w-0 truncate" title={f.name}>
-                            {shortName(f.name)}
-                          </span>
-                          <span className="shrink-0 text-muted-foreground tabular-nums">{sizeOf(f.size)}</span>
-                          <ChipRemove label={`Remove ${f.name}`} onRemove={() => setFiles((all) => all.filter((x) => x !== f))} />
-                        </motion.li>
-                      ))}
-                    </AnimatePresence>
-                  </ul>
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            <div className="relative">
-              {/* Paints the record tokens as chips behind the text, letter for letter. */}
-              <div aria-hidden className={cn(fieldText, "pointer-events-none absolute inset-0 overflow-hidden text-transparent")} ref={mirror}>
-                {segments.map((s, i) =>
-                  s.record ? (
-                    // oxlint-disable-next-line react/no-array-index-key
-                    <mark className="box-decoration-clone rounded-[0.3rem] bg-primary/10 text-transparent ring-1 ring-primary/20" key={i}>
-                      {s.text}
-                    </mark>
-                  ) : (
-                    // oxlint-disable-next-line react/no-array-index-key
-                    <React.Fragment key={i}>{s.text}</React.Fragment>
-                  ),
+          <FileDropZone pasteTarget={areaEl}>
+            {({ dragging, rejected: badDrag }) => (
+              <form
+                className={cn(
+                  "relative flex flex-col rounded-2xl border bg-card shadow-xs transition-[border-color,box-shadow] duration-(--duration-fast) focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25",
+                  dragging && (badDrag ? "border-destructive/60" : "border-ring ring-2 ring-ring/25"),
                 )}
-                {"\u200b"}
-              </div>
-              {!text && (
-                <div aria-hidden className={cn(fieldText, "pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 text-muted-foreground")}>
-                  <span className="min-w-0 truncate">{example ?? placeholder}</span>
-                  {example && <Kbd className="shrink-0">Tab</Kbd>}
-                </div>
-              )}
-              <textarea
-                aria-activedescendant={open ? optionId(active) : undefined}
-                aria-autocomplete={records.length || skills.length ? "list" : undefined}
-                aria-controls={open ? `${id}-list` : undefined}
-                aria-label={label}
-                className={cn(fieldText, "relative block w-full resize-none bg-transparent outline-none placeholder:text-transparent")}
-                onChange={(event) => {
-                  setText(event.target.value);
-                  setCaret(event.target.selectionStart);
-                  setPick(0);
-                  setDismissed(null);
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  send();
                 }}
-                onKeyDown={(event) => {
-                  // Enter that confirms an input method's word must not send.
-                  if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-                  const el = event.currentTarget;
-                  if (open) {
-                    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                      event.preventDefault();
-                      setPick((p) => (p + (event.key === "ArrowDown" ? 1 : options.length - 1)) % options.length);
-                      return;
-                    }
-                    if (event.key === "Enter" || event.key === "Tab") {
-                      event.preventDefault();
-                      const option = options[active];
-                      if (option) choose(option);
-                      return;
-                    }
-                    if (event.key === "Escape") {
-                      event.preventDefault();
-                      setDismissed(`${el.selectionStart}:${text}`);
-                      return;
-                    }
-                  }
-                  if (event.key === "Tab" && !event.shiftKey && !text && example) {
-                    event.preventDefault();
-                    edit(example, example.length);
-                  } else if (event.key === "Enter" && !event.shiftKey) {
-                    event.preventDefault();
-                    send();
-                  }
-                }}
-                onScroll={(event) => {
-                  if (mirror.current) mirror.current.scrollTop = event.currentTarget.scrollTop;
-                }}
-                // The caret is read after keys and clicks have moved it, never mid-keydown.
-                onKeyUp={(event) => setCaret(event.currentTarget.selectionStart)}
-                onPointerUp={(event) => setCaret(event.currentTarget.selectionStart)}
-                placeholder={example ? `${example} (Tab to use it)` : placeholder}
-                ref={(el) => {
-                  area.current = el;
-                  setRef(inputRef, el);
-                }}
-                rows={1}
-                value={text}
-              />
-            </div>
-
-            <div className="flex items-center gap-0.5 px-1.5 pb-1.5">
-              <IconAction label="Attach files" onPress={openFiles}>
-                <PlusIcon variant="stroke" />
-              </IconAction>
-              {records.length > 0 && (
-                <IconAction label="Add a record" onPress={() => insertTrigger("@")} shortcut="@">
-                  <AtSignIcon variant="stroke" />
-                </IconAction>
-              )}
-              {skills.length > 0 && (
-                <IconAction label="Skills" onPress={() => insertTrigger("/")} shortcut="/">
-                  <SparklesIcon />
-                </IconAction>
-              )}
-              {modelSlot && <div className="ms-0.5 flex min-w-0 items-center">{modelSlot}</div>}
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      aria-label={busy ? "Stop" : "Send"}
-                      className="ms-auto"
-                      disabled={busy ? !onStop : !canSend}
-                      onClick={busy ? onStop : send}
-                      size="icon"
-                      type="button"
-                    />
-                  }
-                >
-                  <AnimatePresence initial={false} mode="popLayout">
-                    <motion.span
-                      animate={{ filter: "blur(0px)", opacity: 1, scale: 1 }}
-                      className="flex items-center justify-center"
-                      exit={reduce ? { opacity: 0 } : { filter: "blur(2px)", opacity: 0, scale: 0.8 }}
-                      initial={reduce ? { opacity: 0 } : { filter: "blur(2px)", opacity: 0, scale: 0.8 }}
-                      key={busy ? "stop" : "send"}
+              >
+                <AnimatePresence>
+                  {dragging && (
+                    <motion.div
+                      animate={{ opacity: 1 }}
+                      aria-hidden
+                      className={cn("pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-card/90", badDrag ? "text-destructive-foreground" : "text-primary")}
+                      exit={{ opacity: 0, transition: { duration: duration.instant } }}
+                      initial={{ opacity: 0 }}
                       transition={{ duration: duration.fast, ease: ease.out }}
                     >
-                      {busy ? <SquareIcon className="size-3" variant="fill" /> : <ArrowUpIcon variant="stroke" />}
-                    </motion.span>
-                  </AnimatePresence>
-                </TooltipTrigger>
-                <TooltipContent>
-                  {busy ? "Stop" : "Send"} <TooltipShortcut>{busy ? "Esc" : "Enter"}</TooltipShortcut>
-                </TooltipContent>
-              </Tooltip>
-            </div>
-          </form>
+                      <PaperclipIcon className="size-5" />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+                <AnimatePresence initial={false}>
+                  {hasChips && (
+                    <motion.div
+                      animate={{ height: "auto", opacity: 1 }}
+                      className="overflow-hidden"
+                      exit={{ height: 0, opacity: 0 }}
+                      initial={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                      transition={{ duration: duration.base, ease: ease.out }}
+                    >
+                      <ul aria-label="Attached" className="scrollbar-none flex max-h-24 flex-wrap gap-1.5 overflow-y-auto px-2.5 pt-2.5">
+                        <AnimatePresence initial={false} mode="popLayout">
+                          {skill && (
+                            <motion.li {...chipMotion} className="flex h-6.5 max-w-full items-center gap-1.5 rounded-lg border bg-sunken ps-2 pe-0.5 text-xs" key={`skill:${skill.id}`} layout={!reduce}>
+                              <SparklesIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                              <span className="min-w-0 truncate font-medium" title={skill.name}>
+                                {skill.name}
+                              </span>
+                              <ChipRemove
+                                label={`Remove ${skill.name}`}
+                                onRemove={() => {
+                                  setSkill(undefined);
+                                  area.current?.focus();
+                                }}
+                              />
+                            </motion.li>
+                          )}
+                          {files.map((f) => (
+                            <motion.li {...chipMotion} className="flex h-6.5 max-w-full items-center gap-1.5 rounded-lg border bg-background ps-1.5 pe-0.5 text-xs" key={fileKey(f)} layout={!reduce}>
+                              <FileIcon name={f.name} />
+                              <span className="min-w-0 truncate" title={f.name}>
+                                {shortName(f.name)}
+                              </span>
+                              <span className="shrink-0 text-muted-foreground tabular-nums">{sizeOf(f.size)}</span>
+                              <ChipRemove label={`Remove ${f.name}`} onRemove={() => removeFile(f)} />
+                            </motion.li>
+                          ))}
+                          {refused && (
+                            <motion.li {...chipMotion} className="flex h-6.5 max-w-full items-center gap-1.5 px-1 text-destructive-foreground text-xs" key={`refused:${refused.at}`} layout={!reduce} role="status">
+                              <CircleAlertIcon className="size-3.5 shrink-0" />
+                              {refused.files.length === 1 ? (
+                                <>
+                                  <span className="min-w-0 truncate" title={refused.files[0]?.name}>
+                                    {shortName(refused.files[0]?.name ?? "")}
+                                  </span>
+                                  <span className="shrink-0 text-muted-foreground">{refused.files[0]?.why}</span>
+                                </>
+                              ) : (
+                                <span className="truncate tabular-nums">{refused.files.length} files not attached</span>
+                              )}
+                            </motion.li>
+                          )}
+                        </AnimatePresence>
+                      </ul>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                <div className="relative">
+                  {/* Paints the record tokens as chips behind the text, letter for letter. */}
+                  <div aria-hidden className={cn(fieldText, "pointer-events-none absolute inset-0 overflow-hidden text-transparent")} ref={mirror}>
+                    {segments.map((s, i) =>
+                      s.record ? (
+                        // oxlint-disable-next-line react/no-array-index-key
+                        <mark className="box-decoration-clone rounded-[0.3rem] bg-primary/10 text-transparent ring-1 ring-primary/20" key={i}>
+                          {s.text}
+                        </mark>
+                      ) : (
+                        // oxlint-disable-next-line react/no-array-index-key
+                        <React.Fragment key={i}>{s.text}</React.Fragment>
+                      ),
+                    )}
+                    {"\u200b"}
+                  </div>
+                  {!text && (
+                    <div aria-hidden className={cn(fieldText, "pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 text-muted-foreground")}>
+                      <span className="min-w-0 truncate">{example ?? placeholder}</span>
+                      {example && <Kbd className="shrink-0">Tab</Kbd>}
+                    </div>
+                  )}
+                  <textarea
+                    aria-activedescendant={open ? optionId(active) : undefined}
+                    aria-autocomplete={records.length || skills.length ? "list" : undefined}
+                    aria-controls={open ? `${id}-list` : undefined}
+                    aria-label={label}
+                    className={cn(fieldText, "relative block w-full resize-none bg-transparent outline-none placeholder:text-transparent")}
+                    onChange={(event) => {
+                      setText(event.target.value);
+                      setCaret(event.target.selectionStart);
+                      setPick(0);
+                      setDismissed(null);
+                    }}
+                    onKeyDown={(event) => {
+                      // Enter that confirms an input method's word must not send.
+                      if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                      const el = event.currentTarget;
+                      if (open) {
+                        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                          event.preventDefault();
+                          setPick((p) => (p + (event.key === "ArrowDown" ? 1 : options.length - 1)) % options.length);
+                          return;
+                        }
+                        if (event.key === "Enter" || event.key === "Tab") {
+                          event.preventDefault();
+                          const option = options[active];
+                          if (option) choose(option);
+                          return;
+                        }
+                        if (event.key === "Escape") {
+                          event.preventDefault();
+                          setDismissed(`${el.selectionStart}:${text}`);
+                          return;
+                        }
+                      }
+                      if ((event.key === "Backspace" || event.key === "Delete") && el.selectionStart === el.selectionEnd) {
+                        const at = el.selectionStart;
+                        // Backspace at the very start takes off the last chip above the text.
+                        if (event.key === "Backspace" && at === 0 && (files.length || skill)) {
+                          event.preventDefault();
+                          if (files.length) setFiles((all) => all.slice(0, -1));
+                          else setSkill(undefined);
+                          return;
+                        }
+                        // A record token goes in one piece, as it came in.
+                        let pos = 0;
+                        for (const seg of segments) {
+                          const end = pos + seg.text.length;
+                          if (seg.record && (event.key === "Backspace" ? at === end : at === pos)) {
+                            event.preventDefault();
+                            edit(text.slice(0, pos) + text.slice(end), pos);
+                            return;
+                          }
+                          pos = end;
+                        }
+                      }
+                      if (event.key === "ArrowUp" && !text && lastSent.current) {
+                        // Up in an empty box brings back the last prompt, to fix and send again.
+                        event.preventDefault();
+                        const last = lastSent.current;
+                        if (last.skill) setSkill(last.skill);
+                        edit(last.text, last.text.length);
+                        return;
+                      }
+                      if (event.key === "Tab" && !event.shiftKey && !text && example) {
+                        event.preventDefault();
+                        edit(example, example.length);
+                      } else if (event.key === "Enter" && !event.shiftKey) {
+                        event.preventDefault();
+                        send();
+                      }
+                    }}
+                    onScroll={(event) => {
+                      if (mirror.current) mirror.current.scrollTop = event.currentTarget.scrollTop;
+                    }}
+                    // The caret is read after keys and clicks have moved it, never mid-keydown.
+                    onKeyUp={(event) => setCaret(event.currentTarget.selectionStart)}
+                    onPointerUp={(event) => setCaret(event.currentTarget.selectionStart)}
+                    placeholder={example ? `${example} (Tab to use it)` : placeholder}
+                    ref={attachArea}
+                    rows={1}
+                    value={text}
+                  />
+                </div>
+
+                <div className="flex items-center gap-0.5 px-1.5 pb-1.5">
+                  <IconAction label="Attach files" onPress={openFiles}>
+                    <PlusIcon variant="stroke" />
+                  </IconAction>
+                  {records.length > 0 && (
+                    <IconAction label="Add a record" onPress={() => insertTrigger("@")} shortcut="@">
+                      <AtSignIcon variant="stroke" />
+                    </IconAction>
+                  )}
+                  {skills.length > 0 && (
+                    <IconAction label="Skills" onPress={() => insertTrigger("/")} shortcut="/">
+                      <SparklesIcon />
+                    </IconAction>
+                  )}
+                  {modelSlot && <div className="ms-0.5 flex min-w-0 items-center">{modelSlot}</div>}
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          aria-label={busy ? "Stop" : "Send"}
+                          className="ms-auto"
+                          disabled={busy ? !onStop : !canSend}
+                          onClick={busy ? onStop : send}
+                          size="icon"
+                          type="button"
+                        />
+                      }
+                    >
+                      <AnimatePresence initial={false} mode="popLayout">
+                        <motion.span
+                          animate={{ filter: "blur(0px)", opacity: 1, scale: 1 }}
+                          className="flex items-center justify-center"
+                          exit={reduce ? { opacity: 0 } : { filter: "blur(2px)", opacity: 0, scale: 0.8 }}
+                          initial={reduce ? { opacity: 0 } : { filter: "blur(2px)", opacity: 0, scale: 0.8 }}
+                          key={busy ? "stop" : "send"}
+                          transition={{ duration: duration.fast, ease: ease.out }}
+                        >
+                          {busy ? <SquareIcon className="size-3" variant="fill" /> : <ArrowUpIcon variant="stroke" />}
+                        </motion.span>
+                      </AnimatePresence>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {busy ? "Stop" : "Send"} <TooltipShortcut>{busy ? "Esc" : "Enter"}</TooltipShortcut>
+                    </TooltipContent>
+                  </Tooltip>
+                </div>
+              </form>
+            )}
+          </FileDropZone>
         )}
       </FileTrigger>
 

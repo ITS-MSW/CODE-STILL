@@ -36,6 +36,7 @@ export function KanbanBoard({ columns, cards: initialCards }: { columns: KanbanC
   const [cards, setCards] = React.useState(initialCards);
   const [dragging, setDragging] = React.useState<string | null>(null);
   const [over, setOver] = React.useState<string | null>(null);
+  const root = React.useRef<HTMLDivElement>(null);
 
   const move = (id: string, column: string) =>
     setCards((current) => {
@@ -51,11 +52,12 @@ export function KanbanBoard({ columns, cards: initialCards }: { columns: KanbanC
     if (!next) return;
     move(card.id, next.id);
     // The card remounts in its new column; keep focus on it.
-    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-card-id="${card.id}"]`)?.focus());
+    // Looked up inside this board only, so a second board with the same ids never takes the focus.
+    requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(card.id)}"]`)?.focus());
   };
 
   return (
-    <div className="scrollbar-none grid w-full auto-cols-[minmax(15rem,1fr)] grid-flow-col gap-3 overflow-x-auto overflow-y-hidden">
+    <div className="scrollbar-none grid w-full auto-cols-[minmax(15rem,1fr)] grid-flow-col gap-3 overflow-x-auto overflow-y-hidden" ref={root}>
       {columns.map((column) => {
         const items = cards.filter((card) => card.column === column.id);
         return (

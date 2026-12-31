@@ -7,7 +7,8 @@ import {
   useMotionValueEvent,
   useReducedMotion,
 } from "motion/react";
-import { memo, useCallback, useEffect, useMemo, useRef } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef } from "react";
+import { FrameCut } from "@/components/charts/caesura-shapes";
 import { DEFAULT_CHART_ENTER_TRANSITION } from "../animation";
 import { useIsomorphicLayoutEffect } from "../chart-parent-size";
 import type { ChartStatus } from "../chart-phase";
@@ -197,6 +198,12 @@ export interface HeatmapCellsProps {
    * (neighbours use `inactiveScale`).
    */
   neighbourScale?: number;
+  /**
+   * The Caesura cut: the hovered cell is marked by a thin frame cut into it
+   * (a gap of `--cut`, inset by `--cut`), and the rest of the grid stays as
+   * it is. Hovering a legend level still dims the other levels. Default: false
+   */
+  hoverCut?: boolean;
 }
 
 interface HeatmapCellRectProps {
@@ -233,6 +240,8 @@ interface HeatmapCellRectProps {
   enterFadeMs: number;
   /** CSS easing for the enter fade. */
   enterFadeEasing: string;
+  /** Mask that cuts the hovered cell's frame (`hoverCut`). */
+  maskId?: string;
 }
 
 const HeatmapMotionCell = memo(function HeatmapMotionCell({
@@ -252,6 +261,7 @@ const HeatmapMotionCell = memo(function HeatmapMotionCell({
   enterDelayMs,
   enterFadeMs,
   enterFadeEasing,
+  maskId,
 }: HeatmapCellRectProps & {
   fillScale: (count: number | null | undefined) => string;
 }) {
@@ -502,6 +512,7 @@ const HeatmapMotionCell = memo(function HeatmapMotionCell({
         fillOpacity={
           (cell.opacity ?? 1) * patternFillOpacity * rowOpacityMultiplier
         }
+        mask={maskId ? `url(#${maskId})` : undefined}
         onPointerEnter={() =>
           onEnter(cell.column, cell.row, bin, cell.x, cell.y)
         }
@@ -539,8 +550,10 @@ export const HeatmapCells = memo(function HeatmapCells({
   interactive = true,
   hideGhostCells = true,
   neighbourScale,
+  hoverCut = false,
 }: HeatmapCellsProps) {
   const reducedMotion = useReducedMotion();
+  const cutId = `heatmap-cut-${useId().replace(/:/g, "")}`;
   const gapScale = neighbourScale === undefined || reducedMotion ? undefined : neighbourScale;
   const {
     data,
@@ -612,7 +625,7 @@ export const HeatmapCells = memo(function HeatmapCells({
     activeScale,
   });
   const isCellHovering =
-    cellsInteractive && hoveredCell !== null && inactiveEnabled;
+    cellsInteractive && hoveredCell !== null && (inactiveEnabled || hoverCut);
   const isLevelHovering =
     cellsInteractive && hoveredLegendLevel !== null && inactiveEnabled;
 
@@ -651,10 +664,33 @@ export const HeatmapCells = memo(function HeatmapCells({
     [animationDuration, data, enterStaggerScale, enterTransition]
   );
 
+  // The hovered cell, for its frame cut. Hover is frequent, so the frame
+  // moves with the pointer at once rather than animating.
+  const cutCell =
+    hoverCut && isCellHovering && hoveredCell
+      ? cells
+          .flat()
+          .find(
+            (c) => c.column === hoveredCell.column && c.row === hoveredCell.row
+          )
+      : undefined;
+
   return (
     // The wrapper visx's <Group> rendered (minus its class): cells stay one
     // <g> deep, each in its own motion <g>.
     <g transform="translate(0, 0)">
+      {cutCell ? (
+        <defs>
+          <FrameCut
+            height={cutCell.height}
+            id={cutId}
+            radius={cornerRadius}
+            width={cutCell.width}
+            x={cutCell.x}
+            y={cutCell.y}
+          />
+        </defs>
+      ) : null}
       {cells.flatMap((column) =>
         column.map((cell) => {
           const bin = data[cell.column]?.bins[cell.row];
@@ -666,7 +702,7 @@ export const HeatmapCells = memo(function HeatmapCells({
             return null;
           }
 
-          const hoverState = computeHeatmapCellFaded(
+          const faded = computeHeatmapCellFaded(
             isCellHovering,
             isLevelHovering,
             hoveredCell,
@@ -674,6 +710,11 @@ export const HeatmapCells = memo(function HeatmapCells({
             cell,
             bin.count
           );
+          // With the cut, a hovered cell is marked by its frame alone.
+          const hoverState =
+            hoverCut && isCellHovering
+              ? { isDimmed: false, isHighlighted: faded.isHighlighted }
+              : faded;
           const isNeighbour =
             gapScale !== undefined &&
             isCellHovering &&
@@ -702,6 +743,9 @@ export const HeatmapCells = memo(function HeatmapCells({
               isDimmed={hoverState.isDimmed}
               isHighlighted={hoverState.isHighlighted}
               key={`heatmap-cell-${cell.column}-${cell.row}`}
+              maskId={
+                cutCell && hoverState.isHighlighted ? cutId : undefined
+              }
               onEnter={handleCellEnter}
               onLeave={handleCellLeave}
               rowOpacity={rowOpacity}

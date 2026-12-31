@@ -16,10 +16,12 @@ import { cn } from "@/lib/utils";
 /**
  * A panel from an edge. `side="right"` is a record's side sheet; the
  * default bottom sheet drags and snaps on touch. The drawer owns its own
- * slide and falls back to a fade under reduced motion.
+ * slide and falls back to a fade under reduced motion. A fling settles on
+ * its snap point without overshoot, like every other settle here; pass
+ * `physics` to tune it.
  */
-export function Drawer(props: React.ComponentProps<typeof DrawerPrimitive>) {
-  return <DrawerPrimitive {...props} />;
+export function Drawer({ physics, ...props }: React.ComponentProps<typeof DrawerPrimitive>) {
+  return <DrawerPrimitive physics={{ momentumDampingRatio: 1, ...physics }} {...props} />;
 }
 
 export { DrawerClose, DrawerTrigger };

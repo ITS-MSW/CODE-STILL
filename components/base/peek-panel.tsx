@@ -5,7 +5,8 @@ import * as React from "react";
 import { Button } from "@/components/base/button";
 import { MaximizeIcon, MinimizeIcon } from "@/components/base/icons";
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from "@/components/base/tooltip";
-import { duration, ease } from "@/lib/motion";
+import { caesura } from "@/lib/caesura";
+import { duration } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 /** side: the narrow peek. half: half the container. full: the whole container. */
@@ -109,7 +110,7 @@ export function PeekPanel({ open, onClose, size: sizeProp, defaultSize = "side",
     if (from === null) return;
     cut.jump(extent - from);
     let live = true;
-    const run = animate(cut, extent - target, { duration: duration.slow, ease: ease.drawer });
+    const run = animate(cut, extent - target, caesura.settle);
     run.then(() => {
       if (!live) return;
       cut.jump(0);
@@ -252,7 +253,7 @@ export function PeekPanel({ open, onClose, size: sizeProp, defaultSize = "side",
             ref={setRef}
             style={narrow ? { clipPath: clip, height: extent, width: "auto" } : { clipPath: clip, height: "auto", width: extent }}
             tabIndex={-1}
-            transition={{ duration: duration.slow, ease: ease.out }}
+            transition={caesura.settle}
             {...rest}
           >
             {/* The border's moving edge while a resize sweeps; the clip hides the real one. */}

@@ -64,6 +64,14 @@ _Avoid_: package, export
 The chart hover rule: the things around the hovered one step a few pixels aside instead of the hovered one lighting up.
 _Avoid_: highlight, glow
 
+**Agent run**:
+One turn of an agent's work, from the prompt to its answer or a stop: the `AgentRun` that `reduceAgentRun` builds from `AgentEvent`s.
+_Avoid_: session, job
+
+**Part**:
+One piece of an agent run in order: text, thinking, a tool call, an approval or a task list.
+_Avoid_: chunk, block (a block is a component folder)
+
 ## Relationships
 
 - A **Token** styles every **Primitive**, **Chart** and **Block**.

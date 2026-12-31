@@ -113,6 +113,8 @@ type Tab = MemberProfileTab;
 type Item = MemberProfileProps["activity"][number] & { id: string };
 
 const BASE = 30;
+/** A part of the 0..100 risk meter as a 0..1 share of its track. */
+const share = (points: number) => Math.min(1, Math.max(0, points / 100));
 const KIND_ICON: Record<ActivityKind, typeof MailIcon> = { booking: CalendarIcon, email: MailIcon, invoice: CreditCardIcon, note: MessageSquareIcon, ticket: WrenchIcon, visit: StarIcon };
 const KIND_LABEL: Record<ActivityKind, string> = { booking: "Bookings", email: "Email", invoice: "Invoices", note: "Notes", ticket: "Tickets", visit: "Visits" };
 const euro = (n: number) => `€${n.toLocaleString("en")}`;
@@ -161,6 +163,8 @@ export function MemberProfile(props: MemberProfileProps) {
   const risk = Math.max(0, Math.min(100, BASE + live.reduce((n, s) => n + s.effect, 0)));
   const bad = live.filter((s) => s.effect > 0);
   const good = live.filter((s) => s.effect < 0);
+  /** Where the bad slices start on the meter: the base, less what the good signals take off. */
+  const floor = BASE + good.reduce((n, s) => n + s.effect, 0);
   const level = risk >= 60 ? "High" : risk >= 35 ? "Some" : "Low";
   const monthly = desks.paid * deskPrice;
   const active = people.filter((p) => p.active).length;
@@ -288,19 +292,25 @@ export function MemberProfile(props: MemberProfileProps) {
                   </p>
                 </div>
                 {/* The meter is the sum of the signals: a base, then each open bad signal's slice. */}
-                <div className="flex h-3 overflow-hidden rounded-full bg-muted">
-                  <motion.span animate={{ width: `${BASE + good.reduce((n, s) => n + s.effect, 0)}%` }} className="h-full bg-muted-foreground/25" initial={false} transition={reduce ? { duration: 0 } : spring.snappy} />
+                <div className="relative h-3 overflow-hidden rounded-full bg-muted">
+                  <motion.span animate={{ scaleX: share(floor) }} className="absolute inset-0 origin-left bg-muted-foreground/25" initial={false} transition={reduce ? { duration: 0 } : spring.snappy} />
                   <AnimatePresence initial={false}>
-                    {bad.map((s) => (
-                      <motion.span
-                        animate={{ width: `${s.effect}%` }}
-                        className={cn("h-full border-card border-l-2 transition-[opacity,background-color] duration-(--duration-fast)", focus === s.i ? "bg-destructive" : "bg-destructive/50", focus !== null && focus !== s.i && "opacity-40")}
-                        exit={{ width: 0 }}
-                        initial={reduce ? false : { width: 0 }}
-                        key={s.label}
-                        transition={reduce ? { duration: 0 } : spring.snappy}
-                      />
-                    ))}
+                    {bad.map((s, k) => {
+                      // Each slice sits where the ones before it end; it slides there and grows from its own start, by transform only.
+                      const at = `${share(floor + bad.slice(0, k).reduce((n, o) => n + o.effect, 0)) * 100}%`;
+                      return (
+                        <motion.span animate={{ x: at }} className="absolute inset-0" exit={{ x: at }} initial={reduce ? false : { x: at }} key={s.label} transition={reduce ? { duration: 0 } : spring.snappy}>
+                          <motion.span
+                            animate={{ scaleX: share(s.effect) }}
+                            className={cn("absolute inset-0 origin-left transition-[opacity,background-color] duration-(--duration-fast)", focus === s.i ? "bg-destructive" : "bg-destructive/50", focus !== null && focus !== s.i && "opacity-40")}
+                            exit={{ scaleX: 0 }}
+                            initial={reduce ? false : { scaleX: 0 }}
+                            transition={reduce ? { duration: 0 } : spring.snappy}
+                          />
+                          <span className="absolute inset-y-0 left-0 w-0.5 bg-card" />
+                        </motion.span>
+                      );
+                    })}
                   </AnimatePresence>
                 </div>
                 <ul className="flex flex-col" onPointerLeave={() => setFocus(null)}>

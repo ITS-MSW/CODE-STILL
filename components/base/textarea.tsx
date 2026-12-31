@@ -9,7 +9,7 @@ export function Textarea({ className, ...props }: TextareaProps) {
   return (
     <TextareaPrimitive
       className={cn(
-        "field-control field-sizing-content min-h-16 w-full min-w-0 resize-none px-2.5 py-1.5 text-foreground text-sm placeholder:text-muted-foreground",
+        "field-control field-sizing-content min-h-16 max-h-80 w-full min-w-0 resize-none px-2.5 py-1.5 text-foreground text-sm placeholder:text-muted-foreground",
         className,
       )}
       {...props}

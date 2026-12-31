@@ -28,7 +28,7 @@ export function AccordionTrigger({
     <AccordionHeader className="flex">
       <AccordionTriggerPrimitive
         className={cn(
-          "focus-ring group/accordion-trigger flex flex-1 cursor-pointer items-center justify-between gap-3 rounded-md py-3 text-start font-medium text-sm transition-colors duration-(--duration-fast) hover:text-foreground/80 data-disabled:cursor-not-allowed data-disabled:opacity-50",
+          "focus-ring group/accordion-trigger flex flex-1 cursor-pointer items-center justify-between gap-3 rounded-md py-3 text-start font-medium text-sm transition-colors duration-(--duration-fast) hover:not-data-disabled:text-foreground/80 data-disabled:cursor-not-allowed data-disabled:opacity-50",
           className,
         )}
         {...props}

@@ -39,9 +39,9 @@ export function LimitReached({ what, used, limit, unit, resetsOn, daysLeft, pric
   return (
     <div className={cn("flex flex-col gap-5 rounded-2xl border bg-card p-6", className)}>
       <div className="flex flex-col gap-1.5">
-        <h2 className="font-semibold text-lg tracking-tight">{state === "added" ? `${extra} more ${unit[1]} added` : `You've used all your ${what.toLowerCase()}`}</h2>
+        <h2 className="font-semibold text-lg tracking-tight">{state === "added" ? `${extra} more ${unit[extra === 1 ? 0 : 1]} added` : `You've used all your ${what.toLowerCase()}`}</h2>
         <p className="text-muted-foreground text-sm">
-          {state === "added" ? `You have ${total - used} ${unit[1]} left this month.` : `${used} of ${limit} ${unit[1]} this month. They come back on ${resetsOn}, in ${daysLeft} days.`}
+          {state === "added" ? `You have ${total - used} ${unit[total - used === 1 ? 0 : 1]} left this month.` : `${used} of ${limit} ${unit[1]} this month. They come back on ${resetsOn}, in ${daysLeft} ${daysLeft === 1 ? "day" : "days"}.`}
         </p>
       </div>
 
@@ -49,10 +49,13 @@ export function LimitReached({ what, used, limit, unit, resetsOn, daysLeft, pric
         <div className="relative h-3 overflow-hidden rounded-full bg-muted">
           <div className="absolute inset-y-0 left-0 rounded-full bg-warning" style={{ width: `${(Math.min(used, limit) / scale) * 100}%` }} />
           {/* The top-up reaches past the old end, so the new room shows. */}
-          <div
-            className="absolute inset-y-0 rounded-r-full bg-chart-1/50 transition-[width] duration-(--duration-base) ease-out"
-            style={{ left: `${(limit / scale) * 100}%`, width: `${(extra / scale) * 100}%` }}
-          />
+          {/* It slides out of the room on offer (transform, not width), so the GPU does the moving. */}
+          <div className="absolute inset-y-0 right-0 overflow-hidden" style={{ left: `${(limit / scale) * 100}%` }}>
+            <div
+              className="absolute inset-0 rounded-r-full bg-chart-1/50 transition-transform duration-(--duration-base) ease-out"
+              style={{ transform: `translateX(${maxExtra > 0 ? (extra / maxExtra - 1) * 100 : -100}%)` }}
+            />
+          </div>
           <div className="absolute inset-y-0 w-0.5 bg-card" style={{ left: `${(limit / scale) * 100}%` }} />
         </div>
         <div className="relative h-4 font-mono text-2xs text-muted-foreground">
@@ -60,8 +63,12 @@ export function LimitReached({ what, used, limit, unit, resetsOn, daysLeft, pric
           <span className="absolute -translate-x-1/2" style={{ left: `${(limit / scale) * 100}%` }}>
             {limit}
           </span>
-          <span className="absolute -translate-x-1/2 text-chart-1 transition-[left] duration-(--duration-base)" style={{ left: `${((limit + extra) / scale) * 100}%` }}>
-            {limit + extra}
+          {/* A layer as wide as the limit, shifted by the top-up: it ends where the new room ends and never overhangs the track. */}
+          <span
+            className="absolute inset-y-0 left-0 transition-transform duration-(--duration-base) ease-out"
+            style={{ transform: `translateX(${limit > 0 ? (extra / limit) * 100 : 0}%)`, width: `${(limit / scale) * 100}%` }}
+          >
+            <span className="absolute right-0 translate-x-1/2 text-chart-1 tabular-nums">{limit + extra}</span>
           </span>
         </div>
       </div>

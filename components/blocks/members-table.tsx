@@ -115,19 +115,23 @@ export function MembersTable({ rows }: { rows: MemberRow[] }) {
                 <div className="flex min-w-0 items-center gap-2.5">
                   <GradientAvatar name={row.name} shape="square" size="sm" />
                   <div className="grid min-w-0">
-                    <span className="truncate font-medium">{row.name}</span>
-                    <span className="truncate text-muted-foreground text-xs">{row.location}</span>
+                    <span className="truncate font-medium" title={row.name}>
+                      {row.name}
+                    </span>
+                    <span className="truncate text-muted-foreground text-xs" title={row.location}>
+                      {row.location}
+                    </span>
                   </div>
                 </div>
               </TableCell>
               <TableCell>
                 <StatusPill tone={row.status.tone}>{row.status.label}</StatusPill>
               </TableCell>
-              <TableCell className="text-muted-foreground max-md:hidden">
-                {row.plan} · {row.seats} seats
+              <TableCell className="whitespace-nowrap text-muted-foreground tabular-nums max-md:hidden">
+                {row.plan} · {row.seats} {row.seats === 1 ? "seat" : "seats"}
               </TableCell>
               <TableCell className="max-md:hidden">
-                <span className="flex items-center gap-2 text-muted-foreground text-xs">
+                <span className="flex items-center gap-2 whitespace-nowrap text-muted-foreground text-xs">
                   <SignalBars label={row.health.label} level={row.health.level} />
                   {row.health.label}
                 </span>
@@ -137,8 +141,15 @@ export function MembersTable({ rows }: { rows: MemberRow[] }) {
           ))}
           {visible.length === 0 && (
             <TableRow>
-              <TableCell className="h-24 text-center text-muted-foreground" colSpan={6}>
-                No members match “{query}”.
+              <TableCell className="h-24 text-center text-muted-foreground [overflow-wrap:anywhere]" colSpan={6}>
+                <div className="grid justify-items-center gap-2">
+                  {query.trim() ? `No members match “${query.trim()}”.` : "No members yet."}
+                  {query.trim() && (
+                    <Button onClick={() => setQuery("")} size="sm" variant="outline">
+                      Clear search
+                    </Button>
+                  )}
+                </div>
               </TableCell>
             </TableRow>
           )}
@@ -146,7 +157,7 @@ export function MembersTable({ rows }: { rows: MemberRow[] }) {
       </Table>
       <div className="flex items-center justify-between gap-3 border-t px-3 py-2 text-muted-foreground text-xs">
         <span className="tabular-nums">
-          {visible.length} of {rows.length} members
+          {visible.length} of {rows.length} {rows.length === 1 ? "member" : "members"}
         </span>
         <Pagination defaultPage={1} pageCount={4} />
       </div>

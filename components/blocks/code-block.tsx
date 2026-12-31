@@ -58,6 +58,9 @@ export function CodeBlock({ files, className }: CodeBlockProps) {
   const [tab, setTab] = React.useState(0);
   const [range, setRange] = React.useState<[number, number] | null>(null);
   const [copied, setCopied] = React.useState(false);
+  // A second copy restarts the check's time instead of an older timer cutting it short.
+  const copiedTimer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+  React.useEffect(() => () => clearTimeout(copiedTimer.current), []);
   const file = files[tab];
   const lines = file.code.replace(/\n$/, "").split("\n");
 
@@ -71,7 +74,8 @@ export function CodeBlock({ files, className }: CodeBlockProps) {
     const text = range ? lines.slice(range[0] - 1, range[1]).join("\n") : lines.join("\n");
     await navigator.clipboard?.writeText(text).catch(() => undefined);
     setCopied(true);
-    setTimeout(() => setCopied(false), 1600);
+    clearTimeout(copiedTimer.current);
+    copiedTimer.current = setTimeout(() => setCopied(false), 1600);
   };
   const fragment = range ? (range[0] === range[1] ? `#L${range[0]}` : `#L${range[0]}-L${range[1]}`) : null;
 

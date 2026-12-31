@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "motion/react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/base/button";
 import { CheckIcon, CopyIcon, type Icon, LockIcon, TriangleAlertIcon, WrenchIcon } from "@/components/base/icons";
 import { StatusDot } from "@/components/base/status-pill";
@@ -44,12 +44,16 @@ export function ErrorPage({ kind, title, description, primary, secondary, refere
   const reduce = useReducedMotion();
   const { code, Icon, tone } = KINDS[kind];
   const [copied, setCopied] = useState(false);
+  // A second copy restarts the check's time instead of an older timer cutting it short.
+  const copiedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(copiedTimer.current), []);
 
   const copy = async () => {
     if (!reference) return;
     await navigator.clipboard?.writeText(reference).catch(() => undefined);
     setCopied(true);
-    setTimeout(() => setCopied(false), 1400);
+    clearTimeout(copiedTimer.current);
+    copiedTimer.current = setTimeout(() => setCopied(false), 1400);
   };
 
   const rise = (i: number) =>

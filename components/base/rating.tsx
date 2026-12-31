@@ -22,8 +22,8 @@ export interface RatingProps {
 
 /**
  * One to five stars. The gold follows the pointer smoothly across the row,
- * so you see exactly where you are, and settles on a whole star when you
- * click. The word under the stars changes as you move. Arrow keys work
+ * and a small cut (the Caesura gap) marks exactly where you are, then it
+ * settles on a whole star when you click. The word under the stars changes as you move. Arrow keys work
  * like a slider.
  */
 export function Rating({ value, defaultValue = 0, onValueChange, words, className, ...aria }: RatingProps) {
@@ -42,6 +42,9 @@ export function Rating({ value, defaultValue = 0, onValueChange, words, classNam
   // While hovering, the fill tracks the pointer; otherwise it sits on the value.
   const fill = hover ?? rating;
   const shown = hover === null ? rating : Math.max(1, Math.ceil(hover));
+  const edge = (fill / 5) * 100;
+  // No cut at either end: an empty or full row has no "where".
+  const gap = fill > 0 && fill < 5 ? "var(--cut)" : "0px";
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     const moves: Record<string, number> = { ArrowDown: -1, ArrowLeft: -1, ArrowRight: 1, ArrowUp: 1, End: 5 - rating, Home: 1 - rating };
@@ -67,8 +70,13 @@ export function Rating({ value, defaultValue = 0, onValueChange, words, classNam
         role="slider"
         tabIndex={0}
       >
-        {/* The empty row, then the same row in gold, clipped to the fill. */}
-        <div aria-hidden className="flex gap-1 text-border">
+        {/* The empty row, then the same row in gold. Where the fill ends, both are cut back by the
+            Caesura gap, so "where you are" is a small cut through the star, never a glow. */}
+        <div
+          aria-hidden
+          className={cn("flex gap-1 text-border", hover === null && "transition-[clip-path] duration-(--duration-slow) ease-out motion-reduce:transition-none")}
+          style={{ clipPath: `inset(0 0 0 calc(${edge}% + ${gap}))` }}
+        >
           {STARS.map((n) => (
             <StarIcon className="size-7" key={n} variant="fill" />
           ))}
@@ -79,7 +87,7 @@ export function Rating({ value, defaultValue = 0, onValueChange, words, classNam
             "absolute inset-0 flex gap-1 text-status-amber",
             hover === null && "transition-[clip-path] duration-(--duration-slow) ease-out motion-reduce:transition-none",
           )}
-          style={{ clipPath: `inset(0 ${100 - (fill / 5) * 100}% 0 0)` }}
+          style={{ clipPath: `inset(0 calc(${100 - edge}% + ${gap}) 0 0)` }}
         >
           {STARS.map((n) => (
             <StarIcon className="size-7" key={n} variant="fill" />

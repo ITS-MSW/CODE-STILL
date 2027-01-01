@@ -449,6 +449,43 @@
     },
     {
       "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/agent-quick-chat.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/agent-quick-chat.tsx"
+        }
+      ],
+      "name": "agent-quick-chat-block",
+      "registryDependencies": [
+        "@code-still/agent",
+        "@code-still/agent-composer-block",
+        "@code-still/agent-message-block",
+        "@code-still/agent-thinking-block",
+        "@code-still/agent-tool-calls-block",
+        "@code-still/breathing-mark",
+        "@code-still/button",
+        "@code-still/drawer",
+        "@code-still/icons",
+        "@code-still/kbd",
+        "@code-still/motion",
+        "@code-still/popover",
+        "@code-still/theme",
+        "@code-still/tooltip",
+        "@code-still/use-controllable-state",
+        "@code-still/use-theme-hotkey",
+        "@code-still/utils"
+      ],
+      "title": "Agent quick chat",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
         "demo"
       ],
       "files": [
@@ -545,6 +582,68 @@
         "@code-still/utils"
       ],
       "title": "Agent runs",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/agent-settings.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/agent-settings.ts"
+        }
+      ],
+      "name": "agent-settings-demo",
+      "registryDependencies": [
+        "@code-still/agent-composer-demo",
+        "@code-still/agent-settings-screen",
+        "@code-still/theme",
+        "@code-still/worst-demo"
+      ],
+      "title": "Agent settings",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/agent-settings.tsx",
+          "type": "registry:block",
+          "target": "components/screens/agent-settings.tsx"
+        }
+      ],
+      "name": "agent-settings-screen",
+      "registryDependencies": [
+        "@code-still/agent-chat-screen",
+        "@code-still/agent-composer-demo",
+        "@code-still/agent-settings-demo",
+        "@code-still/breathing-mark",
+        "@code-still/button",
+        "@code-still/caesura",
+        "@code-still/content-swap",
+        "@code-still/empty",
+        "@code-still/field",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/model-picker",
+        "@code-still/motion",
+        "@code-still/number-input",
+        "@code-still/segmented-control",
+        "@code-still/select",
+        "@code-still/slider",
+        "@code-still/switch",
+        "@code-still/textarea",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Agent settings",
       "type": "registry:block"
     },
     {

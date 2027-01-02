@@ -85,6 +85,7 @@ export const agentChat: Omit<AgentChatProps, "className"> = {
     },
   ],
   history: [
+    { agent: "ledger", id: "h0", prompt: "Chase what Fjord Robotics owes", waiting: true, when: "Today" },
     { agent: "ledger", id: "h1", prompt: "Which members renew in January?", when: "Yesterday" },
     { agent: "keeper", id: "h2", prompt: "Why is it cold in office 3.2?", when: "Dec 21" },
   ],

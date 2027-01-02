@@ -53,8 +53,12 @@ export interface ChatAgent {
 
 export interface AgentChatProps {
   agents: ChatAgent[];
-  /** Earlier chats, newest first; each replays one of its agent's prompts. */
-  history: { id: string; agent: string; prompt: string; when: string }[];
+  /**
+   * Earlier chats, newest first. Each replays its own `steps`, or else the
+   * agent's prompt named `prompt`. A `waiting` chat stops at its first
+   * approval and waits for your answer there.
+   */
+  history: { id: string; agent: string; prompt: string; when: string; steps?: AgentStep[]; waiting?: boolean }[];
   you: string;
   /** Models the agents can run on; shows a picker in the composer. */
   models?: ModelOption[];
@@ -70,6 +74,8 @@ export interface AgentChatProps {
   initialChat?: string;
   /** Starts a new chat with this message as soon as it opens, like a question asked elsewhere. */
   initialMessage?: { agent?: string; text: string };
+  /** An approval was answered, in the chat with this id (a `history` id for earlier chats). */
+  onApproval?: (chat: string, approved: boolean) => void;
   className?: string;
 }
 
@@ -84,12 +90,15 @@ type AgentTurn = {
   feedback: Record<string, AgentFeedback | null>;
 };
 type Turn = YouTurn | AgentTurn;
-type Chat = { id: string; agent: string; title: string; when: string; turns: Turn[]; sources: string[] };
+/** `pending` holds a run paused at an approval while you look elsewhere, so it waits where you left it. */
+type Chat = { id: string; agent: string; title: string; when: string; turns: Turn[]; sources: string[]; pending?: { turn: string; rest: AgentStep[] } };
 /** The run playing now, and what it does once its approval is answered. */
 type Live = { chat: string; turn: string; rest: AgentStep[] };
 
 const MODE_LABEL: Record<AccessMode, string> = { ask: "Asks", auto: "Allowed", off: "Off" };
 const NO_EFFORTS: ModelEffort[] = [];
+/** What the agent says to a question it has no script for. */
+export const unscriptedReply = (agent: Pick<ChatAgent, "name">): AgentStep[] => [{ kind: "text", text: `In this demo I can run the suggested requests for ${agent.name}. Type / to see them.` }];
 const DECLINED: AgentStep[] = [{ kind: "text", text: "Understood, nothing went out. Tell me what to change and I'll try again." }];
 
 /**
@@ -117,8 +126,12 @@ function toScript(steps: AgentStep[], next: () => string, targets: Record<string
   return { paused: false, rest: [], script };
 }
 
-/** A finished run from steps, for chats that open already played: approvals approved, times made up but steady. */
-function playedRun(steps: AgentStep[], prefix: string) {
+/**
+ * A run from steps, for chats that open already played: approvals approved,
+ * times made up but steady. With `waiting`, it stops at the first approval,
+ * unanswered, and hands back the steps after it.
+ */
+function playedRun(steps: AgentStep[], prefix: string, waiting = false) {
   const targets: Record<string, AgentRefToken[]> = {};
   let n = 0;
   let clock = 0;
@@ -128,13 +141,16 @@ function playedRun(steps: AgentStep[], prefix: string) {
     const next = toScript(rest, () => `${prefix}-${n++}`, targets);
     for (const { event, wait } of next.script) {
       clock += wait;
-      if (event.type === "run.end" && event.stop === "waiting") continue;
+      if (event.type === "run.end" && event.stop === "waiting") {
+        if (waiting) return { rest: next.rest, run: [...events, { ...event, at: clock } as AgentEvent].reduce(reduceAgentRun, emptyRun), targets };
+        continue;
+      }
       events.push({ ...event, at: clock } as AgentEvent);
       if (event.type === "approval.request") events.push({ approved: true, id: event.id, type: "approval.resolve" });
     }
     rest = next.rest;
   }
-  return { run: events.reduce(reduceAgentRun, emptyRun), targets };
+  return { rest: undefined, run: events.reduce(reduceAgentRun, emptyRun), targets };
 }
 
 /**
@@ -145,25 +161,31 @@ function playedRun(steps: AgentStep[], prefix: string) {
  * chats, copy, rate or rerun an answer, edit your last question, and see
  * what each agent may touch in the side panel.
  */
-export function AgentChat({ agents, history, you, models, efforts = NO_EFFORTS, defaultModel, onModelChange, records, onOpenRecord, initialChat, initialMessage, className }: AgentChatProps) {
+export function AgentChat({ agents, history, you, models, efforts = NO_EFFORTS, defaultModel, onModelChange, records, onOpenRecord, initialChat, initialMessage, onApproval, className }: AgentChatProps) {
   const reduce = useReducedMotion();
   const [chats, setChats] = React.useState<Chat[]>(() => [
     { agent: agents.find((a) => a.id === initialMessage?.agent)?.id ?? agents[0]?.id ?? "", id: "new", sources: [], title: "New chat", turns: [], when: "Now" },
     ...history.map((h): Chat => {
       const prompt = agents.find((a) => a.id === h.agent)?.prompts.find((p) => p.label === h.prompt);
-      const played = playedRun(prompt?.steps ?? [], h.id);
+      const steps = h.steps ?? prompt?.steps;
+      const played = playedRun(steps ?? [], h.id, h.waiting);
       return {
         agent: h.agent,
         id: h.id,
+        pending: played.rest ? { rest: played.rest, turn: `${h.id}-a` } : undefined,
         sources: prompt?.sources ?? [],
         title: h.prompt,
-        turns: prompt ? [{ id: `${h.id}-q`, text: h.prompt, who: "you" }, { drafts: {}, feedback: {}, id: `${h.id}-a`, run: played.run, targets: played.targets, who: "agent" }] : [],
+        turns: steps ? [{ id: `${h.id}-q`, text: h.prompt, who: "you" }, { drafts: {}, feedback: {}, id: `${h.id}-a`, run: played.run, targets: played.targets, who: "agent" }] : [],
         when: h.when,
       };
     }),
   ]);
   const [chatId, setChatId] = React.useState(() => (initialChat && history.some((h) => h.id === initialChat) ? initialChat : "new"));
-  const [live, setLive] = React.useState<Live | null>(null);
+  // An earlier chat that opens paused at an approval is live from the start, so its answer reaches it.
+  const [live, setLive] = React.useState<Live | null>(() => {
+    const open = chats.find((c) => c.id === chatId);
+    return open?.pending ? { chat: open.id, rest: open.pending.rest, turn: open.pending.turn } : null;
+  });
   const [panel, setPanel] = React.useState(true);
   const [model, setModel] = React.useState(defaultModel ?? models?.find((m) => !m.disabled)?.id);
   const [access, setAccess] = React.useState(() => Object.fromEntries(agents.map((a) => [a.id, a.access])) as Record<string, ChatAgent["access"]>);
@@ -233,7 +255,7 @@ export function AgentChat({ agents, history, you, models, efforts = NO_EFFORTS, 
     if (live) stop();
     const wanted = (skill?.id ?? clean).toLowerCase();
     const prompt = agent.prompts.find((p) => p.label.toLowerCase() === wanted);
-    const steps: AgentStep[] = prompt?.steps ?? [{ kind: "text", text: `In this demo I can run the suggested requests for ${agent.name}. Type / to see them.` }];
+    const steps: AgentStep[] = prompt?.steps ?? unscriptedReply(agent);
     let target = into ?? chatId;
     // The first message names a new chat and files it under Recent.
     if (target === "new") {
@@ -271,6 +293,8 @@ export function AgentChat({ agents, history, you, models, efforts = NO_EFFORTS, 
   const decide = (turn: string, partId: string, approved: boolean) => {
     if (!live || live.turn !== turn) return;
     emitTo(live.chat, turn)({ approved, id: partId, type: "approval.resolve" });
+    setChats((all) => all.map((c) => (c.id === live.chat ? { ...c, pending: undefined } : c)));
+    onApproval?.(live.chat, approved);
     play(live.chat, turn, approved ? live.rest : DECLINED, false);
   };
 
@@ -298,15 +322,27 @@ export function AgentChat({ agents, history, you, models, efforts = NO_EFFORTS, 
     ask(text, turn.files, undefined, target);
   };
 
+  /** Leaves the chat on screen: a run paused at an approval keeps waiting there; one still working stops. */
+  const leave = () => {
+    if (!live) return;
+    if (!waiting) return stop();
+    const { chat: at, turn, rest } = live;
+    setChats((all) => all.map((c) => (c.id === at ? { ...c, pending: { rest, turn } } : c)));
+    setLive(null);
+  };
+
   const openChat = (id: string) => {
-    if (live) stop();
+    if (id === chatId) return;
+    leave();
+    const next = chats.find((c) => c.id === id);
+    if (next?.pending) setLive({ chat: id, rest: next.pending.rest, turn: next.pending.turn });
     setChatId(id);
     stick.current = true;
     setAtBottom(true);
   };
 
   const switchAgent = (id: string) => {
-    if (live) stop();
+    leave();
     setChats((all) => all.map((c) => (c.id === "new" ? { ...c, agent: id } : c)));
     setChatId("new");
   };
@@ -359,7 +395,10 @@ export function AgentChat({ agents, history, you, models, efforts = NO_EFFORTS, 
                 transition={spring.snappy}
                 type="button"
               >
-                <span className="truncate text-sm">{c.title}</span>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate text-sm">{c.title}</span>
+                  {(c.pending || (live?.chat === c.id && waiting)) && <BreathingMark breathing={false} className="shrink-0 text-primary" label="Waiting on you" />}
+                </span>
                 <span className="truncate text-muted-foreground text-xs">
                   {agents.find((x) => x.id === c.agent)?.name} · {c.when}
                 </span>

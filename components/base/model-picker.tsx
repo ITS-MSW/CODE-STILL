@@ -1,11 +1,12 @@
 "use client";
 
 import type * as React from "react";
+import { type Aura, auraFor, auraGradient } from "@/components/base/agent-mark";
 import { Badge } from "@/components/base/badge";
 import { Button } from "@/components/base/button";
+import { EffortBars, EffortDial } from "@/components/base/effort-dial";
 import { ChevronDownIcon, LockIcon } from "@/components/base/icons";
-import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from "@/components/base/menu";
-import { SignalBars } from "@/components/base/signal-bars";
+import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger } from "@/components/base/menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/base/tooltip";
 import { useControllableState } from "@/hooks/use-controllable-state";
 import { cn } from "@/lib/utils";
@@ -19,8 +20,10 @@ export interface ModelOption {
   badge?: string;
   /** It can't be picked. Pass a string to say why: it shows in a tooltip. */
   disabled?: boolean | string;
-  /** It takes no effort setting, so the effort list hides while it's picked. */
+  /** It takes no effort setting, so the effort dial hides while it's picked. */
   noEffort?: boolean;
+  /** The colours of its orb. Falls back to a steady pick from its id. */
+  aura?: Aura;
 }
 
 export interface ModelEffort {
@@ -34,14 +37,14 @@ export interface ModelPickerProps {
   value?: string;
   defaultValue?: string;
   onValueChange?: (id: string) => void;
-  /** How hard the model works, lowest first. Shown in the same menu and as bars on the trigger. */
+  /** How hard the model works, lowest first. Shown as a dial in the same menu and as bars on the trigger. */
   efforts?: ModelEffort[];
   effort?: string;
   defaultEffort?: string;
   onEffortChange?: (id: string) => void;
   /** `sm` for tight toolbars, `md` beside 28px buttons. */
   size?: "sm" | "md";
-  /** Something small before the name on the trigger, like the agent's avatar. */
+  /** Something small before the name on the trigger, like the agent's avatar. Without it the model's orb shows. */
   mark?: React.ReactNode;
   /** Opens the menu from anywhere, like "mod+.". */
   shortcut?: string;
@@ -55,12 +58,24 @@ const NO_EFFORTS: ModelEffort[] = [];
 
 const reasonOf = (m: ModelOption) => (typeof m.disabled === "string" ? m.disabled : undefined);
 
+function Orb({ model, className }: { model: ModelOption; className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={cn("size-2 shrink-0 rounded-full", model.disabled && "opacity-40 grayscale", className)}
+      style={{ background: auraGradient(model.aura ?? auraFor(model.id)) }}
+    />
+  );
+}
+
 /**
  * The model an agent runs on, from a compact trigger that fits a composer's
- * toolbar: the name, effort as rising bars, a chevron. The menu lists the
- * models with a check on the current one; one that can't be picked says
- * why in a tooltip. Effort sits in the same menu and keeps it open, so you
- * can step through the levels and watch the bars.
+ * toolbar: the model's orb, its name, effort as rising bars in the effort
+ * colours, a chevron. The menu lists the models, each with its orb and a
+ * check on the current one; one that can't be picked says why in a
+ * tooltip. Effort is an EffortDial on the last row, which keeps the menu
+ * open: press or drag the bars, or reach the row and step it with the
+ * left and right arrows (Enter steps up and wraps).
  */
 export function ModelPicker({
   models,
@@ -99,9 +114,9 @@ export function ModelPicker({
         render={<Button className={cn("min-w-0 max-w-56 shrink gap-1 text-muted-foreground data-open:text-foreground", size === "sm" ? "px-1.5" : "px-2", className)} size={size === "sm" ? "xs" : "sm"} variant="ghost" />}
         shortcut={shortcut}
       >
-        {mark && <span className="flex shrink-0 items-center">{mark}</span>}
+        {mark ? <span className="flex shrink-0 items-center">{mark}</span> : <Orb className="me-0.5" model={current} />}
         <span className="min-w-0 truncate text-foreground">{current.name}</span>
-        {showEffort && levelAt >= 0 && <SignalBars bars={efforts.length} className="h-2.5" label="" aria-hidden level={levelAt + 1} />}
+        {showEffort && levelAt >= 0 && <EffortBars bars={efforts.length} level={levelAt + 1} />}
         <ChevronDownIcon className="size-3 shrink-0 opacity-70" variant="stroke" />
       </MenuTrigger>
       <MenuContent align={align} className="w-64" side={side}>
@@ -112,6 +127,7 @@ export function ModelPicker({
               const reason = reasonOf(m);
               const row = (
                 <>
+                  <Orb className={m.hint ? "mt-2.5 self-start" : undefined} model={m} />
                   <span className="flex min-w-0 flex-1 flex-col py-1">
                     <span className="flex min-w-0 items-start gap-1.5">
                       <span className="min-w-0 break-words">{m.name}</span>
@@ -149,17 +165,32 @@ export function ModelPicker({
         {showEffort && (
           <>
             <MenuSeparator />
-            <MenuGroup>
-              <MenuGroupLabel>Effort</MenuGroupLabel>
-              <MenuRadioGroup onValueChange={(id) => id && setLevel(String(id))} value={level}>
-                {efforts.map((e, i) => (
-                  <MenuRadioItem key={e.id} label={e.label} value={e.id}>
-                    <SignalBars aria-hidden bars={efforts.length} className="h-2.5 text-muted-foreground" label="" level={i + 1} />
-                    {e.label}
-                  </MenuRadioItem>
-                ))}
-              </MenuRadioGroup>
-            </MenuGroup>
+            <MenuItem
+              aria-label={`Effort, ${levelLabel ?? ""}`}
+              className="justify-between pe-1"
+              closeOnSelect={false}
+              label="Effort"
+              onKeyDown={(event) => {
+                // The row holds focus for the dial: left and right step it, Enter steps up and wraps.
+                const up = getComputedStyle(event.currentTarget).direction === "rtl" ? "ArrowLeft" : "ArrowRight";
+                const to =
+                  event.key === up ? Math.min(efforts.length - 1, levelAt + 1)
+                  : event.key === "ArrowLeft" || event.key === "ArrowRight" ? Math.max(0, levelAt - 1)
+                  : event.key === "Enter" || event.key === " " ? (levelAt + 1) % efforts.length
+                  : null;
+                if (to === null) return;
+                event.preventDefault();
+                event.stopPropagation();
+                const next = efforts[to];
+                if (next) setLevel(next.id);
+              }}
+            >
+              <span className="text-muted-foreground">Effort</span>
+              <EffortDial focusable={false} levels={efforts} onValueChange={setLevel} value={level} />
+              <span aria-live="polite" className="sr-only">
+                {levelLabel}
+              </span>
+            </MenuItem>
           </>
         )}
       </MenuContent>

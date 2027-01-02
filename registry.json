@@ -277,6 +277,7 @@
         "@code-still/agent",
         "@code-still/agent-approval-block",
         "@code-still/agent-composer-block",
+        "@code-still/agent-mark",
         "@code-still/agent-message-block",
         "@code-still/agent-thinking-block",
         "@code-still/agent-tool-calls-block",
@@ -331,6 +332,7 @@
       ],
       "name": "agent-chats-screen",
       "registryDependencies": [
+        "@code-still/agent-mark",
         "@code-still/breathing-mark",
         "@code-still/button",
         "@code-still/caesura",
@@ -366,6 +368,7 @@
       ],
       "name": "agent-composer-block",
       "registryDependencies": [
+        "@code-still/agent-mark",
         "@code-still/breathing-mark",
         "@code-still/button",
         "@code-still/caesura",
@@ -488,17 +491,19 @@
       "name": "agent-home-screen",
       "registryDependencies": [
         "@code-still/agent-composer-block",
+        "@code-still/agent-mark",
         "@code-still/agent-message-block",
         "@code-still/breathing-mark",
         "@code-still/button",
         "@code-still/caesura",
         "@code-still/content-swap",
         "@code-still/empty",
-        "@code-still/gradient-avatar",
         "@code-still/icons",
         "@code-still/model-picker",
         "@code-still/motion",
+        "@code-still/popover",
         "@code-still/theme",
+        "@code-still/tooltip",
         "@code-still/use-controllable-state",
         "@code-still/use-now",
         "@code-still/use-theme-hotkey",
@@ -506,6 +511,29 @@
       ],
       "title": "Agent home",
       "type": "registry:block"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/base/agent-mark.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "agent-mark",
+      "registryDependencies": [
+        "@code-still/caesura",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/utils"
+      ],
+      "title": "Agent mark",
+      "type": "registry:ui"
     },
     {
       "categories": [
@@ -3738,6 +3766,31 @@
         "components"
       ],
       "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/base/effort-dial.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "name": "effort-dial",
+      "registryDependencies": [
+        "@code-still/caesura",
+        "@code-still/model-picker",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/use-controllable-state",
+        "@code-still/utils"
+      ],
+      "title": "Effort dial",
+      "type": "registry:ui"
+    },
+    {
+      "categories": [
+        "components"
+      ],
+      "dependencies": [
         "class-variance-authority@^0.7.1"
       ],
       "files": [
@@ -5407,11 +5460,12 @@
       ],
       "name": "model-picker",
       "registryDependencies": [
+        "@code-still/agent-mark",
         "@code-still/badge",
         "@code-still/button",
+        "@code-still/effort-dial",
         "@code-still/icons",
         "@code-still/menu",
-        "@code-still/signal-bars",
         "@code-still/theme",
         "@code-still/tooltip",
         "@code-still/use-controllable-state",

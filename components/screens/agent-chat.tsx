@@ -259,13 +259,12 @@ export function AgentChat({ agents, history, you, models, efforts = NO_EFFORTS, 
 
   // A question asked elsewhere (the home screen, the quick chat) starts here, once.
   const started = React.useRef(false);
-  React.useEffect(() => {
+  const startFromMessage = React.useEffectEvent(() => {
     if (started.current || !initialMessage?.text.trim()) return;
     started.current = true;
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- runs once on open
     ask(initialMessage.text);
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- runs once on open
-  }, []);
+  });
+  React.useEffect(() => startFromMessage(), []);
 
   const send = (message: AgentComposerMessage) => ask(message.text, message.files.map((f) => f.name), message.skill);
 

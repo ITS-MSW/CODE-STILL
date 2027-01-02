@@ -3,6 +3,7 @@
 import * as React from "react";
 import { AgentQuickChat } from "@/components/blocks/agent-quick-chat";
 import type { PreviewProps } from "@/catalog/types";
+import { agentSources } from "@/demo/agent-composer";
 import { agentRunScript, worstAgentRunScript } from "@/demo/agent-run";
 import { type AgentRun, emptyRun, playAgentScript, reduceAgentRun } from "@/lib/agent";
 import { sample } from "../sample";
@@ -41,6 +42,7 @@ export default function AgentQuickChatPreview({ data }: PreviewProps) {
         onSend={send}
         onStop={stop}
         run={run}
+        sources={agentSources}
         suggestions={sample(data, SUGGESTIONS, WORST_SUGGESTIONS)}
       />
     </div>

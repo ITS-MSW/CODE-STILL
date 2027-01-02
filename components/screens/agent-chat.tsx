@@ -8,7 +8,7 @@ import { Button } from "@/components/base/button";
 import { ContentSwap } from "@/components/base/content-swap";
 import { ArrowDownIcon, CheckIcon, ChevronDownIcon, FileTextIcon, PanelRightIcon, PlusIcon, ShieldCheckIcon } from "@/components/base/icons";
 import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuTrigger } from "@/components/base/menu";
-import { type ModelEffort, type ModelOption, ModelPicker } from "@/components/base/model-picker";
+import { type ModelOption, ModelPicker } from "@/components/base/model-picker";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import { AgentApproval } from "@/components/blocks/agent-approval";
 import { AgentComposer, type AgentComposerMessage, type AgentRecord, type AgentSkill, type AgentSuggestion } from "@/components/blocks/agent-composer";
@@ -18,6 +18,7 @@ import { AgentToolCalls, groupAgentParts } from "@/components/blocks/agent-tool-
 import { type AgentEvent, type AgentRun, type AgentScriptStep, type AgentTextPart, emptyRun, playAgentScript, reduceAgentRun } from "@/lib/agent";
 import { caesura, useBeat } from "@/lib/caesura";
 import { duration, ease, spring } from "@/lib/motion";
+import { type DepthGuesser, type DepthId, type DepthSource, depthIndex, sourcesFromAreas } from "@/lib/agent-depth";
 import { cn } from "@/lib/utils";
 
 export type AgentStep =
@@ -52,6 +53,10 @@ export interface ChatAgent {
   prompts: AgentPrompt[];
   /** What the agent may touch: on its own, after asking, or not at all. */
   access: { id: string; label: string; mode: AccessMode }[];
+  /** What it can read, for the box's depth guess. Defaults to the areas it may touch. */
+  sources?: DepthSource[];
+  /** The deepest it may think. */
+  maxDepth?: DepthId;
 }
 
 export interface AgentChatProps {
@@ -65,8 +70,8 @@ export interface AgentChatProps {
   you: string;
   /** Models the agents can run on; shows a picker in the composer. */
   models?: ModelOption[];
-  /** Effort levels for the picked model, lowest first. */
-  efforts?: ModelEffort[];
+  /** Replaces the keyword guess at how deeply to think, say with a model's. */
+  guessDepth?: DepthGuesser;
   defaultModel?: string;
   onModelChange?: (id: string) => void;
   /** What @ can point the agent at. */
@@ -99,7 +104,6 @@ type Chat = { id: string; agent: string; title: string; when: string; turns: Tur
 type Live = { chat: string; turn: string; rest: AgentStep[] };
 
 const MODE_LABEL: Record<AccessMode, string> = { ask: "Asks", auto: "Allowed", off: "Off" };
-const NO_EFFORTS: ModelEffort[] = [];
 /** What the agent says to a question it has no script for. */
 export const unscriptedReply = (agent: Pick<ChatAgent, "name">): AgentStep[] => [{ kind: "text", text: `In this demo I can run the suggested requests for ${agent.name}. Type / to see them.` }];
 const DECLINED: AgentStep[] = [{ kind: "text", text: "Understood, nothing went out. Tell me what to change and I'll try again." }];
@@ -164,7 +168,7 @@ function playedRun(steps: AgentStep[], prefix: string, waiting = false) {
  * chats, copy, rate or rerun an answer, edit your last question, and see
  * what each agent may touch in the side panel.
  */
-export function AgentChat({ agents, history, you, models, efforts = NO_EFFORTS, defaultModel, onModelChange, records, onOpenRecord, initialChat, initialMessage, onApproval, className }: AgentChatProps) {
+export function AgentChat({ agents, history, you, models, guessDepth, defaultModel, onModelChange, records, onOpenRecord, initialChat, initialMessage, onApproval, className }: AgentChatProps) {
   const reduce = useReducedMotion();
   const [chats, setChats] = React.useState<Chat[]>(() => [
     { agent: agents.find((a) => a.id === initialMessage?.agent)?.id ?? agents[0]?.id ?? "", id: "new", sources: [], title: "New chat", turns: [], when: "Now" },
@@ -292,6 +296,11 @@ export function AgentChat({ agents, history, you, models, efforts = NO_EFFORTS, 
   });
   React.useEffect(() => startFromMessage(), []);
 
+  // The depth of the words in the box, while there are some: the empty chat's mark follows it.
+  const [depthNow, setDepthNow] = React.useState<DepthId>("quick");
+  const [hasWords, setHasWords] = React.useState(false);
+  const typed = hasWords ? depthNow : null;
+  const depthSources = React.useMemo(() => (agent ? (agent.sources ?? sourcesFromAreas(agent.access.filter((a) => a.mode !== "off"))) : undefined), [agent]);
   const send = (message: AgentComposerMessage) => ask(message.text, message.files.map((f) => f.name), message.skill);
 
   const decide = (turn: string, partId: string, approved: boolean) => {
@@ -465,7 +474,7 @@ export function AgentChat({ agents, history, you, models, efforts = NO_EFFORTS, 
                     key={agent.id}
                     transition={reduce ? { duration: duration.fast } : caesura.settle}
                   >
-                    <AgentMark aura={agent.aura ?? auraFor(agent.id)} size="lg" />
+                    <AgentMark aura={agent.aura ?? auraFor(agent.id)} depth={typed ? depthIndex(typed) : undefined} size="lg" />
                     <p className="max-w-full text-balance break-words font-semibold text-lg tracking-tight">{agent.name}</p>
                   </motion.div>
                 )}
@@ -518,12 +527,16 @@ export function AgentChat({ agents, history, you, models, efforts = NO_EFFORTS, 
           <AgentComposer
             aura={agent ? (agent.aura ?? auraFor(agent.id)) : undefined}
             busy={working}
+            depthSources={depthSources}
+            guessDepth={guessDepth}
             inputRef={input}
+            maxDepth={agent?.maxDepth}
+            onDepthChange={setDepthNow}
+            onTextChange={(t) => setHasWords(!!t.trim())}
             label={`Message ${agent?.name ?? "the agent"}`}
             modelSlot={
               models && models.length > 0 ? (
                 <ModelPicker
-                  efforts={efforts}
                   models={models}
                   onValueChange={(id) => {
                     setModel(id);

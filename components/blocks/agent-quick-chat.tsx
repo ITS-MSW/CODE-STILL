@@ -17,11 +17,18 @@ import { useControllableState } from "@/hooks/use-controllable-state";
 import { isTypingTarget } from "@/hooks/use-theme-hotkey";
 import type { AgentRun } from "@/lib/agent";
 import { duration, ease } from "@/lib/motion";
+import type { DepthGuess, DepthGuesser, DepthId, DepthSource } from "@/lib/agent-depth";
 import { cn } from "@/lib/utils";
 
 export interface AgentQuickChatProps {
-  /** Sends the prompt. The host starts a run and streams it back through `run`. */
-  onSend: (text: string) => void;
+  /** Sends the prompt, with how deeply to think when `sources` is given. The host starts a run and streams it back through `run`. */
+  onSend: (text: string, depth?: DepthGuess) => void;
+  /** What the agent can read. Given, the box sets how deeply it thinks as you type. */
+  sources?: readonly DepthSource[];
+  /** Replaces the keyword guess, say with a model's. */
+  guessDepth?: DepthGuesser;
+  /** The deepest it may think. */
+  maxDepth?: DepthId;
   /** The reply being streamed, or the last one. */
   run?: AgentRun;
   /** Stops the run while it streams. Escape in the box stops too. */
@@ -81,6 +88,9 @@ function Enter({ children }: { children: React.ReactNode }) {
  */
 export function AgentQuickChat({
   onSend,
+  sources,
+  guessDepth,
+  maxDepth,
   run,
   onStop,
   onExpand,
@@ -135,7 +145,7 @@ export function AgentQuickChat({
 
   const send = (message: AgentComposerMessage) => {
     setAsked(message.text);
-    onSend(message.text);
+    onSend(message.text, message.depth ? { depth: message.depth, sources: message.sources ?? [] } : undefined);
   };
 
   const shortcutLabel = shortcut ? shortcut.toUpperCase() : null;
@@ -261,8 +271,11 @@ export function AgentQuickChat({
         )}
         <AgentComposer
           busy={busy}
+          depthSources={sources}
+          guessDepth={guessDepth}
           inputRef={input}
           label={label}
+          maxDepth={maxDepth}
           maxHeight={120}
           onSend={send}
           onStop={onStop}

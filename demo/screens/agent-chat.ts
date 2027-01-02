@@ -1,5 +1,5 @@
 import type { AgentChatProps } from "@/components/screens/agent-chat";
-import { agentEfforts, agentModels, agentRecords } from "@/demo/agent-composer";
+import { agentModels, agentRecords, agentSources } from "@/demo/agent-composer";
 
 /** Meridian's agents, as Inès sees them. */
 export const agentChat: Omit<AgentChatProps, "className"> = {
@@ -14,6 +14,7 @@ export const agentChat: Omit<AgentChatProps, "className"> = {
       aura: "violet",
       id: "ledger",
       name: "Ledger",
+      sources: agentSources,
       prompts: [
         {
           label: "Chase what Fjord Robotics owes",
@@ -91,7 +92,6 @@ export const agentChat: Omit<AgentChatProps, "className"> = {
     { agent: "ledger", id: "h1", prompt: "Which members renew in January?", when: "Yesterday" },
     { agent: "keeper", id: "h2", prompt: "Why is it cold in office 3.2?", when: "Dec 21" },
   ],
-  efforts: agentEfforts,
   models: agentModels,
   records: agentRecords,
   you: "Inès Laurent",

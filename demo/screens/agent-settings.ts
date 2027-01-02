@@ -1,5 +1,5 @@
 import type { AgentSettingsProps, SettingsAgent } from "@/components/screens/agent-settings";
-import { agentEfforts, agentModels, worstAgentModels } from "@/demo/agent-composer";
+import { agentModels, worstAgentModels } from "@/demo/agent-composer";
 import { worstCompany, worstLabel, worstNames, worstTitle } from "@/demo/worst";
 
 /** Meridian Works' agents, each with its own model, access and limits. */
@@ -12,7 +12,7 @@ export const settingsAgents: SettingsAgent[] = [
       { id: "contracts", label: "Contracts", mode: "off" },
     ],
     dailyRuns: 12,
-    effort: "medium",
+    maxDepth: "deep",
     id: "ledger",
     instructions: "Chase invoices 7 days late. Be warm on the first reminder, firm on the third. Never message Halden Health.",
     model: "cadence-2",
@@ -29,7 +29,7 @@ export const settingsAgents: SettingsAgent[] = [
       { id: "contracts", label: "Contracts", mode: "off" },
     ],
     dailyRuns: 30,
-    effort: "low",
+    maxDepth: "think",
     id: "concierge",
     instructions: "Answer room and desk requests at Atlas House and Riverside. Offer the nearest free slot when a room is taken.",
     model: "cadence-2-swift",
@@ -46,7 +46,7 @@ export const settingsAgents: SettingsAgent[] = [
       { id: "contracts", label: "Contracts", mode: "ask" },
     ],
     dailyRuns: 4,
-    effort: "high",
+    maxDepth: "max",
     id: "scout",
     instructions: "Qualify new leads for Canal Studio. Draft a quote from the price list and hold it for review.",
     model: "cadence-2",
@@ -63,7 +63,7 @@ export const settingsAgents: SettingsAgent[] = [
       { id: "contracts", label: "Contracts", mode: "auto" },
     ],
     dailyRuns: 6,
-    effort: "medium",
+    maxDepth: "deep",
     id: "clerk",
     instructions: "Prepare renewals 30 days before a contract ends. Send for signature only after a yes.",
     model: "cadence-1",
@@ -76,7 +76,6 @@ export const settingsAgents: SettingsAgent[] = [
 
 export const agentSettings: Omit<AgentSettingsProps, "className" | "onSave"> = {
   agents: settingsAgents,
-  efforts: agentEfforts,
   models: agentModels,
 };
 
@@ -93,7 +92,7 @@ export const worstAgentSettings: Omit<AgentSettingsProps, "className" | "onSave"
         { id: "members", label: "Member accounts", mode: "ask" },
       ],
       dailyRuns: 50,
-      effort: "max",
+      maxDepth: "max",
       id: "long",
       instructions: "",
       model: "w1",
@@ -103,8 +102,7 @@ export const worstAgentSettings: Omit<AgentSettingsProps, "className" | "onSave"
       sendLimit: 0,
     },
     ...settingsAgents.map((a, i) => ({ ...a, id: `w-${a.id}`, name: worstNames[i + 4] ?? a.name })),
-    { access: [], dailyRuns: 1, effort: "low", id: "jo", instructions: "", model: "retired-model", name: "Jo", on: false, role: "", sendLimit: 1 },
+    { access: [], dailyRuns: 1, maxDepth: "think", id: "jo", instructions: "", model: "retired-model", name: "Jo", on: false, role: "", sendLimit: 1 },
   ],
-  efforts: agentEfforts,
   models: worstAgentModels,
 };

@@ -8,7 +8,7 @@ import { Button } from "@/components/base/button";
 import { ContentSwap } from "@/components/base/content-swap";
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/base/empty";
 import { ArrowRightIcon, BotIcon, XIcon } from "@/components/base/icons";
-import { type ModelEffort, type ModelOption, ModelPicker } from "@/components/base/model-picker";
+import { type ModelOption, ModelPicker } from "@/components/base/model-picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/base/popover";
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from "@/components/base/tooltip";
 import { AgentComposer, type AgentComposerMessage, type AgentRecord, type AgentSkill, type AgentSuggestion } from "@/components/blocks/agent-composer";
@@ -18,6 +18,7 @@ import { useNow } from "@/hooks/use-now";
 import { isTypingTarget } from "@/hooks/use-theme-hotkey";
 import { caesura } from "@/lib/caesura";
 import { duration, ease } from "@/lib/motion";
+import { type DepthGuesser, type DepthId, type DepthSource, depthIndex } from "@/lib/agent-depth";
 import { cn } from "@/lib/utils";
 
 export interface AgentHomeAgent {
@@ -39,6 +40,10 @@ export interface AgentHomeAgent {
   suggestions?: AgentSuggestion[];
   /** A prompt in the empty box that Tab accepts. */
   example?: string;
+  /** What it can read. Given, the box sets how deeply it thinks as you type, and the mark follows. */
+  sources?: DepthSource[];
+  /** The deepest it may think. */
+  maxDepth?: DepthId;
 }
 
 /** Something an agent stopped at and won't do until you say. */
@@ -71,7 +76,6 @@ export interface AgentHomeStart extends AgentComposerMessage {
   /** The picked agent's id. */
   agent: string;
   model?: string;
-  effort?: string;
 }
 
 export interface AgentHomeProps {
@@ -85,7 +89,8 @@ export interface AgentHomeProps {
   /** Your name; the greeting uses the first word. */
   you: string;
   models?: ModelOption[];
-  efforts?: ModelEffort[];
+  /** Replaces the keyword guess at how deeply to think, say with a model's. */
+  guessDepth?: DepthGuesser;
   /** The model picked first, when the agent names none. */
   defaultModel?: string;
   /** What @ can point the agent at. */
@@ -105,7 +110,6 @@ export interface AgentHomeProps {
   className?: string;
 }
 
-const NO_EFFORTS: ModelEffort[] = [];
 const NO_RECORDS: AgentRecord[] = [];
 const NO_APPROVALS: AgentHomeApproval[] = [];
 const NO_CHATS: AgentHomeChat[] = [];
@@ -149,7 +153,7 @@ export function AgentHome({
   chatLimit = RECENT_MAX,
   you,
   models,
-  efforts = NO_EFFORTS,
+  guessDepth,
   defaultModel,
   records = NO_RECORDS,
   now,
@@ -175,7 +179,8 @@ export function AgentHome({
   const current = agents.find((a) => a.id === wanted && isOn(a)) ?? agents.find(isOn);
   const fallbackModel = defaultModel ?? models?.find((m) => !m.disabled)?.id;
   const [model, setModel] = React.useState(current?.model ?? fallbackModel);
-  const [effort, setEffort] = React.useState(efforts[1]?.id ?? efforts[0]?.id);
+  // The box's depth as you type; the big mark parts and warms with it.
+  const [depth, setDepth] = React.useState<DepthId>("quick");
   // The draft carries over when you switch agents; a chip's skill doesn't.
   const [draft, setDraft] = React.useState("");
   const [chipSkill, setChipSkill] = React.useState<AgentSkill | null>(null);
@@ -231,7 +236,7 @@ export function AgentHome({
 
   const send = (message: AgentComposerMessage) => {
     if (!current) return;
-    onStart?.({ ...message, agent: current.id, effort: models?.find((m) => m.id === model)?.noEffort ? undefined : effort, model, skill: message.skill ?? chipSkill ?? undefined });
+    onStart?.({ ...message, agent: current.id, model, skill: message.skill ?? chipSkill ?? undefined });
     setChipSkill(null);
   };
 
@@ -289,7 +294,14 @@ export function AgentHome({
                   key={current?.id ?? "none"}
                   transition={reduce ? { duration: duration.fast } : caesura.settle}
                 >
-                  <AgentMark aura={aura} className="max-sm:size-12" label={current ? `${current.name}, ${markState}` : undefined} size="xl" state={markState} />
+                  <AgentMark
+                    aura={aura}
+                    className="max-sm:size-12"
+                    depth={current?.sources && draft.trim() ? depthIndex(depth) : undefined}
+                    label={current ? `${current.name}, ${markState}` : undefined}
+                    size="xl"
+                    state={markState}
+                  />
                 </motion.span>
               </AnimatePresence>
             </motion.div>
@@ -308,12 +320,16 @@ export function AgentHome({
               <ContentSwap id={current.id}>
                 <AgentComposer
                   aura={aura}
+                  depthSources={current.sources}
                   example={current.example}
+                  guessDepth={guessDepth}
+                  maxDepth={current.maxDepth}
+                  onDepthChange={setDepth}
                   inputRef={input}
                   label={`Message ${current.name}`}
                   modelSlot={
                     models && models.length > 0 ? (
-                      <ModelPicker effort={effort} efforts={efforts} models={models} onEffortChange={setEffort} onValueChange={setModel} value={model} />
+                      <ModelPicker models={models} onValueChange={setModel} value={model} />
                     ) : undefined
                   }
                   onSend={send}

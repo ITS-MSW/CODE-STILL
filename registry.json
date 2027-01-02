@@ -277,6 +277,7 @@
         "@code-still/agent",
         "@code-still/agent-approval-block",
         "@code-still/agent-composer-block",
+        "@code-still/agent-depth",
         "@code-still/agent-mark",
         "@code-still/agent-message-block",
         "@code-still/agent-thinking-block",
@@ -368,6 +369,8 @@
       ],
       "name": "agent-composer-block",
       "registryDependencies": [
+        "@code-still/agent-depth",
+        "@code-still/agent-depth-block",
         "@code-still/agent-mark",
         "@code-still/breathing-mark",
         "@code-still/button",
@@ -399,6 +402,7 @@
       "name": "agent-composer-demo",
       "registryDependencies": [
         "@code-still/agent-composer-block",
+        "@code-still/agent-depth",
         "@code-still/model-picker",
         "@code-still/theme",
         "@code-still/worst-demo"
@@ -455,6 +459,50 @@
     },
     {
       "categories": [
+        "lib"
+      ],
+      "files": [
+        {
+          "path": "lib/agent-depth.ts",
+          "type": "registry:lib"
+        }
+      ],
+      "name": "agent-depth",
+      "registryDependencies": [
+        "@code-still/theme"
+      ],
+      "title": "Agent depth",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "blocks"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/blocks/agent-depth.tsx",
+          "type": "registry:block",
+          "target": "components/blocks/agent-depth.tsx"
+        }
+      ],
+      "name": "agent-depth-block",
+      "registryDependencies": [
+        "@code-still/agent-depth",
+        "@code-still/caesura",
+        "@code-still/icons",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/tooltip",
+        "@code-still/utils"
+      ],
+      "title": "Agent depth",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
         "demo"
       ],
       "files": [
@@ -491,6 +539,7 @@
       "name": "agent-home-screen",
       "registryDependencies": [
         "@code-still/agent-composer-block",
+        "@code-still/agent-depth",
         "@code-still/agent-mark",
         "@code-still/agent-message-block",
         "@code-still/breathing-mark",
@@ -605,6 +654,7 @@
       "registryDependencies": [
         "@code-still/agent",
         "@code-still/agent-composer-block",
+        "@code-still/agent-depth",
         "@code-still/agent-message-block",
         "@code-still/agent-thinking-block",
         "@code-still/agent-tool-calls-block",
@@ -763,6 +813,8 @@
       "registryDependencies": [
         "@code-still/agent-chat-screen",
         "@code-still/agent-composer-demo",
+        "@code-still/agent-depth",
+        "@code-still/agent-depth-block",
         "@code-still/agent-settings-demo",
         "@code-still/breathing-mark",
         "@code-still/button",
@@ -3766,31 +3818,6 @@
         "components"
       ],
       "dependencies": [
-        "motion@^15.0.3"
-      ],
-      "files": [
-        {
-          "path": "components/base/effort-dial.tsx",
-          "type": "registry:ui"
-        }
-      ],
-      "name": "effort-dial",
-      "registryDependencies": [
-        "@code-still/caesura",
-        "@code-still/model-picker",
-        "@code-still/motion",
-        "@code-still/theme",
-        "@code-still/use-controllable-state",
-        "@code-still/utils"
-      ],
-      "title": "Effort dial",
-      "type": "registry:ui"
-    },
-    {
-      "categories": [
-        "components"
-      ],
-      "dependencies": [
         "class-variance-authority@^0.7.1"
       ],
       "files": [
@@ -5463,7 +5490,6 @@
         "@code-still/agent-mark",
         "@code-still/badge",
         "@code-still/button",
-        "@code-still/effort-dial",
         "@code-still/icons",
         "@code-still/menu",
         "@code-still/theme",

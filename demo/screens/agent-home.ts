@@ -1,5 +1,5 @@
 import type { AgentHomeAgent, AgentHomeApproval, AgentHomeChat, AgentHomeProps } from "@/components/screens/agent-home";
-import { agentEfforts, agentModels, agentRecords, worstAgentModels, worstAgentRecords, worstAgentSkills } from "@/demo/agent-composer";
+import { agentModels, agentRecords, agentSources, worstAgentModels, worstAgentRecords, worstAgentSkills } from "@/demo/agent-composer";
 import { worstCompany, worstNames, worstTitle } from "@/demo/worst";
 
 /** Meridian Works' agents, as Inès sees them on a Saturday morning. */
@@ -10,6 +10,7 @@ export const homeAgents: AgentHomeAgent[] = [
     id: "ledger",
     model: "cadence-2",
     name: "Ledger",
+    sources: agentSources,
     role: "Finance",
     skills: [
       { hint: "Oldest first, one email each", id: "chase-invoices", name: "Chase invoices" },
@@ -29,6 +30,7 @@ export const homeAgents: AgentHomeAgent[] = [
     id: "concierge",
     model: "cadence-2-swift",
     name: "Concierge",
+    sources: agentSources,
     role: "Front desk",
     skills: [
       { hint: "Seats, screen, location", id: "find-room", name: "Find a room" },
@@ -44,6 +46,7 @@ export const homeAgents: AgentHomeAgent[] = [
     example: "What's open on the Riverside maintenance list?",
     id: "keeper",
     name: "Keeper",
+    sources: agentSources,
     role: "Facilities",
     skills: [
       { hint: "Sensors, tickets, vendors", id: "building-issue", name: "Look into an issue" },
@@ -58,6 +61,7 @@ export const homeAgents: AgentHomeAgent[] = [
     aura: "ember",
     id: "scout",
     name: "Scout",
+    sources: agentSources,
     on: false,
     role: "Leads",
     skills: [{ hint: "After a tour or a call", id: "draft-follow-up", name: "Draft follow-up" }],
@@ -122,7 +126,6 @@ export const agentHome: Omit<AgentHomeProps, "className"> = {
   agents: homeAgents,
   approvals: homeApprovals,
   chats: homeChats,
-  efforts: agentEfforts,
   models: agentModels,
   now: new Date(2027, 0, 2, 9, 40),
   records: agentRecords,
@@ -136,6 +139,7 @@ export const worstAgentHome: Omit<AgentHomeProps, "className"> = {
       example: `Chase everything ${worstCompany} owes across all three locations, oldest first`,
       id: "w1",
       name: "Accounts Receivable and Collections",
+      sources: agentSources,
       role: worstTitle,
       skills: worstAgentSkills,
       suggestions: [
@@ -187,7 +191,6 @@ export const worstAgentHome: Omit<AgentHomeProps, "className"> = {
     { agent: "w6", id: "wc6", status: "done", title: "A room for 6", when: "Dec 30" },
     { agent: "w7", id: "wc7", status: "done", title: "Close November", when: "Dec 29" },
   ],
-  efforts: agentEfforts,
   models: worstAgentModels,
   now: new Date(2027, 0, 2, 23, 58),
   records: worstAgentRecords,

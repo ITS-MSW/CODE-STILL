@@ -9,7 +9,8 @@ import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/base/em
 import { Field, FieldLabel } from "@/components/base/field";
 import { GradientAvatar } from "@/components/base/gradient-avatar";
 import { BotIcon, CheckIcon, RotateCcwIcon } from "@/components/base/icons";
-import { type ModelEffort, type ModelOption, ModelPicker } from "@/components/base/model-picker";
+import { type ModelOption, ModelPicker } from "@/components/base/model-picker";
+import { DepthStrokes } from "@/components/blocks/agent-depth";
 import { NumberInput } from "@/components/base/number-input";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/base/select";
@@ -17,7 +18,8 @@ import { Slider, SliderValue } from "@/components/base/slider";
 import { Switch } from "@/components/base/switch";
 import { Textarea } from "@/components/base/textarea";
 import type { AccessMode } from "@/components/screens/agent-chat";
-import { agentEfforts, agentModels } from "@/demo/agent-composer";
+import { agentModels } from "@/demo/agent-composer";
+import { DEPTHS, type DepthId } from "@/lib/agent-depth";
 import { settingsAgents } from "@/demo/screens/agent-settings";
 import { useBeat } from "@/lib/caesura";
 import { duration, ease, spring } from "@/lib/motion";
@@ -30,7 +32,8 @@ export interface SettingsAgent {
   /** Runs at all. Off keeps the setup but stops every run. */
   on: boolean;
   model: string;
-  effort: string;
+  /** The deepest it may think. The composer guesses each request's depth, never past this. */
+  maxDepth: DepthId;
   /** What it may touch per area: on its own, after asking, or not at all. */
   access: { id: string; label: string; mode: AccessMode }[];
   instructions: string;
@@ -43,7 +46,6 @@ export interface SettingsAgent {
 export interface AgentSettingsProps {
   agents?: SettingsAgent[];
   models?: ModelOption[];
-  efforts?: ModelEffort[];
   /** The agent shown first. */
   initialAgent?: string;
   /** Called with the agent as saved. */
@@ -62,12 +64,12 @@ const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isCo
 
 /**
  * The settings of a workspace's agents. Pick one from the list, switch it
- * on or off, and set its model and effort, what it may touch per area, its
+ * on or off, and set its model and how deeply it may think, what it may touch per area, its
  * instructions and its limits. Changes stay a draft until Save: a dot marks
  * each agent with unsaved edits, Reset or Escape puts the saved version
  * back, and Save holds its check for a beat once it lands.
  */
-export function AgentSettings({ agents = settingsAgents, models = agentModels, efforts = agentEfforts, initialAgent, onSave, className }: AgentSettingsProps) {
+export function AgentSettings({ agents = settingsAgents, models = agentModels, initialAgent, onSave, className }: AgentSettingsProps) {
   const reduce = useReducedMotion();
   const root = React.useRef<HTMLDivElement>(null);
   const [saved, setSaved] = React.useState(() => byId(agents));
@@ -208,10 +210,7 @@ export function AgentSettings({ agents = settingsAgents, models = agentModels, e
           <div className="ml-auto flex shrink-0 items-center gap-1.5">
             <ModelPicker
               align="end"
-              effort={agent.effort}
-              efforts={efforts}
               models={models}
-              onEffortChange={(effort) => set({ effort })}
               onValueChange={(model) => set({ model })}
               value={agent.model}
             />
@@ -268,6 +267,20 @@ export function AgentSettings({ agents = settingsAgents, models = agentModels, e
               ))}
             </ul>
           </section>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-medium text-sm" id="agent-settings-depth">
+              Thinks up to
+            </h2>
+            <SegmentedControl aria-labelledby="agent-settings-depth" onValueChange={(v) => v && set({ maxDepth: v as DepthId })} value={agent.maxDepth}>
+              {DEPTHS.map((d) => (
+                <SegmentedControlItem key={d.id} size="sm" value={d.id}>
+                  <DepthStrokes className="size-3" depth={d.id} />
+                  {d.label}
+                </SegmentedControlItem>
+              ))}
+            </SegmentedControl>
+          </div>
 
           <Field className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between">

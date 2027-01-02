@@ -52,10 +52,10 @@ export const agentRecords: AgentRecord[] = [
 ];
 
 export const agentSkills: AgentSkill[] = [
-  { hint: "Oldest first, one email each", id: "chase-invoices", name: "Chase invoices" },
-  { hint: "After a tour or a call", id: "draft-follow-up", name: "Draft follow-up" },
-  { hint: "Seats, screen, location", id: "find-room", name: "Find a room" },
-  { hint: "Usage and late payments", id: "renewal-risk", name: "Check renewal risk" },
+  { hint: "Oldest first, one email each", id: "chase-invoices", name: "Chase invoices", tone: "ember" },
+  { hint: "After a tour or a call", id: "draft-follow-up", name: "Draft follow-up", tone: "tide" },
+  { hint: "Seats, screen, location", id: "find-room", name: "Find a room", tone: "moss" },
+  { hint: "Usage and late payments", id: "renewal-risk", name: "Check renewal risk", tone: "dusk" },
 ];
 
 export const agentSuggestions: AgentSuggestion[] = [

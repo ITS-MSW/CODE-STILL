@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
+import { type Aura, auraFor, auraGradient } from "@/components/base/agent-mark";
 import { BreathingMark } from "@/components/base/breathing-mark";
 import { Button } from "@/components/base/button";
 import { FileIcon } from "@/components/base/file-icon";
@@ -48,6 +49,10 @@ export interface AgentSkill {
   id: string;
   name: string;
   hint?: string;
+  /** The colours of its tile in the / list. Falls back to a steady pick from its id. */
+  tone?: Aura;
+  /** Drawn on its tile. Without it the tile shows the name's first letter. */
+  icon?: Icon;
 }
 
 /** A ready prompt under the box. */
@@ -79,6 +84,8 @@ export interface AgentComposerProps {
   suggestions?: AgentSuggestion[];
   /** Sits in the toolbar before Send: a ModelPicker, usually. */
   modelSlot?: React.ReactNode;
+  /** The agent's colours: Send wears them, with a soft glow, while there is something to send. */
+  aura?: Aura;
   /** The agent is working: Send becomes Stop, and Escape stops too. */
   busy?: boolean;
   onSend: (message: AgentComposerMessage) => void;
@@ -188,11 +195,13 @@ type Trigger = { kind: "record" | "skill"; query: string; start: number };
  * Type @ to point the agent at a record: the list groups records by kind,
  * arrows pick, Enter or Tab puts the token in, and tokens read as chips.
  * Type / at the start of a line to pick a skill, which sits above the
- * text as a chip. + attaches files. Enter sends, Shift Enter adds a line.
+ * text as a chip; each skill wears a small tile in its own colours.
+ * + attaches files. Enter sends, Shift Enter adds a line.
  * Sending holds a beat: the prompt lifts out, a still ‖ takes Send's place
  * (Escape takes the message back), then `onSend` fires. While `busy` the ‖
  * breathes, shows Stop under the pointer, and Escape stops; when the run
- * ends it rests a beat before Send returns.
+ * ends it rests a beat before Send returns. Given the agent's `aura`, Send
+ * wears it, with a soft glow, whenever there is something to send.
  */
 export function AgentComposer({
   label = "Message the agent",
@@ -202,6 +211,7 @@ export function AgentComposer({
   skills = NO_SKILLS,
   suggestions = NO_SUGGESTIONS,
   modelSlot,
+  aura,
   busy = false,
   onSend,
   onStop,
@@ -285,6 +295,7 @@ export function AgentComposer({
   const canSend = !busy && !pending && (text.trim().length > 0 || !!skill);
   // The ‖ stands in Send's place from the beat after sending, through the run, to the beat after it ends.
   const mark = !!pending || busy || (run === "beat" && !canSend);
+  const glowing = !!aura && !mark && canSend;
 
   // Grow to fit, up to maxHeight; keep the token layer scrolled with the text.
   const fit = React.useCallback(() => {
@@ -483,7 +494,7 @@ export function AgentComposer({
               })
             : skillHits.map((s, i) => (
                 <Option active={active === i} id={optionId(i)} key={s.id} onChoose={() => choose(s)} onHover={() => setPick(i)}>
-                  <SparklesIcon />
+                  <SkillTile skill={s} />
                   <span className="min-w-0 truncate" title={s.name}>
                     {s.name}
                   </span>
@@ -544,8 +555,8 @@ export function AgentComposer({
                       <ul aria-label="Attached" className="scrollbar-none flex max-h-24 flex-wrap gap-1.5 overflow-y-auto px-2.5 pt-2.5">
                         <AnimatePresence initial={false} mode="popLayout">
                           {skill && (
-                            <motion.li {...chipMotion} className="flex h-6.5 max-w-full items-center gap-1.5 rounded-lg bg-muted ps-2 pe-0.5 text-xs" key={`skill:${skill.id}`} layout={!reduce}>
-                              <SparklesIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                            <motion.li {...chipMotion} className="flex h-6.5 max-w-full items-center gap-1.5 rounded-lg bg-muted ps-1 pe-0.5 text-xs" key={`skill:${skill.id}`} layout={!reduce}>
+                              <SkillTile size="sm" skill={skill} />
                               <span className="min-w-0 truncate font-medium" title={skill.name}>
                                 {skill.name}
                               </span>
@@ -710,7 +721,7 @@ export function AgentComposer({
                   />
                 </div>
 
-                <div className="flex items-center gap-0.5 px-1.5 pb-1.5">
+                <div className="isolate flex items-center gap-0.5 px-1.5 pb-1.5">
                   <IconAction label="Attach files" onPress={openFiles}>
                     <PlusIcon variant="stroke" />
                   </IconAction>
@@ -740,6 +751,24 @@ export function AgentComposer({
                         />
                       }
                     >
+                      {aura && (
+                        <>
+                          {/* The aura's glow under Send: behind the button, inside the toolbar's own layer. */}
+                          <span
+                            aria-hidden
+                            className={cn("pointer-events-none absolute inset-0.5 -z-10 rounded-full blur-[10px] transition-opacity duration-(--duration-base) ease-out", glowing ? "opacity-70" : "opacity-0")}
+                            style={{ background: auraGradient(aura) }}
+                          />
+                          <span
+                            aria-hidden
+                            className={cn(
+                              "pointer-events-none absolute -inset-px rounded-[inherit] transition-opacity duration-(--duration-base) ease-out",
+                              glowing ? "opacity-100 [@media(hover:hover)]:group-hover/send:opacity-90" : "opacity-0",
+                            )}
+                            style={{ background: auraGradient(aura) }}
+                          />
+                        </>
+                      )}
                       <AnimatePresence initial={false} mode="popLayout">
                         <motion.span
                           animate={{ filter: "blur(0px)", opacity: 1, scale: 1 }}
@@ -786,19 +815,22 @@ export function AgentComposer({
 
       {suggestions.length > 0 && (
         <ul aria-label="Suggestions" className="scrollbar-none -m-1 flex gap-1.5 overflow-x-auto overflow-y-hidden p-1 sm:flex-wrap">
-          {suggestions.map((s) => (
-            <li className="min-w-0 max-w-72 shrink-0" key={s.id}>
-              <button
-                className="focus-ring flex h-7 max-w-full items-center gap-1.5 rounded-full bg-muted px-3 text-muted-foreground text-xs transition-colors duration-(--duration-fast) hover:bg-accent hover:text-foreground"
-                onClick={() => applySuggestion(s)}
-                title={s.label}
-                type="button"
-              >
-                {s.skill && <SparklesIcon className="size-3.5 shrink-0" />}
-                <span className="truncate">{s.label}</span>
-              </button>
-            </li>
-          ))}
+          {suggestions.map((s) => {
+            const withSkill = s.skill ? skills.find((k) => k.id === s.skill) : undefined;
+            return (
+              <li className="min-w-0 max-w-72 shrink-0" key={s.id}>
+                <button
+                  className="focus-ring flex h-7 max-w-full items-center gap-1.5 rounded-full bg-muted px-3 text-muted-foreground text-xs transition-colors duration-(--duration-fast) hover:bg-accent hover:text-foreground"
+                  onClick={() => applySuggestion(s)}
+                  title={s.label}
+                  type="button"
+                >
+                  {withSkill ? <SkillTile size="xs" skill={withSkill} /> : s.skill && <SparklesIcon className="size-3.5 shrink-0" />}
+                  <span className="truncate">{s.label}</span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
@@ -807,6 +839,30 @@ export function AgentComposer({
 
 // The textarea, its token layer and its placeholder share one box so the letters line up.
 const fieldText = "scrollbar-none whitespace-pre-wrap break-words px-3.5 pt-3 pb-1.5 text-sm leading-6";
+
+const TILE = {
+  md: { box: "size-5 rounded-md", glyph: "size-3" },
+  sm: { box: "size-4.5 rounded-[5px]", glyph: "size-2.5" },
+  xs: { box: "size-3 rounded-[3px]", glyph: "" },
+} as const;
+
+/** The first letter as a reader sees it, so an accent or an emoji stays whole. */
+const initialOf = (name: string) => ([...new Intl.Segmenter().segment(name.trim())][0]?.segment ?? "").toUpperCase();
+
+/** A skill's tile: its colours, with its icon or first letter. The smallest is colour alone. */
+function SkillTile({ skill, size = "md" }: { skill: AgentSkill; size?: keyof typeof TILE }) {
+  const Glyph = skill.icon;
+  const t = TILE[size];
+  return (
+    <span
+      aria-hidden
+      className={cn("flex shrink-0 items-center justify-center font-semibold text-2xs text-primary-foreground leading-none", t.box)}
+      style={{ background: auraGradient(skill.tone ?? auraFor(skill.id)) }}
+    >
+      {size === "xs" ? null : Glyph ? <Glyph className={t.glyph} variant="fill" /> : initialOf(skill.name)}
+    </span>
+  );
+}
 
 function Option({ active, id, onChoose, onHover, children }: { active: boolean; id: string; onChoose: () => void; onHover: () => void; children: React.ReactNode }) {
   return (

@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { BotIcon, SparklesIcon } from "@/components/base/icons";
+import { AgentMark } from "@/components/base/agent-mark";
+import { SparklesIcon } from "@/components/base/icons";
 import { ModelPicker } from "@/components/base/model-picker";
 import { type AgentComposerMessage, AgentComposer } from "@/components/blocks/agent-composer";
 import type { PreviewProps } from "@/catalog/types";
@@ -72,7 +73,7 @@ export default function AgentComposerPreview({ data }: PreviewProps) {
         )}
         {sent && (
           <p className={cn("flex min-h-6 gap-2 text-pretty", run.stop === "stopped" && "text-muted-foreground")}>
-            <BotIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <AgentMark aura="dusk" className="mt-0.5" size="sm" state={busy ? "working" : "idle"} />
             <span>
               {reply?.text}
               {run.stop === "stopped" && <span className="text-muted-foreground text-xs"> Stopped</span>}
@@ -81,6 +82,7 @@ export default function AgentComposerPreview({ data }: PreviewProps) {
         )}
       </div>
       <AgentComposer
+        aura="dusk"
         busy={busy}
         example={agentExample}
         key={data}

@@ -8,9 +8,10 @@ import { ContentSwap } from "@/components/base/content-swap";
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/base/empty";
 import { FilterChips } from "@/components/base/filter-chips";
 import { Highlight } from "@/components/base/highlight";
-import { BanIcon, MessageSquareIcon, PinIcon, PlusIcon, SearchIcon, SearchXIcon, XIcon } from "@/components/base/icons";
+import { BanIcon, EllipsisIcon, ExternalLinkIcon, MessageSquareIcon, PencilIcon, PinIcon, PlusIcon, SearchIcon, SearchXIcon, Trash2Icon, XIcon } from "@/components/base/icons";
 import { Input, InputClear, InputGroup } from "@/components/base/input";
 import { Kbd } from "@/components/base/kbd";
+import { Menu, MenuContent, MenuContextTrigger, MenuItem, MenuSeparator, MenuTrigger } from "@/components/base/menu";
 import { useNow } from "@/hooks/use-now";
 import { cutMask } from "@/lib/caesura";
 import { duration, ease } from "@/lib/motion";
@@ -39,6 +40,10 @@ export interface AgentChatsProps {
   now?: string;
   onOpen: (id: string) => void;
   onNew: () => void;
+  onRename: (id: string, title: string) => void;
+  /** Fires once the undo window has passed. */
+  onDelete: (id: string) => void;
+  onPin?: (id: string, pinned: boolean) => void;
   className?: string;
 }
 
@@ -61,6 +66,7 @@ const STATUS_LABEL: Record<AgentChatStatus, string> = { done: "Done", stopped: "
 const DAY = 86_400_000;
 /** The cut, as a vertical stroke: two short strokes with the gap between. */
 const CUT = cutMask("50%", { vertical: true });
+const UNDO_MS = 6000;
 
 // UTC throughout, like the rest of the library, so server and browser agree.
 const timeFmt = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
@@ -93,16 +99,18 @@ const matches = (c: AgentChatSummary, q: string) => !q || c.title.toLowerCase().
  * Every agent chat in a workspace. Search titles and last lines, narrow by
  * agent or by status, and walk the list with J and K. Chats group by day
  * under a Pinned group; a chat that needs you holds a still ‖, one that's
- * working breathes. Enter opens the chat.
+ * working breathes. Open, pin, rename in place or delete with undo, from
+ * the row's menu or its keys.
  */
-export function AgentChats({ chats, agents, now: nowProp, onOpen, onNew, className }: AgentChatsProps) {
+export function AgentChats({ chats, agents, now: nowProp, onOpen, onNew, onRename, onDelete, onPin, className }: AgentChatsProps) {
   const reduce = useReducedMotion();
   const id = React.useId();
   const root = React.useRef<HTMLDivElement>(null);
   const search = React.useRef<HTMLInputElement>(null);
   const clock = useNow();
 
-  // Compared by content, so a host that passes a fresh array each render keeps the list.
+  // The host's list, with this screen's own pins, renames and deletes on top.
+  // Compared by content, so a host that passes a fresh array each render keeps them.
   const sig = React.useMemo(() => JSON.stringify(chats), [chats]);
   const [items, setItems] = React.useState(chats);
   const [source, setSource] = React.useState(sig);
@@ -110,10 +118,32 @@ export function AgentChats({ chats, agents, now: nowProp, onOpen, onNew, classNa
   const [agent, setAgent] = React.useState<string | null>(null);
   const [status, setStatus] = React.useState<Filter | null>(null);
   const [focusId, setFocusId] = React.useState<string | null>(null);
+  const [renaming, setRenaming] = React.useState<string | null>(null);
+  const [draft, setDraft] = React.useState("");
+  const [undo, setUndo] = React.useState<{ chat: AgentChatSummary; at: number } | null>(null);
+  const undoTimer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+  const pending = React.useRef<AgentChatSummary | null>(null);
+  const cancelledRef = React.useRef(false);
+  const focusRef = React.useRef<string | null>(null);
   if (sig !== source) {
     setSource(sig);
-    setItems(chats);
+    // A chat still waiting on its undo stays gone.
+    setItems(chats.filter((c) => c.id !== undo?.chat.id));
   }
+
+  // Timers fire after render, so they reach the host through the latest callback.
+  const latest = React.useRef({ onDelete });
+  React.useEffect(() => {
+    latest.current = { onDelete };
+  });
+  // A delete still waiting on its undo goes through if the screen closes.
+  React.useEffect(
+    () => () => {
+      clearTimeout(undoTimer.current);
+      if (pending.current) latest.current.onDelete(pending.current.id);
+    },
+    [],
+  );
 
   const now = nowProp ? Date.parse(nowProp) : (clock?.getTime() ?? Math.max(0, ...items.map((c) => Date.parse(c.updatedAt))));
   const q = query.trim().toLowerCase();
@@ -128,6 +158,7 @@ export function AgentChats({ chats, agents, now: nowProp, onOpen, onNew, classNa
   const rowEl = (chatId: string) => root.current?.querySelector<HTMLElement>(`[data-chat="${CSS.escape(chatId)}"]`) ?? null;
   const focusRow = (chatId: string | undefined) => {
     if (!chatId) return;
+    focusRef.current = chatId;
     setFocusId(chatId);
     requestAnimationFrame(() => rowEl(chatId)?.focus());
   };
@@ -139,8 +170,65 @@ export function AgentChats({ chats, agents, now: nowProp, onOpen, onNew, classNa
   };
 
   const open = (c: AgentChatSummary) => {
+    focusRef.current = c.id;
     setFocusId(c.id);
     onOpen(c.id);
+  };
+  const pin = (c: AgentChatSummary) => {
+    const pinned = !c.pinned;
+    setItems((all) => all.map((x) => (x.id === c.id ? { ...x, pinned } : x)));
+    onPin?.(c.id, pinned);
+    focusRow(c.id);
+  };
+  const startRename = (c: AgentChatSummary) => {
+    cancelledRef.current = false;
+    focusRef.current = c.id;
+    setFocusId(c.id);
+    setDraft(c.title);
+    setRenaming(c.id);
+  };
+  /** `refocus` is false when focus already went elsewhere, like a click on another row. */
+  const endRename = (save: boolean, refocus = true) => {
+    const c = items.find((x) => x.id === renaming);
+    setRenaming(null);
+    if (!c) return;
+    const title = draft.trim();
+    if (save && title && title !== c.title) {
+      setItems((all) => all.map((x) => (x.id === c.id ? { ...x, title } : x)));
+      onRename(c.id, title);
+    }
+    if (refocus) focusRow(c.id);
+  };
+  const commitPending = () => {
+    clearTimeout(undoTimer.current);
+    if (pending.current) onDelete(pending.current.id);
+    pending.current = null;
+  };
+  const remove = (c: AgentChatSummary) => {
+    // One undo at a time: a second delete makes the first final.
+    commitPending();
+    const at = order.indexOf(c);
+    const next = order[at + 1] ?? order[at - 1];
+    setItems((all) => all.filter((x) => x.id !== c.id));
+    pending.current = c;
+    setUndo({ at: items.indexOf(c), chat: c });
+    undoTimer.current = setTimeout(() => {
+      if (pending.current) latest.current.onDelete(pending.current.id);
+      pending.current = null;
+      setUndo(null);
+    }, UNDO_MS);
+    focusRef.current = next?.id ?? null;
+    if (next) focusRow(next.id);
+    else requestAnimationFrame(() => root.current?.focus({ preventScroll: true }));
+  };
+  const restore = () => {
+    if (!undo) return;
+    clearTimeout(undoTimer.current);
+    pending.current = null;
+    const { chat, at } = undo;
+    setItems((all) => [...all.slice(0, at), chat, ...all.slice(at)]);
+    setUndo(null);
+    focusRow(chat.id);
   };
   const clearFilters = () => {
     setQuery("");
@@ -151,6 +239,11 @@ export function AgentChats({ chats, agents, now: nowProp, onOpen, onNew, classNa
   const onKeyDown = (e: React.KeyboardEvent) => {
     // Keys from a menu's portal bubble here too; they are the menu's.
     if (!(e.target instanceof Node) || !root.current?.contains(e.target) || e.defaultPrevented) return;
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && undo && !typing(e.target)) {
+      e.preventDefault();
+      restore();
+      return;
+    }
     if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
     const k = e.key;
     if (k === "/") {
@@ -168,9 +261,20 @@ export function AgentChats({ chats, agents, now: nowProp, onOpen, onNew, classNa
     } else if (k === "Escape" && filtered) {
       e.preventDefault();
       clearFilters();
-    } else if (k === "Enter" && focused && e.target === root.current) {
-      e.preventDefault();
-      open(focused);
+    } else if (focused && !renaming && (e.target === root.current || (e.target instanceof Element && !!e.target.closest("[data-row]")))) {
+      if (k === "Enter" && e.target === root.current) {
+        e.preventDefault();
+        open(focused);
+      } else if (k === "p") {
+        e.preventDefault();
+        pin(focused);
+      } else if (k === "r") {
+        e.preventDefault();
+        startRename(focused);
+      } else if (k === "Backspace" || k === "Delete") {
+        e.preventDefault();
+        remove(focused);
+      }
     }
   };
 
@@ -265,14 +369,26 @@ export function AgentChats({ chats, agents, now: nowProp, onOpen, onNew, classNa
                       <Row
                         agent={names.get(c.agent)}
                         chat={c}
+                        draft={draft}
                         focused={focused?.id === c.id}
                         key={c.id}
-                        onFocus={() => setFocusId(c.id)}
+                        onDelete={() => remove(c)}
+                        onDraft={setDraft}
+                        onEndRename={endRename}
+                        onFocus={() => {
+                          focusRef.current = c.id;
+                          setFocusId(c.id);
+                        }}
                         onOpen={() => open(c)}
+                        onPin={() => pin(c)}
+                        onRename={() => startRename(c)}
                         query={query}
                         reduce={!!reduce}
                         still={!!q}
+                        renaming={renaming === c.id}
+                        restoreFocus={() => (focusRef.current ? rowEl(focusRef.current) : null) ?? rowEl(c.id) ?? root.current}
                         showWhen={g.id === "yesterday" ? timeFmt.format(new Date(c.updatedAt)) : when(c.updatedAt, now)}
+                        cancelledRef={cancelledRef}
                       />
                     ))}
                   </AnimatePresence>
@@ -283,6 +399,37 @@ export function AgentChats({ chats, agents, now: nowProp, onOpen, onNew, classNa
         )}
       </ContentSwap>
 
+      <AnimatePresence>
+        {undo && (
+          <motion.div
+            animate={{ opacity: 1, y: 0 }}
+            className="absolute bottom-3 left-1/2 z-20 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-3 rounded-lg border bg-popover py-1.5 pr-1.5 pl-3 text-sm shadow-md"
+            exit={{ opacity: 0, transition: { duration: duration.fast }, y: reduce ? 0 : 6 }}
+            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6 }}
+            key={undo.chat.id}
+            role="status"
+            transition={{ duration: duration.base, ease: ease.out }}
+          >
+            <span className="min-w-0 truncate">
+              Deleted <span className="text-muted-foreground">{undo.chat.title || "Untitled"}</span>
+            </span>
+            <Button aria-keyshortcuts="Meta+Z Control+Z" onClick={restore} size="xs" variant="ghost">
+              Undo
+            </Button>
+            <button
+              aria-label="Dismiss"
+              className="focus-ring relative flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
+              onClick={() => {
+                commitPending();
+                setUndo(null);
+              }}
+              type="button"
+            >
+              <XIcon className="size-3" variant="stroke" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -294,64 +441,142 @@ interface RowProps {
   showWhen: string;
   query: string;
   focused: boolean;
+  renaming: boolean;
+  draft: string;
   reduce: boolean;
   /** Rows appear and move without animating, as while typing a search. */
   still: boolean;
+  cancelledRef: React.RefObject<boolean>;
+  restoreFocus: () => HTMLElement | null;
   onFocus: () => void;
   onOpen: () => void;
+  onPin: () => void;
+  onRename: () => void;
+  onDelete: () => void;
+  onDraft: (title: string) => void;
+  onEndRename: (save: boolean, refocus?: boolean) => void;
 }
 
-/** One chat: a button that opens it. */
-function Row({ chat: c, agent, showWhen, query, focused, reduce, still, onFocus, onOpen }: RowProps) {
+/** One chat: a button that opens it, its menu on the ellipsis or a right click, and the title field while renaming. */
+function Row({ chat: c, agent, showWhen, query, focused, renaming, draft, reduce, still, cancelledRef, restoreFocus, onFocus, onOpen, onPin, onRename, onDelete, onDraft, onEndRename }: RowProps) {
   const waiting = c.status === "waiting";
   const title = c.title || "Untitled";
-  return (
-    <motion.li
-      animate={{ opacity: 1, y: 0 }}
-      className="relative scroll-my-10"
-      initial={still ? false : reduce ? { opacity: 0 } : { opacity: 0, y: -4 }}
-      layout={still || reduce ? false : "position"}
-      transition={{ duration: duration.base, ease: ease.out }}
-    >
-      {/* Where you are: the row lifts and a cut stroke marks it. Keys move it many times a minute, so it moves without animating. */}
-      <span aria-hidden className={cn("pointer-events-none absolute inset-0 rounded-lg bg-accent/60", focused ? "opacity-100" : "opacity-0")}>
-        <span className="absolute inset-y-2.5 left-1 w-0.5 rounded-full bg-foreground/60" style={{ maskImage: CUT }} />
+  const cells = (
+    <>
+      <span className="row-span-2 flex h-5 items-center justify-center self-start md:row-span-1 md:self-center">
+        <StatusMark status={c.status} />
       </span>
-      <button
-        aria-keyshortcuts="Enter"
-        className={cn(
-          "relative grid w-full grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-lg py-2 pr-3 pl-3 text-left outline-none transition-colors duration-(--duration-fast) md:h-10 md:grid-cols-[1rem_minmax(0,16rem)_minmax(0,1fr)_minmax(0,7rem)_5.5rem] md:py-0",
-          !focused && "hover:bg-accent/30",
-        )}
-        data-chat={c.id}
-        onClick={onOpen}
-        onFocus={onFocus}
-        tabIndex={focused ? 0 : -1}
-        type="button"
-      >
-        <span className="row-span-2 flex h-5 items-center justify-center self-start md:row-span-1 md:self-center">
-          <StatusMark status={c.status} />
-        </span>
-        <span className={cn("col-start-2 row-start-1 min-w-0 truncate text-sm", waiting ? "font-medium text-foreground" : "text-foreground", !c.title && "text-muted-foreground")} title={title}>
+      <span className={cn("col-start-2 row-start-1 min-w-0 text-sm", !renaming && "truncate", waiting ? "font-medium text-foreground" : "text-foreground", !c.title && "text-muted-foreground")} title={renaming ? undefined : title}>
+        {renaming ? (
+          <Input
+            aria-label="Chat title"
+            // oxlint-disable-next-line jsx-a11y/no-autofocus -- renaming starts from a key or the menu, so the field takes focus
+            autoFocus
+            className="-my-0.5 -ml-1.5 w-[calc(100%+0.375rem)] px-1.5"
+            data-rename={c.id}
+            onBlur={() => {
+              if (!cancelledRef.current) onEndRename(true, false);
+            }}
+            onChange={(e) => onDraft(e.target.value)}
+            onFocus={(e) => e.currentTarget.select()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                cancelledRef.current = true;
+                onEndRename(true);
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                cancelledRef.current = true;
+                onEndRename(false);
+              }
+              e.stopPropagation();
+            }}
+            size="sm"
+            value={draft}
+          />
+        ) : (
           <Highlight query={query} text={title} />
+        )}
+      </span>
+      <span className="col-span-2 col-start-2 row-start-2 min-w-0 truncate text-muted-foreground text-xs md:col-span-1 md:col-start-3 md:row-start-1 md:text-sm" title={c.preview}>
+        {agent && (
+          <span className="md:hidden">
+            {agent}
+            {c.preview && " · "}
+          </span>
+        )}
+        <Highlight query={query} text={c.preview} />
+      </span>
+      <span className="hidden min-w-0 truncate text-muted-foreground text-xs md:col-start-4 md:row-start-1 md:block" title={agent}>
+        {agent}
+      </span>
+      <time className="col-start-3 row-start-1 text-right font-mono text-2xs text-muted-foreground tabular-nums md:col-start-5 md:text-xs" dateTime={c.updatedAt} title={fullFmt.format(new Date(c.updatedAt))}>
+        {showWhen}
+      </time>
+    </>
+  );
+  const grid = "relative grid w-full grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-lg py-2 pr-10 pl-3 text-left md:h-10 md:grid-cols-[1rem_minmax(0,16rem)_minmax(0,1fr)_minmax(0,7rem)_5.5rem] md:py-0";
+  return (
+    <Menu>
+      <MenuContextTrigger
+        render={
+          <motion.li
+            animate={{ opacity: 1, y: 0 }}
+            className="group/row relative scroll-my-10"
+            data-row={c.id}
+            initial={still ? false : reduce ? { opacity: 0 } : { opacity: 0, y: -4 }}
+            layout={still || reduce ? false : "position"}
+            transition={{ duration: duration.base, ease: ease.out }}
+          />
+        }
+      >
+        {/* Where you are: the row lifts and a cut stroke marks it. Keys move it many times a minute, so it moves without animating. */}
+        <span aria-hidden className={cn("pointer-events-none absolute inset-0 rounded-lg bg-accent/60", focused ? "opacity-100" : "opacity-0")}>
+          <span className="absolute inset-y-2.5 left-1 w-0.5 rounded-full bg-foreground/60" style={{ maskImage: CUT }} />
         </span>
-        <span className="col-span-2 col-start-2 row-start-2 min-w-0 truncate text-muted-foreground text-xs md:col-span-1 md:col-start-3 md:row-start-1 md:text-sm" title={c.preview}>
-          {agent && (
-            <span className="md:hidden">
-              {agent}
-              {c.preview && " · "}
-            </span>
+        {renaming ? (
+          <div className={grid}>{cells}</div>
+        ) : (
+          <button
+            className={cn(grid, "outline-none transition-colors duration-(--duration-fast)", !focused && "hover:bg-accent/30")}
+            aria-keyshortcuts="Enter P R Delete"
+            data-chat={c.id}
+            onClick={onOpen}
+            onFocus={onFocus}
+            tabIndex={focused ? 0 : -1}
+            type="button"
+          >
+            {cells}
+          </button>
+        )}
+        <MenuTrigger
+          aria-label={`Actions for ${title}`}
+          className={cn(
+            "focus-ring absolute top-1/2 right-2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-[opacity,color,background-color] duration-(--duration-fast) hover:bg-accent hover:text-foreground data-open:bg-accent data-open:opacity-100 pointer-coarse:opacity-100",
+            focused || renaming ? "opacity-100" : "opacity-0 group-hover/row:opacity-100",
+            renaming && "pointer-events-none opacity-0",
           )}
-          <Highlight query={query} text={c.preview} />
-        </span>
-        <span className="hidden min-w-0 truncate text-muted-foreground text-xs md:col-start-4 md:row-start-1 md:block" title={agent}>
-          {agent}
-        </span>
-        <time className="col-start-3 row-start-1 text-right font-mono text-2xs text-muted-foreground tabular-nums md:col-start-5 md:text-xs" dateTime={c.updatedAt} title={fullFmt.format(new Date(c.updatedAt))}>
-          {showWhen}
-        </time>
-      </button>
-    </motion.li>
+          tabIndex={focused && !renaming ? 0 : -1}
+        >
+          <EllipsisIcon className="size-4" variant="stroke" />
+        </MenuTrigger>
+      </MenuContextTrigger>
+      <MenuContent align="end" className="w-48" finalFocus={() => document.querySelector<HTMLElement>(`[data-rename="${CSS.escape(c.id)}"]`) ?? restoreFocus()}>
+        <MenuItem onSelect={onOpen} shortcut="↵">
+          <ExternalLinkIcon /> Open
+        </MenuItem>
+        <MenuItem onSelect={onPin} shortcut="P">
+          <PinIcon /> {c.pinned ? "Unpin" : "Pin"}
+        </MenuItem>
+        <MenuItem onSelect={onRename} shortcut="R">
+          <PencilIcon /> Rename
+        </MenuItem>
+        <MenuSeparator />
+        <MenuItem destructive onSelect={onDelete} shortcut="⌫">
+          <Trash2Icon /> Delete
+        </MenuItem>
+      </MenuContent>
+    </Menu>
   );
 }
 

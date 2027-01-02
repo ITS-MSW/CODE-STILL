@@ -2,6 +2,7 @@
 
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import * as React from "react";
+import { useNow } from "@/hooks/use-now";
 import { BreathingMark } from "@/components/base/breathing-mark";
 import { Button } from "@/components/base/button";
 import { ContentSwap } from "@/components/base/content-swap";
@@ -152,8 +153,9 @@ export function AgentHome({
   const uid = React.useId();
   const root = React.useRef<HTMLDivElement>(null);
   const input = React.useRef<HTMLTextAreaElement>(null);
-  const [mounted] = React.useState(() => new Date());
-  const at = now ?? mounted;
+  // Read in the browser only, so the server render and the first paint agree.
+  const clock = useNow();
+  const at = now ?? clock;
   const firstOn = agents.find(isOn)?.id ?? "";
   const [wanted, setWanted] = useControllableState({ defaultValue: defaultAgent ?? firstOn, onChange: onAgentChange, value: agentProp });
   // A pick that points at an off or missing agent falls back to the first one on.
@@ -225,7 +227,7 @@ export function AgentHome({
       <motion.div className="scrollbar-none flex-1 overflow-y-auto" layoutScroll>
         <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col gap-6 px-4 pt-14 sm:pt-20 sm:pb-12">
           <h1 className="text-balance text-center font-semibold text-xl tracking-tight">
-            {greeting(at)}, {firstName(you)}
+            {at ? `${greeting(at)}, ${firstName(you)}` : "\u00a0"}
           </h1>
 
           <div className="sm:-mb-3">

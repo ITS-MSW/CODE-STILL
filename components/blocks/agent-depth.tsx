@@ -116,13 +116,14 @@ export function AgentDepthButton({ depth, locked = false, onLock, max = "max", c
 export function DepthStrokes({ depth, className }: { depth: DepthId; className?: string }) {
   const reduce = useReducedMotion();
   const at = depthIndex(depth);
-  const gap = 1 + at * 1.5;
+  // Always two strokes apart, even at Quick; Max parts them to the edges.
+  const gap = 1.75 + at * 1.25;
   return (
     <span aria-hidden className={cn("relative inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center", className)}>
       {[-1, 1].map((side) => (
         <motion.span
           animate={{ height: `${60 + at * 12}%`, x: side * gap }}
-          className="absolute w-[3px] rounded-full transition-[background-color] duration-(--duration-base)"
+          className="absolute w-[2.5px] rounded-full transition-[background-color] duration-(--duration-base)"
           initial={false}
           key={side}
           style={{ backgroundColor: depthTone(depth) }}

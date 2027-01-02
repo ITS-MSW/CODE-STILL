@@ -186,7 +186,7 @@ export function ModelPicker({
               }}
             >
               <span className="text-muted-foreground">Effort</span>
-              <EffortDial focusable={false} levels={efforts} onValueChange={setLevel} value={level} />
+              <EffortDial focusable={false} levels={efforts} onValueChange={setLevel} size="lg" value={level} />
               <span aria-live="polite" className="sr-only">
                 {levelLabel}
               </span>

@@ -18,6 +18,7 @@ export const effortTone = (i: number, n: number) => (n <= 1 ? 2 : Math.round((i 
 const heightOf = (i: number, n: number) => `${(n <= 1 ? 1 : 0.3 + (0.7 * i) / (n - 1)) * 100}%`;
 
 const SIZE = {
+  lg: { bar: "w-2.5", bars: "h-8 gap-1.5", root: "h-12 gap-3 px-2" },
   md: { bar: "w-1", bars: "h-5 gap-[3px]", root: "h-8 gap-2 px-1.5" },
   sm: { bar: "w-[3px]", bars: "h-3.5 gap-[2px]", root: "h-6 gap-1.5 px-1" },
 } as const;
@@ -62,7 +63,7 @@ export interface EffortDialProps {
   value?: string;
   defaultValue?: string;
   onValueChange?: (id: string) => void;
-  size?: "sm" | "md";
+  size?: "sm" | "md" | "lg";
   /** Names it for screen readers. */
   label?: string;
   /**
@@ -187,7 +188,7 @@ export function EffortDial({ levels, value, defaultValue, onValueChange, size = 
           <motion.span
             animate={{ scaleX: (at + 1) / n }}
             aria-hidden
-            className="pointer-events-none absolute inset-x-0 -bottom-1 h-2.5 origin-left rounded-full rtl:origin-right opacity-45 blur-[6px] dark:opacity-60"
+            className={cn("pointer-events-none absolute inset-x-0 origin-left rounded-full rtl:origin-right opacity-45 dark:opacity-60", size === "lg" ? "-bottom-1.5 h-4 blur-[10px]" : "-bottom-1 h-2.5 blur-[6px]")}
             initial={false}
             style={{ background: `linear-gradient(to right, ${glowFrom}, ${glowTo})` }}
             transition={settles ? caesura.settle : { duration: 0 }}
@@ -213,7 +214,8 @@ export function EffortDial({ levels, value, defaultValue, onValueChange, size = 
               <motion.span
                 animate={{ scaleY: lit || hinted ? 1 : 0.84 }}
                 className={cn(
-                  "relative origin-bottom overflow-hidden rounded-[1.5px] transition-[background-color,opacity] duration-(--duration-fast)",
+                  "relative origin-bottom overflow-hidden transition-[background-color,opacity] duration-(--duration-fast)",
+                  size === "lg" ? "rounded-[3px]" : "rounded-[1.5px]",
                   // Keys land at once, colour too.
                   cause === "key" && "transition-none",
                   s.bar,
@@ -238,17 +240,17 @@ export function EffortDial({ levels, value, defaultValue, onValueChange, size = 
           })}
         </span>
       </span>
-      <Word at={shown} levels={levels} muted={shown !== at} rising={shown >= at} still={reduce || wordCause === "key" || wordCause === "drag"} />
+      <Word at={shown} large={size === "lg"} levels={levels} muted={shown !== at} rising={shown >= at} still={reduce || wordCause === "key" || wordCause === "drag"} tone={`var(--effort-${effortTone(shown, n) + 1})`} />
     </div>
   );
 }
 
 /** The level's one word. Every word sits in the same cell, so the width never moves. */
-function Word({ levels, at, muted, rising, still }: { levels: ModelEffort[]; at: number; muted: boolean; rising: boolean; still: boolean }) {
+function Word({ levels, at, muted, rising, still, large, tone }: { levels: ModelEffort[]; at: number; muted: boolean; rising: boolean; still: boolean; /** The big dial's word wears its level's colour. */ large?: boolean; tone?: string }) {
   const word = levels[at];
   const lift = still ? 0 : 5;
   return (
-    <span className="relative grid font-medium text-xs leading-none">
+    <span className={cn("relative grid font-medium leading-none", large ? "text-sm" : "text-xs")}>
       {levels.map((l) => (
         <span aria-hidden className="invisible col-start-1 row-start-1 whitespace-nowrap" key={l.id}>
           {l.label}
@@ -260,6 +262,7 @@ function Word({ levels, at, muted, rising, still }: { levels: ModelEffort[]; at:
             animate={{ opacity: 1, y: 0 }}
             aria-hidden
             className={cn("col-start-1 row-start-1 whitespace-nowrap transition-colors duration-(--duration-fast)", muted ? "text-muted-foreground" : "text-foreground")}
+            style={large && !muted ? { color: tone } : undefined}
             exit={{ opacity: 0, transition: { duration: still ? 0 : duration.instant }, y: rising ? -lift : lift }}
             initial={{ opacity: 0, y: rising ? lift : -lift }}
             key={word.id}

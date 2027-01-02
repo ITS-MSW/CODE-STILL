@@ -32,6 +32,11 @@ export interface AgentMarkProps {
   size?: keyof typeof SIZE;
   /** Shows the soft glow behind it. On by default from `lg` up. */
   glow?: boolean;
+  /**
+   * How deeply it will think, 0 (quick) to 3 (max): the strokes part wider
+   * and their colour warms along the effort ramp. Leave it out for the aura alone.
+   */
+  depth?: number;
   /** Read out, like "Ledger, working". Hidden from screen readers without it. */
   label?: string;
   className?: string;
@@ -44,17 +49,21 @@ export interface AgentMarkProps {
  * on you, the strokes hold open. Pauses off screen; with reduced motion
  * only the glow's opacity moves.
  */
-export function AgentMark({ aura = "violet", state = "idle", size = "md", glow, label, className }: AgentMarkProps) {
+export function AgentMark({ aura = "violet", state = "idle", size = "md", glow, depth, label, className }: AgentMarkProps) {
   const reduce = useReducedMotion();
   const box = React.useRef<HTMLSpanElement>(null);
   const seen = useInView(box);
   const id = React.useId().replace(/:/g, "");
   const showGlow = glow ?? (size === "lg" || size === "xl");
   const loop = { duration: BREATH[state], ease: ease.inOut, repeat: Infinity };
-  const open = state === "waiting" ? 1.6 : 0;
+  const level = depth === undefined ? undefined : Math.max(0, Math.min(3, Math.round(depth)));
+  // Depth parts the strokes a little more at each step; waiting holds them open.
+  const open = (state === "waiting" ? 1.6 : 0) + (level ?? 0) * 1.5;
+  const from = level === undefined ? `var(--aura-${aura}-from)` : `var(--effort-${level + 1})`;
+  const to = level === undefined ? `var(--aura-${aura}-to)` : `var(--effort-${Math.min(4, level + 2)})`;
   const drift = state === "working" && seen && !reduce;
   const stroke = (side: -1 | 1) =>
-    drift ? { animate: { x: [0, side * 1.4, 0] }, transition: loop } : { animate: { x: side * open }, transition: reduce ? { duration: 0 } : caesura.settle };
+    drift ? { animate: { x: [side * open, side * (open + 1.4), side * open] }, transition: loop } : { animate: { x: side * open }, transition: reduce ? { duration: 0 } : caesura.settle };
 
   return (
     <span
@@ -68,15 +77,15 @@ export function AgentMark({ aura = "violet", state = "idle", size = "md", glow, 
         <motion.span
           animate={seen ? { opacity: [0.35, 0.6, 0.35], scale: reduce ? 1 : [0.92, 1.04, 0.92] } : { opacity: 0.4 }}
           className="pointer-events-none absolute inset-[-35%] rounded-full blur-2xl"
-          style={{ background: auraGradient(aura) }}
+          style={{ background: `linear-gradient(135deg, ${from}, ${to})`, transition: "background var(--duration-slow) var(--ease-out)" }}
           transition={seen ? loop : { duration: 0 }}
         />
       )}
       <svg aria-hidden className="relative size-full overflow-visible" fill="none" viewBox="0 0 24 24">
         <defs>
           <linearGradient id={`aura-${id}`} x1="0" x2="1" y1="0" y2="1">
-            <stop offset="0" style={{ stopColor: `var(--aura-${aura}-from)` }} />
-            <stop offset="1" style={{ stopColor: `var(--aura-${aura}-to)` }} />
+            <stop offset="0" style={{ stopColor: from, transition: "stop-color var(--duration-slow) var(--ease-out)" }} />
+            <stop offset="1" style={{ stopColor: to, transition: "stop-color var(--duration-slow) var(--ease-out)" }} />
           </linearGradient>
         </defs>
         <motion.rect fill={`url(#aura-${id})`} height="16" initial={false} rx="2.25" width="4.5" x="6.5" y="4" {...stroke(-1)} />

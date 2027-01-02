@@ -1,0 +1,368 @@
+"use client";
+
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import * as React from "react";
+import { BreathingMark } from "@/components/base/breathing-mark";
+import { Button } from "@/components/base/button";
+import { ContentSwap } from "@/components/base/content-swap";
+import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/base/empty";
+import { FilterChips } from "@/components/base/filter-chips";
+import { Highlight } from "@/components/base/highlight";
+import { BanIcon, MessageSquareIcon, PinIcon, PlusIcon, SearchIcon, SearchXIcon, XIcon } from "@/components/base/icons";
+import { Input, InputClear, InputGroup } from "@/components/base/input";
+import { Kbd } from "@/components/base/kbd";
+import { useNow } from "@/hooks/use-now";
+import { cutMask } from "@/lib/caesura";
+import { duration, ease } from "@/lib/motion";
+import { cn } from "@/lib/utils";
+
+export type AgentChatStatus = "done" | "waiting" | "stopped" | "working";
+
+export interface AgentChatSummary {
+  id: string;
+  title: string;
+  /** The agent's id, one of `agents`. */
+  agent: string;
+  /** The chat's last line. */
+  preview: string;
+  /** When the chat last moved, ISO 8601. */
+  updatedAt: string;
+  /** `waiting` is waiting on you; `working` is running now. */
+  status: AgentChatStatus;
+  pinned?: boolean;
+}
+
+export interface AgentChatsProps {
+  chats: AgentChatSummary[];
+  agents: { id: string; name: string }[];
+  /** What "today" is, ISO 8601. Leave out for the real clock. */
+  now?: string;
+  onOpen: (id: string) => void;
+  onNew: () => void;
+  className?: string;
+}
+
+type Filter = "waiting" | "done" | "stopped";
+type GroupId = "pinned" | "today" | "yesterday" | "week" | "earlier";
+
+const GROUPS: { id: GroupId; label: string }[] = [
+  { id: "pinned", label: "Pinned" },
+  { id: "today", label: "Today" },
+  { id: "yesterday", label: "Yesterday" },
+  { id: "week", label: "This week" },
+  { id: "earlier", label: "Earlier" },
+];
+const FILTERS: { value: Filter; label: string }[] = [
+  { label: "Needs you", value: "waiting" },
+  { label: "Done", value: "done" },
+  { label: "Stopped", value: "stopped" },
+];
+const STATUS_LABEL: Record<AgentChatStatus, string> = { done: "Done", stopped: "Stopped", waiting: "Needs you", working: "Working" };
+const DAY = 86_400_000;
+/** The cut, as a vertical stroke: two short strokes with the gap between. */
+const CUT = cutMask("50%", { vertical: true });
+
+// UTC throughout, like the rest of the library, so server and browser agree.
+const timeFmt = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+const weekdayFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short" });
+const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const yearFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC", year: "numeric" });
+const fullFmt = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
+
+const dayOf = (ms: number) => Math.floor(ms / DAY);
+const ago = (iso: string, now: number) => Math.max(0, dayOf(now) - dayOf(Date.parse(iso)));
+const groupOf = (c: AgentChatSummary, now: number): GroupId => {
+  if (c.pinned) return "pinned";
+  const d = ago(c.updatedAt, now);
+  return d === 0 ? "today" : d === 1 ? "yesterday" : d < 7 ? "week" : "earlier";
+};
+/** Short enough for a column: the time today and yesterday, the weekday this week, the date before. */
+function when(iso: string, now: number) {
+  const at = new Date(iso);
+  const d = ago(iso, now);
+  if (d === 0) return timeFmt.format(at);
+  if (d === 1) return "Yesterday";
+  if (d < 7) return weekdayFmt.format(at);
+  return new Date(now).getUTCFullYear() === at.getUTCFullYear() ? dateFmt.format(at) : yearFmt.format(at);
+}
+const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+const newestFirst = (a: AgentChatSummary, b: AgentChatSummary) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
+const matches = (c: AgentChatSummary, q: string) => !q || c.title.toLowerCase().includes(q) || c.preview.toLowerCase().includes(q);
+
+/**
+ * Every agent chat in a workspace. Search titles and last lines, narrow by
+ * agent or by status, and walk the list with J and K. Chats group by day
+ * under a Pinned group; a chat that needs you holds a still ‖, one that's
+ * working breathes. Enter opens the chat.
+ */
+export function AgentChats({ chats, agents, now: nowProp, onOpen, onNew, className }: AgentChatsProps) {
+  const reduce = useReducedMotion();
+  const id = React.useId();
+  const root = React.useRef<HTMLDivElement>(null);
+  const search = React.useRef<HTMLInputElement>(null);
+  const clock = useNow();
+
+  // Compared by content, so a host that passes a fresh array each render keeps the list.
+  const sig = React.useMemo(() => JSON.stringify(chats), [chats]);
+  const [items, setItems] = React.useState(chats);
+  const [source, setSource] = React.useState(sig);
+  const [query, setQuery] = React.useState("");
+  const [agent, setAgent] = React.useState<string | null>(null);
+  const [status, setStatus] = React.useState<Filter | null>(null);
+  const [focusId, setFocusId] = React.useState<string | null>(null);
+  if (sig !== source) {
+    setSource(sig);
+    setItems(chats);
+  }
+
+  const now = nowProp ? Date.parse(nowProp) : (clock?.getTime() ?? Math.max(0, ...items.map((c) => Date.parse(c.updatedAt))));
+  const q = query.trim().toLowerCase();
+  const names = React.useMemo(() => new Map(agents.map((a) => [a.id, a.name])), [agents]);
+  const searched = items.filter((c) => matches(c, q));
+  const shown = searched.filter((c) => (!agent || c.agent === agent) && (!status || c.status === status));
+  const groups = GROUPS.map((g) => ({ ...g, rows: shown.filter((c) => groupOf(c, now) === g.id).toSorted(newestFirst) })).filter((g) => g.rows.length > 0);
+  const order = groups.flatMap((g) => g.rows);
+  const focused = order.find((c) => c.id === focusId) ?? order[0];
+  const filtered = !!q || !!agent || !!status;
+
+  const rowEl = (chatId: string) => root.current?.querySelector<HTMLElement>(`[data-chat="${CSS.escape(chatId)}"]`) ?? null;
+  const focusRow = (chatId: string | undefined) => {
+    if (!chatId) return;
+    setFocusId(chatId);
+    requestAnimationFrame(() => rowEl(chatId)?.focus());
+  };
+  const move = (by: number) => {
+    if (!order.length) return;
+    const at = focused ? order.indexOf(focused) : -1;
+    const next = order[Math.min(order.length - 1, Math.max(0, at + by))];
+    focusRow(next?.id);
+  };
+
+  const open = (c: AgentChatSummary) => {
+    setFocusId(c.id);
+    onOpen(c.id);
+  };
+  const clearFilters = () => {
+    setQuery("");
+    setAgent(null);
+    setStatus(null);
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    // Keys from a menu's portal bubble here too; they are the menu's.
+    if (!(e.target instanceof Node) || !root.current?.contains(e.target) || e.defaultPrevented) return;
+    if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = e.key;
+    if (k === "/") {
+      e.preventDefault();
+      search.current?.focus();
+    } else if (k === "j" || k === "ArrowDown") {
+      e.preventDefault();
+      move(e.target === root.current && !focusId ? 0 : 1);
+    } else if (k === "k" || k === "ArrowUp") {
+      e.preventDefault();
+      move(-1);
+    } else if (k === "n") {
+      e.preventDefault();
+      onNew();
+    } else if (k === "Escape" && filtered) {
+      e.preventDefault();
+      clearFilters();
+    } else if (k === "Enter" && focused && e.target === root.current) {
+      e.preventDefault();
+      open(focused);
+    }
+  };
+
+  const agentOptions = agents.map((a) => ({ count: searched.filter((c) => c.agent === a.id && (!status || c.status === status)).length, label: a.name, value: a.id }));
+  const statusOptions = FILTERS.map((f) => ({ ...f, count: searched.filter((c) => c.status === f.value && (!agent || c.agent === agent)).length }));
+
+  return (
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- the root only listens for the list's shortcuts
+    <div className={cn("relative flex h-[38rem] flex-col overflow-hidden rounded-2xl border bg-background outline-none", className)} onKeyDown={onKeyDown} ref={root} tabIndex={-1}>
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-3">
+        <h1 className="mr-auto flex items-baseline gap-2 font-semibold tracking-tight">
+          Chats <span className="font-mono font-normal text-muted-foreground text-xs tabular-nums">{items.length}</span>
+        </h1>
+        <InputGroup className="group/search w-56 max-sm:order-last max-sm:w-full">
+          <SearchIcon />
+          <Input
+            aria-keyshortcuts="/"
+            aria-label="Search chats"
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                if (query) setQuery("");
+                else root.current?.focus({ preventScroll: true });
+              } else if (e.key === "ArrowDown") {
+                e.preventDefault();
+                focusRow(order[0]?.id);
+              } else if (e.key === "Enter" && q && order[0]) {
+                // Enter opens the best match, so search, Enter is one motion.
+                e.preventDefault();
+                open(order[0]);
+              }
+            }}
+            placeholder="Search"
+            ref={search}
+            type="search"
+            value={query}
+          />
+          {query ? <InputClear onClick={() => setQuery("")} /> : <Kbd aria-hidden className="group-focus-within/search:opacity-0">/</Kbd>}
+        </InputGroup>
+        <Button aria-keyshortcuts="N" onClick={onNew} size="sm">
+          <PlusIcon className="size-3.5" variant="stroke" /> New chat
+        </Button>
+      </header>
+
+      <div className="scrollbar-none flex items-center gap-2 overflow-x-auto overflow-y-hidden border-b px-4 py-2">
+        <FilterChips aria-label="Agent" all="All" className="shrink-0 flex-nowrap" onValueChange={setAgent} options={agentOptions} value={agent} />
+        <span aria-hidden className="h-4 w-px shrink-0 bg-border" />
+        <FilterChips aria-label="Status" className="shrink-0 flex-nowrap" onValueChange={setStatus} options={statusOptions} value={status} />
+      </div>
+
+      <ContentSwap className="flex min-h-0 flex-1 flex-col" id={`${agent ?? "all"}-${status ?? "any"}-${items.length === 0 ? "none" : order.length === 0 ? "nomatch" : "list"}`}>
+        {items.length === 0 ? (
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <MessageSquareIcon />
+              </EmptyMedia>
+              <EmptyTitle>No chats yet</EmptyTitle>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button onClick={onNew} size="sm" variant="outline">
+                <PlusIcon className="size-3.5" variant="stroke" /> New chat
+              </Button>
+            </EmptyContent>
+          </Empty>
+        ) : order.length === 0 ? (
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <SearchXIcon />
+              </EmptyMedia>
+              <EmptyTitle>No matches</EmptyTitle>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button onClick={clearFilters} size="sm" variant="outline">
+                <XIcon className="size-3.5" variant="stroke" /> Clear filters
+              </Button>
+            </EmptyContent>
+          </Empty>
+        ) : (
+          <motion.div className="min-h-0 flex-1 overflow-y-auto pb-16" layoutScroll>
+            {groups.map((g) => (
+              <section aria-labelledby={`${id}-${g.id}`} key={g.id}>
+                <h2 className="sticky top-0 z-10 flex items-center gap-1.5 bg-background px-5 pt-3 pb-1 text-muted-foreground text-xs" id={`${id}-${g.id}`}>
+                  {g.id === "pinned" && <PinIcon className="size-3" />}
+                  {g.label}
+                </h2>
+                <ul className="flex flex-col px-2">
+                  <AnimatePresence initial={false}>
+                    {g.rows.map((c) => (
+                      <Row
+                        agent={names.get(c.agent)}
+                        chat={c}
+                        focused={focused?.id === c.id}
+                        key={c.id}
+                        onFocus={() => setFocusId(c.id)}
+                        onOpen={() => open(c)}
+                        query={query}
+                        reduce={!!reduce}
+                        still={!!q}
+                        showWhen={g.id === "yesterday" ? timeFmt.format(new Date(c.updatedAt)) : when(c.updatedAt, now)}
+                      />
+                    ))}
+                  </AnimatePresence>
+                </ul>
+              </section>
+            ))}
+          </motion.div>
+        )}
+      </ContentSwap>
+
+    </div>
+  );
+}
+
+interface RowProps {
+  chat: AgentChatSummary;
+  /** Left out when the chat's agent is no longer in the list. */
+  agent?: string;
+  showWhen: string;
+  query: string;
+  focused: boolean;
+  reduce: boolean;
+  /** Rows appear and move without animating, as while typing a search. */
+  still: boolean;
+  onFocus: () => void;
+  onOpen: () => void;
+}
+
+/** One chat: a button that opens it. */
+function Row({ chat: c, agent, showWhen, query, focused, reduce, still, onFocus, onOpen }: RowProps) {
+  const waiting = c.status === "waiting";
+  const title = c.title || "Untitled";
+  return (
+    <motion.li
+      animate={{ opacity: 1, y: 0 }}
+      className="relative scroll-my-10"
+      initial={still ? false : reduce ? { opacity: 0 } : { opacity: 0, y: -4 }}
+      layout={still || reduce ? false : "position"}
+      transition={{ duration: duration.base, ease: ease.out }}
+    >
+      {/* Where you are: the row lifts and a cut stroke marks it. Keys move it many times a minute, so it moves without animating. */}
+      <span aria-hidden className={cn("pointer-events-none absolute inset-0 rounded-lg bg-accent/60", focused ? "opacity-100" : "opacity-0")}>
+        <span className="absolute inset-y-2.5 left-1 w-0.5 rounded-full bg-foreground/60" style={{ maskImage: CUT }} />
+      </span>
+      <button
+        aria-keyshortcuts="Enter"
+        className={cn(
+          "relative grid w-full grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-lg py-2 pr-3 pl-3 text-left outline-none transition-colors duration-(--duration-fast) md:h-10 md:grid-cols-[1rem_minmax(0,16rem)_minmax(0,1fr)_minmax(0,7rem)_5.5rem] md:py-0",
+          !focused && "hover:bg-accent/30",
+        )}
+        data-chat={c.id}
+        onClick={onOpen}
+        onFocus={onFocus}
+        tabIndex={focused ? 0 : -1}
+        type="button"
+      >
+        <span className="row-span-2 flex h-5 items-center justify-center self-start md:row-span-1 md:self-center">
+          <StatusMark status={c.status} />
+        </span>
+        <span className={cn("col-start-2 row-start-1 min-w-0 truncate text-sm", waiting ? "font-medium text-foreground" : "text-foreground", !c.title && "text-muted-foreground")} title={title}>
+          <Highlight query={query} text={title} />
+        </span>
+        <span className="col-span-2 col-start-2 row-start-2 min-w-0 truncate text-muted-foreground text-xs md:col-span-1 md:col-start-3 md:row-start-1 md:text-sm" title={c.preview}>
+          {agent && (
+            <span className="md:hidden">
+              {agent}
+              {c.preview && " · "}
+            </span>
+          )}
+          <Highlight query={query} text={c.preview} />
+        </span>
+        <span className="hidden min-w-0 truncate text-muted-foreground text-xs md:col-start-4 md:row-start-1 md:block" title={agent}>
+          {agent}
+        </span>
+        <time className="col-start-3 row-start-1 text-right font-mono text-2xs text-muted-foreground tabular-nums md:col-start-5 md:text-xs" dateTime={c.updatedAt} title={fullFmt.format(new Date(c.updatedAt))}>
+          {showWhen}
+        </time>
+      </button>
+    </motion.li>
+  );
+}
+
+/** Working breathes; needing you holds the ‖ still, in violet, because it's yours to act on. */
+function StatusMark({ status }: { status: AgentChatStatus }) {
+  return (
+    <>
+      {status === "working" && <BreathingMark className="text-muted-foreground" />}
+      {status === "waiting" && <BreathingMark breathing={false} className="text-primary" />}
+      {status === "stopped" && <BanIcon aria-hidden className="size-3 text-muted-foreground/70" />}
+      <span className="sr-only">{STATUS_LABEL[status]}</span>
+    </>
+  );
+}

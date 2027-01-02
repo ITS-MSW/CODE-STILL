@@ -370,6 +370,24 @@
   --status-pink: oklch(0.63 0.2 350);
   --status-teal: oklch(0.6 0.11 190);
 
+  /* Auras: each agent's own pair of colours, drawn as a soft gradient on its
+     mark and its send button. Violet stays the one accent everywhere else. */
+  --aura-violet-from: var(--brand-violet);
+  --aura-violet-to: oklch(0.7 0.16 305);
+  --aura-dusk-from: oklch(0.55 0.24 300);
+  --aura-dusk-to: oklch(0.68 0.2 350);
+  --aura-tide-from: oklch(0.58 0.15 252);
+  --aura-tide-to: oklch(0.68 0.12 195);
+  --aura-ember-from: oklch(0.66 0.18 45);
+  --aura-ember-to: oklch(0.65 0.2 355);
+  --aura-moss-from: oklch(0.62 0.14 155);
+  --aura-moss-to: oklch(0.66 0.11 200);
+  /* Effort, low to max: calm lavender rising to a warm violet-rose. */
+  --effort-1: oklch(0.78 0.09 300);
+  --effort-2: oklch(0.64 0.19 295);
+  --effort-3: var(--brand-violet);
+  --effort-4: oklch(0.6 0.22 340);
+
   /* The app's navigation sits one step behind the page, so the content reads as its own raised pane. */
   --sidebar: color-mix(in oklab, var(--brand-ink) 6%, var(--paper));
   --sidebar-foreground: var(--subtle-foreground);
@@ -502,6 +520,21 @@
   --status-violet: oklch(0.72 0.17 293);
   --status-pink: oklch(0.72 0.16 350);
   --status-teal: oklch(0.72 0.1 190);
+
+  --aura-violet-from: oklch(0.62 0.23 292);
+  --aura-violet-to: oklch(0.8 0.12 305);
+  --aura-dusk-from: oklch(0.64 0.21 300);
+  --aura-dusk-to: oklch(0.76 0.16 350);
+  --aura-tide-from: oklch(0.68 0.13 252);
+  --aura-tide-to: oklch(0.78 0.1 195);
+  --aura-ember-from: oklch(0.74 0.15 50);
+  --aura-ember-to: oklch(0.74 0.17 355);
+  --aura-moss-from: oklch(0.72 0.13 155);
+  --aura-moss-to: oklch(0.78 0.1 200);
+  --effort-1: oklch(0.74 0.08 300);
+  --effort-2: oklch(0.68 0.16 295);
+  --effort-3: oklch(0.64 0.23 292);
+  --effort-4: oklch(0.7 0.19 340);
 
   /* Elevation. Dark theme lifts with a lighter top edge, since shadows
      barely show on a dark page. */

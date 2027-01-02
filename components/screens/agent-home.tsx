@@ -307,6 +307,7 @@ export function AgentHome({
             {current ? (
               <ContentSwap id={current.id}>
                 <AgentComposer
+                  aura={aura}
                   example={current.example}
                   inputRef={input}
                   label={`Message ${current.name}`}

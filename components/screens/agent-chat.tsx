@@ -516,6 +516,7 @@ export function AgentChat({ agents, history, you, models, efforts = NO_EFFORTS, 
 
         <div className="mx-auto w-full max-w-2xl px-3 pb-3">
           <AgentComposer
+            aura={agent ? (agent.aura ?? auraFor(agent.id)) : undefined}
             busy={working}
             inputRef={input}
             label={`Message ${agent?.name ?? "the agent"}`}

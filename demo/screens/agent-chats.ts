@@ -7,8 +7,9 @@ type AgentChatsData = Pick<AgentChatsProps, "chats" | "agents" | "now">;
 const NOW = "2027-01-02T09:40:00Z";
 
 const agents: AgentChatsData["agents"] = [
-  { id: "ledger", name: "Ledger" },
-  { id: "concierge", name: "Concierge" },
+  { aura: "violet", id: "ledger", name: "Ledger" },
+  { aura: "tide", id: "concierge", name: "Concierge" },
+  { aura: "moss", id: "keeper", name: "Keeper" },
 ];
 
 /** A workspace's agent chats: Ledger chases money, Concierge runs the front desk. */
@@ -55,7 +56,7 @@ const chats: AgentChatSummary[] = [
     updatedAt: "2027-01-01T17:24:00Z",
   },
   {
-    agent: "concierge",
+    agent: "keeper",
     id: "c-guest-wifi",
     preview: "Stopped by you before it messaged 48 members.",
     status: "stopped",
@@ -112,7 +113,7 @@ const chats: AgentChatSummary[] = [
     updatedAt: "2026-12-22T12:30:00Z",
   },
   {
-    agent: "concierge",
+    agent: "keeper",
     id: "c-locker-waitlist",
     preview: "Stopped: the waitlist sheet was locked.",
     status: "stopped",

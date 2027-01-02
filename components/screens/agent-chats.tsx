@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
+import { type Aura, AgentMark, auraFor } from "@/components/base/agent-mark";
 import { BreathingMark } from "@/components/base/breathing-mark";
 import { Button } from "@/components/base/button";
 import { ContentSwap } from "@/components/base/content-swap";
@@ -35,7 +36,8 @@ export interface AgentChatSummary {
 
 export interface AgentChatsProps {
   chats: AgentChatSummary[];
-  agents: { id: string; name: string }[];
+  /** `aura` is the colours its mark wears; it defaults to a steady pick from the id. */
+  agents: { id: string; name: string; aura?: Aura }[];
   /** What "today" is, ISO 8601. Leave out for the real clock. */
   now?: string;
   onOpen: (id: string) => void;
@@ -147,7 +149,7 @@ export function AgentChats({ chats, agents, now: nowProp, onOpen, onNew, onRenam
 
   const now = nowProp ? Date.parse(nowProp) : (clock?.getTime() ?? Math.max(0, ...items.map((c) => Date.parse(c.updatedAt))));
   const q = query.trim().toLowerCase();
-  const names = React.useMemo(() => new Map(agents.map((a) => [a.id, a.name])), [agents]);
+  const byId = React.useMemo(() => new Map(agents.map((a) => [a.id, a])), [agents]);
   const searched = items.filter((c) => matches(c, q));
   const shown = searched.filter((c) => (!agent || c.agent === agent) && (!status || c.status === status));
   const groups = GROUPS.map((g) => ({ ...g, rows: shown.filter((c) => groupOf(c, now) === g.id).toSorted(newestFirst) })).filter((g) => g.rows.length > 0);
@@ -278,7 +280,16 @@ export function AgentChats({ chats, agents, now: nowProp, onOpen, onNew, onRenam
     }
   };
 
-  const agentOptions = agents.map((a) => ({ count: searched.filter((c) => c.agent === a.id && (!status || c.status === status)).length, label: a.name, value: a.id }));
+  const agentOptions = agents.map((a) => ({
+    count: searched.filter((c) => c.agent === a.id && (!status || c.status === status)).length,
+    label: (
+      <span className="flex min-w-0 items-center gap-1.5">
+        <AgentMark aura={a.aura ?? auraFor(a.id)} size="sm" />
+        <span className="max-w-40 truncate">{a.name}</span>
+      </span>
+    ),
+    value: a.id,
+  }));
   const statusOptions = FILTERS.map((f) => ({ ...f, count: searched.filter((c) => c.status === f.value && (!agent || c.agent === agent)).length }));
 
   return (
@@ -367,7 +378,7 @@ export function AgentChats({ chats, agents, now: nowProp, onOpen, onNew, onRenam
                   <AnimatePresence initial={false}>
                     {g.rows.map((c) => (
                       <Row
-                        agent={names.get(c.agent)}
+                        agent={byId.get(c.agent)}
                         chat={c}
                         draft={draft}
                         focused={focused?.id === c.id}
@@ -437,7 +448,7 @@ export function AgentChats({ chats, agents, now: nowProp, onOpen, onNew, onRenam
 interface RowProps {
   chat: AgentChatSummary;
   /** Left out when the chat's agent is no longer in the list. */
-  agent?: string;
+  agent?: { id: string; name: string; aura?: Aura };
   showWhen: string;
   query: string;
   focused: boolean;
@@ -498,17 +509,25 @@ function Row({ chat: c, agent, showWhen, query, focused, renaming, draft, reduce
           <Highlight query={query} text={title} />
         )}
       </span>
-      <span className="col-span-2 col-start-2 row-start-2 min-w-0 truncate text-muted-foreground text-xs md:col-span-1 md:col-start-3 md:row-start-1 md:text-sm" title={c.preview}>
+      <span className="col-span-2 col-start-2 row-start-2 flex min-w-0 items-center gap-1.5 text-muted-foreground text-xs md:col-span-1 md:col-start-3 md:row-start-1 md:text-sm" title={c.preview}>
+        {/* On phones the agent is its mark alone, in its colours. */}
         {agent && (
-          <span className="md:hidden">
-            {agent}
-            {c.preview && " · "}
+          <span className="flex shrink-0 md:hidden">
+            <AgentMark aura={agent.aura ?? auraFor(agent.id)} size="sm" />
+            <span className="sr-only">{agent.name}, </span>
           </span>
         )}
-        <Highlight query={query} text={c.preview} />
+        <span className="min-w-0 truncate">
+          <Highlight query={query} text={c.preview} />
+        </span>
       </span>
-      <span className="hidden min-w-0 truncate text-muted-foreground text-xs md:col-start-4 md:row-start-1 md:block" title={agent}>
-        {agent}
+      <span className="hidden min-w-0 items-center gap-1.5 text-muted-foreground text-xs md:col-start-4 md:row-start-1 md:flex" title={agent?.name}>
+        {agent && (
+          <>
+            <AgentMark aura={agent.aura ?? auraFor(agent.id)} size="sm" />
+            <span className="min-w-0 truncate">{agent.name}</span>
+          </>
+        )}
       </span>
       <time className="col-start-3 row-start-1 text-right font-mono text-2xs text-muted-foreground tabular-nums md:col-start-5 md:text-xs" dateTime={c.updatedAt} title={fullFmt.format(new Date(c.updatedAt))}>
         {showWhen}

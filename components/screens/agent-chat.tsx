@@ -146,7 +146,7 @@ function playedRun(steps: AgentStep[], prefix: string, waiting = false) {
         continue;
       }
       events.push({ ...event, at: clock } as AgentEvent);
-      if (event.type === "approval.request") events.push({ approved: true, id: event.id, type: "approval.resolve" });
+      if (event.type === "approval.request" && !waiting) events.push({ approved: true, id: event.id, type: "approval.resolve" });
     }
     rest = next.rest;
   }

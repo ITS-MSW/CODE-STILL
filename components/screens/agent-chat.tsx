@@ -66,6 +66,10 @@ export interface AgentChatProps {
   records?: AgentRecord[];
   /** Makes record chips open the record. */
   onOpenRecord?: (ref: AgentRefToken) => void;
+  /** Opens on this earlier chat (a `history` id) instead of a new one. */
+  initialChat?: string;
+  /** Starts a new chat with this message as soon as it opens, like a question asked elsewhere. */
+  initialMessage?: { agent?: string; text: string };
   className?: string;
 }
 
@@ -141,10 +145,10 @@ function playedRun(steps: AgentStep[], prefix: string) {
  * chats, copy, rate or rerun an answer, edit your last question, and see
  * what each agent may touch in the side panel.
  */
-export function AgentChat({ agents, history, you, models, efforts = NO_EFFORTS, defaultModel, onModelChange, records, onOpenRecord, className }: AgentChatProps) {
+export function AgentChat({ agents, history, you, models, efforts = NO_EFFORTS, defaultModel, onModelChange, records, onOpenRecord, initialChat, initialMessage, className }: AgentChatProps) {
   const reduce = useReducedMotion();
   const [chats, setChats] = React.useState<Chat[]>(() => [
-    { agent: agents[0]?.id ?? "", id: "new", sources: [], title: "New chat", turns: [], when: "Now" },
+    { agent: agents.find((a) => a.id === initialMessage?.agent)?.id ?? agents[0]?.id ?? "", id: "new", sources: [], title: "New chat", turns: [], when: "Now" },
     ...history.map((h): Chat => {
       const prompt = agents.find((a) => a.id === h.agent)?.prompts.find((p) => p.label === h.prompt);
       const played = playedRun(prompt?.steps ?? [], h.id);
@@ -158,7 +162,7 @@ export function AgentChat({ agents, history, you, models, efforts = NO_EFFORTS, 
       };
     }),
   ]);
-  const [chatId, setChatId] = React.useState("new");
+  const [chatId, setChatId] = React.useState(() => (initialChat && history.some((h) => h.id === initialChat) ? initialChat : "new"));
   const [live, setLive] = React.useState<Live | null>(null);
   const [panel, setPanel] = React.useState(true);
   const [model, setModel] = React.useState(defaultModel ?? models?.find((m) => !m.disabled)?.id);
@@ -252,6 +256,16 @@ export function AgentChat({ agents, history, you, models, efforts = NO_EFFORTS, 
     setAtBottom(true);
     play(target, turn, steps, true);
   };
+
+  // A question asked elsewhere (the home screen, the quick chat) starts here, once.
+  const started = React.useRef(false);
+  React.useEffect(() => {
+    if (started.current || !initialMessage?.text.trim()) return;
+    started.current = true;
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- runs once on open
+    ask(initialMessage.text);
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- runs once on open
+  }, []);
 
   const send = (message: AgentComposerMessage) => ask(message.text, message.files.map((f) => f.name), message.skill);
 

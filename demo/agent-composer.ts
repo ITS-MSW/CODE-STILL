@@ -17,6 +17,16 @@ export const agentEfforts: ModelEffort[] = [
   { id: "max", label: "Max" },
 ];
 
+/** Six levels and long words, for the worst-case toggle. */
+export const worstAgentEfforts: ModelEffort[] = [
+  { id: "w-minimal", label: "Minimal" },
+  { id: "w-low", label: "Low" },
+  { id: "w-medium", label: "Medium" },
+  { id: "w-high", label: "High" },
+  { id: "w-extended", label: "Extended" },
+  { id: "w-exhaustive", label: "Exhaustive" },
+];
+
 /** Long names and a long reason, for the worst-case toggle. */
 export const worstAgentModels: ModelOption[] = [
   { badge: "Preview", hint: "Balanced for most back-office work, with long context", id: "w1", name: "Cadence 2.5 Long Context Reasoning Preview" },

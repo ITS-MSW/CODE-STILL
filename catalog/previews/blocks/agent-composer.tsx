@@ -7,10 +7,10 @@ import { ModelPicker } from "@/components/base/model-picker";
 import { type AgentComposerMessage, AgentComposer } from "@/components/blocks/agent-composer";
 import type { PreviewProps } from "@/catalog/types";
 import {
-  agentEfforts,
   agentExample,
   agentModels,
   agentRecords,
+  agentSources,
   agentSkills,
   agentSuggestions,
   worstAgentModels,
@@ -84,10 +84,11 @@ export default function AgentComposerPreview({ data }: PreviewProps) {
       <AgentComposer
         aura="dusk"
         busy={busy}
+        depthSources={agentSources}
         example={agentExample}
         key={data}
         maxFileSize={10 * 1024 ** 2}
-        modelSlot={<ModelPicker efforts={agentEfforts} models={sample(data, agentModels, worstAgentModels)} onValueChange={setModel} side="top" />}
+        modelSlot={<ModelPicker models={sample(data, agentModels, worstAgentModels)} onValueChange={setModel} side="top" />}
         onSend={send}
         onStop={stop}
         records={sample(data, agentRecords, worstAgentRecords)}

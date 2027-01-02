@@ -31,6 +31,8 @@ import { useControllableState } from "@/hooks/use-controllable-state";
 import { caesura, useBeat } from "@/lib/caesura";
 import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { AgentDepthButton, AgentSources } from "@/components/blocks/agent-depth";
+import { clampDepth, depthTone, type DepthGuesser, type DepthId, type DepthSource, guessDepth } from "@/lib/agent-depth";
 
 export type AgentRecordKind = "member" | "invoice" | "booking" | "lead" | "contract" | "room" | (string & {});
 
@@ -71,6 +73,10 @@ export interface AgentComposerMessage {
   mentions: AgentRecord[];
   skill?: AgentSkill;
   files: File[];
+  /** How deeply to think, when the box sets depth: the guess, or the level you locked. */
+  depth?: DepthId;
+  /** The sources it lit for this request. */
+  sources?: string[];
 }
 
 export interface AgentComposerProps {
@@ -86,6 +92,21 @@ export interface AgentComposerProps {
   modelSlot?: React.ReactNode;
   /** The agent's colours: Send wears them, with a soft glow, while there is something to send. */
   aura?: Aura;
+  /**
+   * What the agent can read. Given, the box sets how deeply to think as you
+   * type: a depth button in the toolbar and the sources it will read under
+   * the text. Tap the depth to lock it.
+   */
+  depthSources?: readonly DepthSource[];
+  /** Replaces the keyword guess, say with a model's. */
+  guessDepth?: DepthGuesser;
+  /** The deepest it may go; the guess stays at or under it. */
+  maxDepth?: DepthId;
+  /** A locked depth, or null to let the guess choose. Leave it out to let the box keep it. */
+  lockedDepth?: DepthId | null;
+  onLockedDepthChange?: (depth: DepthId | null) => void;
+  /** The depth shown as it changes, for a host that mirrors it, like a larger mark. */
+  onDepthChange?: (depth: DepthId) => void;
   /** The agent is working: Send becomes Stop, and Escape stops too. */
   busy?: boolean;
   onSend: (message: AgentComposerMessage) => void;
@@ -212,6 +233,12 @@ export function AgentComposer({
   suggestions = NO_SUGGESTIONS,
   modelSlot,
   aura,
+  depthSources,
+  guessDepth: guess = guessDepth,
+  maxDepth,
+  lockedDepth: lockedProp,
+  onLockedDepthChange,
+  onDepthChange,
   busy = false,
   onSend,
   onStop,
@@ -228,6 +255,14 @@ export function AgentComposer({
   const reduce = useReducedMotion() ?? false;
   const id = React.useId();
   const [text, setText] = useControllableState({ defaultValue: defaultText, onChange: onTextChange, value: textProp });
+  const [locked, setLocked] = useControllableState<DepthId | null>({ defaultValue: null, onChange: onLockedDepthChange, value: lockedProp });
+  // The depth follows the words unless you locked it; the sources always follow the words.
+  const guessed = React.useMemo(() => (depthSources ? guess(text, depthSources) : null), [depthSources, guess, text]);
+  const depth: DepthId = locked ?? clampDepth(guessed?.depth ?? "quick", maxDepth);
+  const lit = guessed ? (depth === "max" && depthSources ? depthSources.map((s) => s.id) : guessed.sources) : [];
+  React.useEffect(() => {
+    if (depthSources) onDepthChange?.(depth);
+  }, [depth, depthSources, onDepthChange]);
   const [caret, setCaret] = React.useState(0);
   const [skill, setSkill] = React.useState<AgentSkill>();
   const [files, setFiles] = React.useState<File[]>([]);
@@ -388,7 +423,7 @@ export function AgentComposer({
     if (!canSend) return;
     const mentions: AgentRecord[] = [];
     for (const s of segments) if (s.record && !mentions.includes(s.record)) mentions.push(s.record);
-    const message: AgentComposerMessage = { files, mentions, skill, text: text.trim() };
+    const message: AgentComposerMessage = { files, mentions, skill, text: text.trim(), ...(depthSources ? { depth, sources: lit } : {}) };
     lastSent.current = { skill, text: text.trim() };
     // The prompt leaves, the ‖ holds the pause, then the run starts.
     leaves.current += 1;
@@ -403,6 +438,8 @@ export function AgentComposer({
     edit("", 0);
     setSkill(undefined);
     setFiles([]);
+    // A lock holds for one request; the next one starts from the guess.
+    if (locked) setLocked(null);
   };
 
   // Escape or the ‖ during the beat takes the message back into the box, untouched.
@@ -524,6 +561,8 @@ export function AgentComposer({
                   "relative flex flex-col rounded-2xl border bg-card transition-[border-color] duration-(--duration-fast) focus-within:border-border-strong",
                   dragging && (badDrag ? "border-destructive/60" : "border-ring"),
                 )}
+                // While the box sets depth, its edge takes the depth's colour once there are words.
+                style={depthSources && text.trim() && !dragging ? { borderColor: `color-mix(in oklab, ${depthTone(depth)} 40%, var(--border))` } : undefined}
                 onSubmit={(event) => {
                   event.preventDefault();
                   send();
@@ -721,6 +760,8 @@ export function AgentComposer({
                   />
                 </div>
 
+                {depthSources && lit.length > 0 && text.trim() && <AgentSources className="px-3 pb-1.5" depth={depth} lit={lit} sources={depthSources} />}
+
                 <div className="isolate flex items-center gap-0.5 px-1.5 pb-1.5">
                   <IconAction label="Attach files" onPress={openFiles}>
                     <PlusIcon variant="stroke" />
@@ -736,6 +777,7 @@ export function AgentComposer({
                     </IconAction>
                   )}
                   {modelSlot && <div className="ms-0.5 flex min-w-0 items-center">{modelSlot}</div>}
+                  {depthSources && <AgentDepthButton className="ms-0.5" depth={depth} locked={!!locked} max={maxDepth} onLock={setLocked} />}
                   <Tooltip>
                     <TooltipTrigger
                       render={

@@ -5,6 +5,7 @@ import { worstCompany, worstNames, worstTitle } from "@/demo/worst";
 /** Meridian Works' agents, as Inès sees them on a Saturday morning. */
 export const homeAgents: AgentHomeAgent[] = [
   {
+    aura: "violet",
     example: "Which members renew in January?",
     id: "ledger",
     model: "cadence-2",
@@ -16,13 +17,14 @@ export const homeAgents: AgentHomeAgent[] = [
       { hint: "Per location, last month", id: "month-close", name: "Close the month" },
     ],
     suggestions: [
-      { id: "l1", label: "Chase what Fjord Robotics owes", prompt: "Chase what @Fjord Robotics owes, start with @MW-2377", skill: "chase-invoices" },
-      { id: "l2", label: "Who renews in January?", skill: "renewal-risk" },
-      { id: "l3", label: "Close December for Riverside", prompt: "Close December for Riverside", skill: "month-close" },
+      { id: "l1", label: "Chase Fjord Robotics", prompt: "Chase what @Fjord Robotics owes, start with @MW-2377", skill: "chase-invoices" },
+      { id: "l2", label: "January renewals", prompt: "Who renews in January, and who looks at risk?", skill: "renewal-risk" },
+      { id: "l3", label: "Close December", prompt: "Close December for Riverside", skill: "month-close" },
     ],
     working: true,
   },
   {
+    aura: "tide",
     example: "Is the Boardroom free on Tuesday at 10?",
     id: "concierge",
     model: "cadence-2-swift",
@@ -33,18 +35,27 @@ export const homeAgents: AgentHomeAgent[] = [
       { hint: "Badge, desk and a welcome", id: "guest-pass", name: "Set up a guest" },
     ],
     suggestions: [
-      { id: "c1", label: "A room for 6 on Tuesday", prompt: "Find a room for 6 at Riverside on Tuesday afternoon, with a screen", skill: "find-room" },
-      { id: "c2", label: "Guest for Halden Health", prompt: "Set up a guest pass for @Halden Health on Monday at 09:00", skill: "guest-pass" },
+      { id: "c1", label: "Room for 6, Tuesday", prompt: "Find a room for 6 at Riverside on Tuesday afternoon, with a screen", skill: "find-room" },
+      { id: "c2", label: "Guest pass, Halden Health", prompt: "Set up a guest pass for @Halden Health on Monday at 09:00", skill: "guest-pass" },
     ],
   },
   {
+    aura: "moss",
+    example: "What's open on the Riverside maintenance list?",
     id: "keeper",
     name: "Keeper",
     role: "Facilities",
-    skills: [{ hint: "Sensors, tickets, vendors", id: "building-issue", name: "Look into an issue" }],
-    suggestions: [{ id: "k1", label: "Why is it cold in office 3.2?", skill: "building-issue" }],
+    skills: [
+      { hint: "Sensors, tickets, vendors", id: "building-issue", name: "Look into an issue" },
+      { hint: "Rooms and desks, this week", id: "cleaning-rota", name: "Plan the cleaning" },
+    ],
+    suggestions: [
+      { id: "k1", label: "Cold in office 3.2", prompt: "Why is it cold in office 3.2 at Atlas House?", skill: "building-issue" },
+      { id: "k2", label: "Cleaning after Friday's event", prompt: "Plan the cleaning for Canal Studio after Friday's member event", skill: "cleaning-rota" },
+    ],
   },
   {
+    aura: "ember",
     id: "scout",
     name: "Scout",
     on: false,

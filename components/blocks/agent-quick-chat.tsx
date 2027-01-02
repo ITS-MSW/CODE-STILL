@@ -38,6 +38,10 @@ export interface AgentQuickChatProps {
   placeholder?: string;
   /** Ready prompts, one line of chips, shown only while nothing was asked yet. */
   suggestions?: string[];
+  /** An icon-only trigger, for a top bar. The label stays its accessible name. */
+  compact?: boolean;
+  /** Where the panel opens from the trigger on wide screens. */
+  side?: "top" | "bottom";
   className?: string;
 }
 
@@ -87,6 +91,8 @@ export function AgentQuickChat({
   label = "Ask the agent",
   placeholder = "Ask anything",
   suggestions = NO_SUGGESTIONS,
+  compact = false,
+  side = "top",
   className,
 }: AgentQuickChatProps) {
   const wide = useWide();
@@ -136,8 +142,8 @@ export function AgentQuickChat({
   const triggerContent = (
     <>
       <SparklesIcon />
-      <span>{label}</span>
-      {shortcutLabel && (
+      {!compact && <span>{label}</span>}
+      {!compact && shortcutLabel && (
         <Kbd aria-hidden className="ms-1 hidden sm:inline-flex">
           ⌘{shortcutLabel}
         </Kbd>
@@ -146,9 +152,11 @@ export function AgentQuickChat({
   );
   const triggerProps = {
     "aria-keyshortcuts": shortcutLabel ? `Meta+${shortcutLabel} Control+${shortcutLabel}` : undefined,
-    className: "rounded-full",
-    size: "lg" as const,
-    variant: "outline" as const,
+    "aria-label": compact ? label : undefined,
+    className: compact ? undefined : "rounded-full",
+    size: compact ? ("icon-sm" as const) : ("lg" as const),
+    title: compact && shortcutLabel ? `${label} (⌘${shortcutLabel})` : undefined,
+    variant: compact ? ("ghost" as const) : ("outline" as const),
   };
 
   const body = (
@@ -258,7 +266,7 @@ export function AgentQuickChat({
       {wide ? (
         <Popover onOpenChange={(next) => setOpen(next)} open={open}>
           <PopoverTrigger render={<Button {...triggerProps} />}>{triggerContent}</PopoverTrigger>
-          <PopoverContent align="end" className="flex max-h-[min(34rem,var(--available-height))] w-[26rem] flex-col p-0" initialFocus={focusInput} side="top" sideOffset={8}>
+          <PopoverContent align="end" className="flex max-h-[min(34rem,var(--available-height))] w-[26rem] flex-col p-0" initialFocus={focusInput} side={side} sideOffset={8}>
             {body}
           </PopoverContent>
         </Popover>

@@ -155,9 +155,22 @@ export function AgentQuickChat({
     "aria-label": compact ? label : undefined,
     className: compact ? undefined : "rounded-full",
     size: compact ? ("icon-sm" as const) : ("lg" as const),
-    title: compact && shortcutLabel ? `${label} (⌘${shortcutLabel})` : undefined,
     variant: compact ? ("ghost" as const) : ("outline" as const),
   };
+
+  // The compact trigger shows its name, and the shortcut, in the library's tooltip.
+  const withTip = (trigger: React.ReactElement) =>
+    compact ? (
+      <Tooltip>
+        <TooltipTrigger render={trigger} />
+        <TooltipContent>
+          {label}
+          {shortcutLabel && <TooltipShortcut>⌘{shortcutLabel}</TooltipShortcut>}
+        </TooltipContent>
+      </Tooltip>
+    ) : (
+      trigger
+    );
 
   const body = (
     <div className="flex min-h-0 flex-1 flex-col" data-slot="agent-quick-chat-panel" ref={panel}>
@@ -265,14 +278,14 @@ export function AgentQuickChat({
     <div className={cn("inline-flex", className)} data-slot="agent-quick-chat">
       {wide ? (
         <Popover onOpenChange={(next) => setOpen(next)} open={open}>
-          <PopoverTrigger render={<Button {...triggerProps} />}>{triggerContent}</PopoverTrigger>
+          {withTip(<PopoverTrigger render={<Button {...triggerProps} />}>{triggerContent}</PopoverTrigger>)}
           <PopoverContent align="end" className="flex max-h-[min(34rem,var(--available-height))] w-[26rem] flex-col p-0" initialFocus={focusInput} side={side} sideOffset={8}>
             {body}
           </PopoverContent>
         </Popover>
       ) : (
         <Drawer onOpenChange={(next) => setOpen(next)} open={open}>
-          <DrawerTrigger render={<Button {...triggerProps} />}>{triggerContent}</DrawerTrigger>
+          {withTip(<DrawerTrigger render={<Button {...triggerProps} />}>{triggerContent}</DrawerTrigger>)}
           <DrawerContent className={fresh ? undefined : "h-[75dvh]"} initialFocus={focusInput} showClose={false}>
             {body}
           </DrawerContent>

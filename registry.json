@@ -297,6 +297,61 @@
     },
     {
       "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/agent-chats.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/agent-chats.ts"
+        }
+      ],
+      "name": "agent-chats-demo",
+      "registryDependencies": [
+        "@code-still/agent-chats-screen",
+        "@code-still/theme",
+        "@code-still/worst-demo"
+      ],
+      "title": "Agent chats",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/agent-chats.tsx",
+          "type": "registry:block",
+          "target": "components/screens/agent-chats.tsx"
+        }
+      ],
+      "name": "agent-chats-screen",
+      "registryDependencies": [
+        "@code-still/breathing-mark",
+        "@code-still/button",
+        "@code-still/caesura",
+        "@code-still/content-swap",
+        "@code-still/empty",
+        "@code-still/filter-chips",
+        "@code-still/highlight",
+        "@code-still/icons",
+        "@code-still/input",
+        "@code-still/kbd",
+        "@code-still/menu",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/use-now",
+        "@code-still/utils"
+      ],
+      "title": "Agent chats",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
         "blocks"
       ],
       "dependencies": [
@@ -393,6 +448,63 @@
         "@code-still/utils"
       ],
       "title": "Agent crew",
+      "type": "registry:block"
+    },
+    {
+      "categories": [
+        "demo"
+      ],
+      "files": [
+        {
+          "path": "demo/screens/agent-home.ts",
+          "type": "registry:lib",
+          "target": "demo/screens/agent-home.ts"
+        }
+      ],
+      "name": "agent-home-demo",
+      "registryDependencies": [
+        "@code-still/agent-composer-demo",
+        "@code-still/agent-home-screen",
+        "@code-still/theme",
+        "@code-still/worst-demo"
+      ],
+      "title": "Agent home",
+      "type": "registry:lib"
+    },
+    {
+      "categories": [
+        "screens"
+      ],
+      "dependencies": [
+        "motion@^15.0.3"
+      ],
+      "files": [
+        {
+          "path": "components/screens/agent-home.tsx",
+          "type": "registry:block",
+          "target": "components/screens/agent-home.tsx"
+        }
+      ],
+      "name": "agent-home-screen",
+      "registryDependencies": [
+        "@code-still/agent-composer-block",
+        "@code-still/agent-message-block",
+        "@code-still/breathing-mark",
+        "@code-still/button",
+        "@code-still/caesura",
+        "@code-still/content-swap",
+        "@code-still/empty",
+        "@code-still/gradient-avatar",
+        "@code-still/icons",
+        "@code-still/model-picker",
+        "@code-still/motion",
+        "@code-still/theme",
+        "@code-still/use-controllable-state",
+        "@code-still/use-now",
+        "@code-still/use-theme-hotkey",
+        "@code-still/utils"
+      ],
+      "title": "Agent home",
       "type": "registry:block"
     },
     {

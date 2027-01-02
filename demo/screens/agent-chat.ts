@@ -11,6 +11,7 @@ export const agentChat: Omit<AgentChatProps, "className"> = {
         { id: "email", label: "Send email", mode: "ask" },
         { id: "refunds", label: "Refunds", mode: "off" },
       ],
+      aura: "violet",
       id: "ledger",
       name: "Ledger",
       prompts: [
@@ -59,6 +60,7 @@ export const agentChat: Omit<AgentChatProps, "className"> = {
         { id: "issues", label: "Building issues", mode: "auto" },
         { id: "vendors", label: "Call vendors", mode: "ask" },
       ],
+      aura: "moss",
       id: "keeper",
       name: "Keeper",
       prompts: [

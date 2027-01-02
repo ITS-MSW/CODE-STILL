@@ -2,10 +2,11 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import * as React from "react";
+import { type AgentMarkState, type Aura, AgentMark, auraFor } from "@/components/base/agent-mark";
 import { BreathingMark } from "@/components/base/breathing-mark";
 import { Button } from "@/components/base/button";
 import { ContentSwap } from "@/components/base/content-swap";
-import { ArrowDownIcon, CheckIcon, ChevronDownIcon, FileTextIcon, PanelRightIcon, PlusIcon, ShieldCheckIcon, SparklesIcon } from "@/components/base/icons";
+import { ArrowDownIcon, CheckIcon, ChevronDownIcon, FileTextIcon, PanelRightIcon, PlusIcon, ShieldCheckIcon } from "@/components/base/icons";
 import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuTrigger } from "@/components/base/menu";
 import { type ModelEffort, type ModelOption, ModelPicker } from "@/components/base/model-picker";
 import { SegmentedControl, SegmentedControlItem } from "@/components/base/segmented-control";
@@ -15,7 +16,7 @@ import { type AgentFeedback, AgentMessage, AgentRef, type AgentRefToken, AgentUs
 import { AgentThinking } from "@/components/blocks/agent-thinking";
 import { AgentToolCalls, groupAgentParts } from "@/components/blocks/agent-tool-calls";
 import { type AgentEvent, type AgentRun, type AgentScriptStep, type AgentTextPart, emptyRun, playAgentScript, reduceAgentRun } from "@/lib/agent";
-import { useBeat } from "@/lib/caesura";
+import { caesura, useBeat } from "@/lib/caesura";
 import { duration, ease, spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -46,6 +47,8 @@ export interface ChatAgent {
   id: string;
   name: string;
   role: string;
+  /** The colours it wears. Defaults to a steady pick from its id. */
+  aura?: Aura;
   prompts: AgentPrompt[];
   /** What the agent may touch: on its own, after asking, or not at all. */
   access: { id: string; label: string; mode: AccessMode }[];
@@ -203,8 +206,9 @@ export function AgentChat({ agents, history, you, models, efforts = NO_EFFORTS, 
   const liveTurn = live ? chats.find((c) => c.id === live.chat)?.turns.find((t): t is AgentTurn => t.id === live.turn && t.who === "agent") : undefined;
   const waiting = liveTurn?.run.stop === "waiting";
   const working = !!live && !waiting;
-  // The header's ‖ rests for a beat when the run ends, then fades.
+  // The header's mark keeps breathing for a beat when the run ends, then settles.
   const workPhase = useBeat(working);
+  const headerState: AgentMarkState = workPhase === "active" || workPhase === "beat" ? "working" : waiting ? "waiting" : "idle";
 
   React.useEffect(() => () => cancel.current?.(), []);
   // Keep the newest turn in view while you're at the bottom: follow the log as it grows.
@@ -411,12 +415,10 @@ export function AgentChat({ agents, history, you, models, efforts = NO_EFFORTS, 
       <section className="relative flex min-w-0 flex-1 flex-col">
         <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
           <Menu>
+            {/* The agent's mark says what it's doing: it breathes while it works and holds open while it waits on you. */}
             <MenuTrigger render={<Button className="min-w-0 gap-2 px-2" size="sm" variant="ghost" />}>
-              <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary/12 text-primary">
-                <SparklesIcon className="size-3.5" />
-              </span>
+              {agent && <AgentMark aura={agent.aura ?? auraFor(agent.id)} size="sm" state={headerState} />}
               <span className="truncate font-medium text-sm">{agent?.name}</span>
-              <span className="truncate text-muted-foreground text-xs max-sm:hidden">{agent?.role}</span>
               <ChevronDownIcon className="size-3 shrink-0 text-muted-foreground" variant="stroke" />
             </MenuTrigger>
             <MenuContent className="w-56">
@@ -424,9 +426,10 @@ export function AgentChat({ agents, history, you, models, efforts = NO_EFFORTS, 
                 <MenuGroupLabel>Talk to</MenuGroupLabel>
                 {agents.map((a) => (
                   <MenuItem key={a.id} onSelect={() => switchAgent(a.id)}>
-                    <SparklesIcon className="size-3.5 text-primary" />
-                    <span className="flex-1">
-                      {a.name} <span className="text-muted-foreground">· {a.role}</span>
+                    <AgentMark aura={a.aura ?? auraFor(a.id)} size="sm" />
+                    <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+                      <span className="truncate">{a.name}</span>
+                      <span className="truncate text-muted-foreground text-xs">{a.role}</span>
                     </span>
                     {a.id === agent?.id && <CheckIcon className="size-3.5" variant="stroke" />}
                   </MenuItem>
@@ -434,19 +437,9 @@ export function AgentChat({ agents, history, you, models, efforts = NO_EFFORTS, 
               </MenuGroup>
             </MenuContent>
           </Menu>
-          <AnimatePresence>
-            {(workPhase === "active" || workPhase === "beat") && (
-              <motion.span
-                animate={{ opacity: 1 }}
-                className="flex shrink-0 items-center text-muted-foreground"
-                exit={{ opacity: 0 }}
-                initial={reduce ? false : { opacity: 0 }}
-                transition={{ duration: duration.base, ease: ease.out }}
-              >
-                <BreathingMark breathing={workPhase === "active"} label={workPhase === "active" ? "Working" : undefined} />
-              </motion.span>
-            )}
-          </AnimatePresence>
+          <span aria-live="polite" className="sr-only">
+            {workPhase === "active" ? `${agent?.name} is working` : waiting ? `${agent?.name} is waiting on you` : ""}
+          </span>
           <Button aria-label={panel ? "Hide details" : "Show details"} aria-pressed={panel} className="ml-auto max-lg:hidden" onClick={() => setPanel((p) => !p)} size="icon-sm" variant="ghost">
             <PanelRightIcon className="size-4" />
           </Button>
@@ -464,13 +457,17 @@ export function AgentChat({ agents, history, you, models, efforts = NO_EFFORTS, 
           >
             <div aria-label="Conversation" ref={content} role="log">
               <ContentSwap className="mx-auto flex max-w-2xl flex-col gap-4 p-4" id={chatId}>
-                {turns.length === 0 && (
-                  <div className="flex flex-col items-center gap-3 py-20 text-center">
-                    <span className="flex size-10 items-center justify-center rounded-xl bg-primary/12 text-primary">
-                      <SparklesIcon className="size-5" />
-                    </span>
-                    <p className="text-balance font-medium">What should {agent?.name} do?</p>
-                  </div>
+                {turns.length === 0 && agent && (
+                  <motion.div
+                    animate={{ opacity: 1, scale: 1 }}
+                    className="flex flex-col items-center gap-5 py-24 text-center max-sm:py-16"
+                    initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.96 }}
+                    key={agent.id}
+                    transition={reduce ? { duration: duration.fast } : caesura.settle}
+                  >
+                    <AgentMark aura={agent.aura ?? auraFor(agent.id)} size="lg" />
+                    <p className="max-w-full text-balance break-words font-semibold text-lg tracking-tight">{agent.name}</p>
+                  </motion.div>
                 )}
                 {turns.map((turn) =>
                   turn.who === "you" ? (

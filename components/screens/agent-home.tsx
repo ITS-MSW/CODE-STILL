@@ -278,7 +278,7 @@ export function AgentHome({
 
       <div className="scrollbar-none flex min-h-0 flex-1 flex-col overflow-y-auto">
         <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col px-4">
-          <div className="flex flex-1 flex-col items-center justify-center gap-5 pt-8 pb-6 sm:gap-6 sm:pt-6">
+          <div className="flex flex-1 flex-col items-center justify-center gap-5 pt-8 pb-6 sm:flex-none sm:gap-6 sm:pt-[max(2rem,12vh)] sm:pb-8">
             <motion.div className="relative grid place-items-center" {...rise(0)}>
               <AnimatePresence initial={false} mode="popLayout">
                 <motion.span
@@ -388,7 +388,7 @@ export function AgentHome({
           </motion.div>
 
           {recent.length > 0 && (
-            <motion.section aria-labelledby={`${uid}-recent`} className="pt-10 pb-5 sm:pb-6" {...rise(0.28)}>
+            <motion.section aria-labelledby={`${uid}-recent`} className="pt-10 pb-5 sm:mt-auto sm:pb-6" {...rise(0.28)}>
               <div className="mb-2 flex h-6 items-center justify-between gap-2 px-0.5">
                 <h2 className="text-muted-foreground text-xs" id={`${uid}-recent`}>
                   Recent
